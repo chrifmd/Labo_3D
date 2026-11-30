@@ -2,19 +2,20 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Loi de Lenz — Simulation 3D sur Paillasse</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <style>
-*{box-sizing:border-box}
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b0f19;color:#e2e8f0;font-family:Inter,Arial,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b0f19;color:#e2e8f0;font-family:Inter,Arial,sans-serif;touch-action:none}
 :root{--header-height:74px}
 #scene{position:absolute;top:var(--header-height);left:0;right:0;bottom:0}
-#scene canvas{display:block;width:100%;height:100%}
+#scene canvas{display:block;width:100%;height:100%;touch-action:none}
+
 .topbar{position:absolute;z-index:5;top:0;left:0;right:0;height:var(--header-height);padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:14px;background:#101a27;border-bottom:1px solid #334155;box-shadow:0 5px 18px #0006}
 .brand,.hud-pill{background:rgba(15,23,42,.88);border:1px solid rgba(148,163,184,.25);backdrop-filter:blur(12px);border-radius:14px;box-shadow:0 10px 30px #0005}
-.brand{padding:10px 16px}
+.brand{padding:10px 16px;flex-shrink:0}
 h1{font-size:17px;letter-spacing:.02em;margin:0 0 3px;color:#f8fafc}
 .sub{font-size:11px;color:#94a3b8}
 .hud-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -25,26 +26,108 @@ h1{font-size:17px;letter-spacing:.02em;margin:0 0 3px;color:#f8fafc}
 .metric strong.pos{color:#4ade80}
 .metric strong.neg{color:#f87171}
 
-.panel{position:absolute;top:calc(var(--header-height) + 14px);right:14px;width:305px;max-height:calc(100vh - var(--header-height) - 28px);overflow-y:auto;background:rgba(15,23,42,.90);border:1px solid rgba(148,163,184,.25);backdrop-filter:blur(12px);border-radius:14px;padding:14px;box-shadow:0 12px 32px #0007;z-index:4;font-size:12px}
-.panel h2{font-size:13px;margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid #334155;color:#38bdf8;text-transform:uppercase;letter-spacing:.05em}
+.panel{position:absolute;top:calc(var(--header-height) + 14px);right:14px;width:305px;max-height:calc(100vh - var(--header-height) - 28px);overflow-y:auto;background:rgba(15,23,42,.92);border:1px solid rgba(148,163,184,.25);backdrop-filter:blur(12px);border-radius:14px;padding:14px;box-shadow:0 12px 32px #0007;z-index:4;font-size:12px;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+.panel-header{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid #334155}
+.panel h2{font-size:13px;margin:0;color:#38bdf8;text-transform:uppercase;letter-spacing:.05em}
+.drawer-toggle{display:none;background:#0284c7;color:#fff;border:1px solid #38bdf8;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer}
+
 .section{margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid rgba(51,65,85,.6)}
 .section:last-child{border-bottom:none;margin-bottom:0;padding-bottom:0}
 .sec-title{font-weight:700;font-size:12px;color:#f1f5f9;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center}
 .ctrl-row{margin-bottom:8px}
 .ctrl-label{display:flex;justify-content:space-between;color:#cbd5e1;margin-bottom:3px;font-size:11px}
 .ctrl-label span:last-child{font-family:monospace;color:#7dd3fc;font-weight:600}
-input[type=range]{width:100%;accent-color:#38bdf8;cursor:pointer}
+input[type=range]{width:100%;accent-color:#38bdf8;cursor:pointer;height:22px;margin:0}
 .btn-group{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
-button{background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:8px;padding:7px 8px;font-size:11px;cursor:pointer;transition:.15s;font-weight:600}
+button{background:#1e293b;color:#e2e8f0;border:1px solid #475569;border-radius:8px;padding:8px 8px;font-size:11px;cursor:pointer;transition:.15s;font-weight:600}
 button:hover{background:#334155;border-color:#38bdf8}
 button.active{background:#0284c7;border-color:#38bdf8;color:#fff}
 button.full{grid-column:1 / -1}
-.legend{display:flex;gap:12px;font-size:11px;margin-top:4px}
+.legend{display:flex;gap:10px;font-size:11px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle}
 .hint{position:absolute;bottom:14px;left:16px;padding:8px 14px;border-radius:999px;background:rgba(15,23,42,.85);border:1px solid #334155;color:#94a3b8;font-size:11px;z-index:3;max-width:calc(100vw - 340px)}
+
+/* Barre d'action rapide flottante visible uniquement sur mobile */
+.mobile-quickbar{display:none}
+
+/* ================= RESPONSIVE MOBILE & TABLETTE ================= */
 @media(max-width:760px){
- .panel{width:260px;padding:10px}
+ :root{--header-height:94px}
+ .topbar{flex-direction:column;align-items:stretch;padding:6px 10px;gap:5px;height:var(--header-height)}
+ .brand{padding:5px 10px;border-radius:10px;display:flex;align-items:center;justify-content:space-between}
+ h1{font-size:13.5px;margin:0}
+ .sub{display:none}
+ .hud-bar{width:100%}
+ .hud-pill{width:100%;padding:5px 8px;border-radius:10px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center}
+ .metric span{font-size:8.5px;letter-spacing:0}
+ .metric strong{font-size:11.5px}
+
  .hint{display:none}
+
+ .mobile-quickbar{
+  position:absolute;
+  left:10px;
+  right:10px;
+  bottom:56px;
+  z-index:4;
+  display:flex;
+  gap:6px;
+  justify-content:center;
+ }
+ .mobile-quickbar button{
+  flex:1;
+  padding:8px 6px;
+  font-size:11px;
+  background:rgba(15,23,42,.90);
+  border:1px solid rgba(56,189,248,.45);
+  backdrop-filter:blur(8px);
+  box-shadow:0 4px 14px #0006;
+ }
+ .mobile-quickbar button.active{
+  background:#0284c7;
+  border-color:#38bdf8;
+ }
+
+ /* Tiroir coulissant en bas de l'écran */
+ .panel{
+  top:auto;
+  left:0;
+  right:0;
+  bottom:0;
+  width:100%;
+  max-height:54vh;
+  border-radius:18px 18px 0 0;
+  border-left:none;
+  border-right:none;
+  border-bottom:none;
+  padding:10px 14px 18px;
+  transition:transform .28s cubic-bezier(.22,1,.36,1);
+  z-index:6;
+ }
+ .panel.collapsed{
+  transform:translateY(calc(100% - 46px));
+  overflow:hidden;
+ }
+ .panel-header{
+  cursor:pointer;
+  margin-bottom:10px;
+  padding-bottom:8px;
+ }
+ .drawer-toggle{display:inline-block}
+ button{padding:10px 8px;font-size:12px}
+ input[type=range]{height:28px}
+}
+
+/* Mode paysage sur smartphone */
+@media(max-width:900px) and (max-height:480px){
+ :root{--header-height:52px}
+ .topbar{flex-direction:row;align-items:center;padding:4px 10px;height:var(--header-height)}
+ .brand{padding:4px 8px}
+ h1{font-size:12px}
+ .hud-pill{padding:4px 8px;gap:8px}
+ .metric strong{font-size:11px}
+ .mobile-quickbar{bottom:50px;left:auto;right:12px;width:auto}
+ .panel{left:auto;right:0;width:300px;max-height:calc(100vh - var(--header-height));border-radius:14px 0 0 0}
 }
 </style>
 </head>
@@ -53,21 +136,30 @@ button.full{grid-column:1 / -1}
 
 <header class="topbar">
  <div class="brand">
-  <h1>Loi de Lenz-Faraday — Simulation 3D</h1>
+  <h1>Loi de Lenz-Faraday — 3D</h1>
   <div class="sub">Aimant permanent • Bobine • Résistor R • Galvanomètre à zéro central</div>
  </div>
  <div class="hud-bar">
   <div class="hud-pill">
    <div class="metric"><span>Flux Φ</span><strong id="hud-flux">0.00 mWb</strong></div>
-   <div class="metric"><span>f.é.m. e = -dΦ/dt</span><strong id="hud-emf">0.00 mV</strong></div>
+   <div class="metric"><span>f.é.m. e</span><strong id="hud-emf">0.00 mV</strong></div>
    <div class="metric"><span>Courant i</span><strong id="hud-curr">0.00 mA</strong></div>
-   <div class="metric"><span>Pôles bobine (face aimant)</span><strong id="hud-pole" style="color:#cbd5e1">Neutre</strong></div>
+   <div class="metric"><span>Faces bobine</span><strong id="hud-pole" style="color:#cbd5e1">Neutre</strong></div>
   </div>
  </div>
 </header>
 
-<aside class="panel">
- <h2>Commandes du Montage</h2>
+<div class="mobile-quickbar" id="mobile-quickbar">
+ <button id="mob-auto-osc">Va-et-vient</button>
+ <button id="mob-flip-mag">Inverser N/S</button>
+ <button id="mob-reset">Réinitialiser</button>
+</div>
+
+<aside class="panel collapsed" id="ctrl-panel">
+ <div class="panel-header" id="drawer-header">
+  <h2>Commandes du Montage</h2>
+  <button type="button" class="drawer-toggle" id="btn-drawer-toggle">▲ Réglages</button>
+ </div>
 
  <div class="section">
   <div class="sec-title">
@@ -130,7 +222,6 @@ button.full{grid-column:1 / -1}
 
 <script>
 (() => {
-    
  const container = document.getElementById('scene');
  const scene = new THREE.Scene();
  scene.background = new THREE.Color(0x0b0f19);
@@ -153,8 +244,36 @@ button.full{grid-column:1 / -1}
  controls.dampingFactor = 0.07;
  controls.target.set(0.2, 1.1, 0.0);
  controls.minDistance = 3;
- controls.maxDistance = 20;
+ controls.maxDistance = 24;
  controls.maxPolarAngle = Math.PI / 2 - 0.02;
+
+ // Ajustement dynamique de la caméra selon le format d'écran (portrait mobile vs paysage)
+ function adaptCameraToViewport() {
+  const w = container.clientWidth;
+  const h = container.clientHeight;
+  const aspect = w / Math.max(1, h);
+  camera.aspect = aspect;
+
+  if (aspect < 0.85) {
+   // Smartphone en portrait : élargir le champ et reculer légèrement la caméra
+   camera.fov = 52;
+   camera.position.set(-0.2, 7.6, 14.5);
+   controls.target.set(-0.2, 0.9, 0.3);
+  } else if (aspect < 1.2) {
+   // Tablette / petit écran carré
+   camera.fov = 45;
+   camera.position.set(0.0, 6.8, 12.6);
+   controls.target.set(0.0, 1.0, 0.1);
+  } else {
+   // Desktop / paysage
+   camera.fov = 40;
+   camera.position.set(0.2, 6.2, 11.4);
+   controls.target.set(0.2, 1.1, 0.0);
+  }
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+ }
+ adaptCameraToViewport();
 
  // Éclairage
  scene.add(new THREE.AmbientLight(0xdbeafe, 0.72));
@@ -177,9 +296,8 @@ button.full{grid-column:1 / -1}
  scene.add(rimLight);
 
  // =========================================================================
- // 1. PAILLASSE & DÉCOR DE LABORATOIRE (ÉTAGÈRES + MATÉRIEL ÉTEINT)
+ // 1. PAILLASSE & DÉCOR DE LABORATOIRE
  // =========================================================================
- 
  const benchGroup = new THREE.Group();
  const matCanvas = document.createElement('canvas');
  matCanvas.width = 1024; matCanvas.height = 512;
@@ -188,9 +306,8 @@ button.full{grid-column:1 / -1}
  ctx.strokeStyle = 'rgba(148,163,184,.11)'; ctx.lineWidth = 1;
  for (let x = 0; x <= 1024; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke(); }
  for (let y = 0; y <= 512; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1024, y); ctx.stroke(); }
- 
  ctx.strokeStyle = 'rgba(56,189,248,.25)'; ctx.lineWidth = 3; ctx.strokeRect(18, 18, 988, 476);
- 
+
  const benchTex = new THREE.CanvasTexture(matCanvas);
  benchTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
@@ -237,7 +354,6 @@ button.full{grid-column:1 / -1}
   });
  });
 
- // Appareils rangés éteints sur les étagères
  const y1 = shelf1Y + shelfT / 2;
  const offBody1 = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.1, 0.92), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.5 }));
  offBody1.position.set(-3.4, y1 + 0.55, shelfZ + 0.05);
@@ -276,11 +392,10 @@ button.full{grid-column:1 / -1}
  // =========================================================================
  const yBench = 0.04;
 
- // --- A. AIMANT PERMANENT (DÉPLAÇABLE & ORIENTABLE) ---
+ // --- A. AIMANT PERMANENT ---
  const magnetGroup = new THREE.Group();
  const magLen = 1.65, magW = 0.42, magH = 0.36;
 
- // Moitié Pôle Nord (Rouge, à droite en +x local)
  const northMesh = new THREE.Mesh(
   new THREE.BoxGeometry(magLen / 2, magH, magW),
   new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.25 })
@@ -288,7 +403,6 @@ button.full{grid-column:1 / -1}
  northMesh.position.set(magLen / 4, magH / 2 + 0.02, 0);
  northMesh.castShadow = true;
 
- // Moitié Pôle Sud (Bleu, à gauche en -x local)
  const southMesh = new THREE.Mesh(
   new THREE.BoxGeometry(magLen / 2, magH, magW),
   new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.35, metalness: 0.25 })
@@ -296,14 +410,19 @@ button.full{grid-column:1 / -1}
  southMesh.position.set(-magLen / 4, magH / 2 + 0.02, 0);
  southMesh.castShadow = true;
 
- // Patin glisseur sous l'aimant
  const magBase = new THREE.Mesh(
   new THREE.BoxGeometry(magLen + 0.08, 0.03, magW + 0.08),
   new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 })
  );
  magBase.position.set(0, 0.015, 0);
 
- // Étiquettes N et S sur le dessus
+ // Zone de saisie élargie invisible pour faciliter le toucher au doigt sur téléphone
+ const magHitBox = new THREE.Mesh(
+  new THREE.BoxGeometry(magLen + 0.55, magH + 0.45, magW + 0.55),
+  new THREE.MeshBasicMaterial({ visible: false })
+ );
+ magHitBox.position.set(0, magH / 2 + 0.1, 0);
+
  function makePoleLabel(txt, bg) {
   const c = document.createElement('canvas'); c.width = 128; c.height = 128;
   const g = c.getContext('2d');
@@ -317,9 +436,8 @@ button.full{grid-column:1 / -1}
  const labelS = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.32), new THREE.MeshBasicMaterial({ map: makePoleLabel('S', '#2563eb') }));
  labelS.rotation.x = -Math.PI / 2; labelS.position.set(-magLen * 0.28, magH + 0.022, 0);
 
- magnetGroup.add(magBase, northMesh, southMesh, labelN, labelS);
+ magnetGroup.add(magBase, northMesh, southMesh, labelN, labelS, magHitBox);
 
- // Lignes de champ magnétique 3D autour de l'aimant
  const fieldGroup = new THREE.Group();
  const fieldMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42 });
  [-0.55, -0.28, 0, 0.28, 0.55].forEach(lat => {
@@ -338,13 +456,12 @@ button.full{grid-column:1 / -1}
    fieldGroup.add(new THREE.Line(geo, fieldMat));
   });
  });
- // Flèche axiale sortant du pôle Nord (+x)
  const axisArrow = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(magLen / 2 + 0.05, magH / 2 + 0.02, 0), 0.75, 0x38bdf8, 0.18, 0.12);
  fieldGroup.add(axisArrow);
  magnetGroup.add(fieldGroup);
  scene.add(magnetGroup);
 
- // --- B. BOBINE SUR SOCLE (DÉPLAÇABLE & ORIENTABLE) ---
+ // --- B. BOBINE SUR SOCLE ---
  const coilGroup = new THREE.Group();
  const coilRadius = 0.56, coilLen = 1.05;
  const coilAxisY = 0.74;
@@ -356,7 +473,14 @@ button.full{grid-column:1 / -1}
  coilBase.position.y = 0.05; coilBase.castShadow = true; coilBase.receiveShadow = true;
  coilGroup.add(coilBase);
 
- // Supports latéraux
+ // Zone de saisie tactile élargie pour la bobine
+ const coilHitBox = new THREE.Mesh(
+  new THREE.BoxGeometry(coilLen + 0.65, coilAxisY + coilRadius + 0.3, coilRadius * 2.6),
+  new THREE.MeshBasicMaterial({ visible: false })
+ );
+ coilHitBox.position.set(0, (coilAxisY + coilRadius) / 2, 0);
+ coilGroup.add(coilHitBox);
+
  [-coilLen / 2 - 0.04, coilLen / 2 + 0.04].forEach(sx => {
   const pillar = new THREE.Mesh(
    new THREE.BoxGeometry(0.08, coilAxisY, 0.36),
@@ -366,7 +490,6 @@ button.full{grid-column:1 / -1}
   coilGroup.add(pillar);
  });
 
- // Enroulement de cuivre (cylindre creux réaliste via LatheGeometry)
  const wallThick = 0.11;
  const lathePts = [
   new THREE.Vector2(coilRadius - wallThick, -coilLen / 2),
@@ -383,7 +506,6 @@ button.full{grid-column:1 / -1}
  windingMesh.castShadow = true;
  coilGroup.add(windingMesh);
 
- // Flasques isolantes aux extrémités
  const flangeShape = new THREE.Shape();
  flangeShape.absarc(0, 0, coilRadius + 0.06, 0, Math.PI * 2, false);
  const holePath = new THREE.Path();
@@ -400,7 +522,6 @@ button.full{grid-column:1 / -1}
   coilGroup.add(fl);
  });
 
- // Bornes de sortie de la bobine (A et B sur le devant du socle)
  const coilTermA = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.14, 14),
   new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35 }));
  coilTermA.position.set(-0.35, 0.15, coilRadius * 0.95);
@@ -409,7 +530,6 @@ button.full{grid-column:1 / -1}
  coilTermB.position.set(0.35, 0.15, coilRadius * 0.95);
  coilGroup.add(coilTermA, coilTermB);
 
- // Anneau indicateur du sens du courant induit autour de la bobine
  const currentArrowsGroup = new THREE.Group();
  const arrowCount = 6;
  const arrowMeshes = [];
@@ -424,7 +544,6 @@ button.full{grid-column:1 / -1}
  currentArrowsGroup.position.set(0, coilAxisY, 0);
  coilGroup.add(currentArrowsGroup);
 
- // Indicateur visuel des pôles induits (N/S) sur les faces de la bobine
  function makeInducedBadge() {
   const c = document.createElement('canvas'); c.width = 128; c.height = 64;
   return { canvas: c, tex: new THREE.CanvasTexture(c) };
@@ -439,7 +558,7 @@ button.full{grid-column:1 / -1}
 
  scene.add(coilGroup);
 
- // --- C. RÉSISTOR R EN SÉRIE SUR PLAQUETTE (FIXE SUR LA PAILLASSE) ---
+ // --- C. RÉSISTOR R EN SÉRIE SUR PLAQUETTE ---
  const resistorGroup = new THREE.Group();
  resistorGroup.position.set(-0.7, yBench, 2.25);
 
@@ -448,7 +567,6 @@ button.full{grid-column:1 / -1}
  resBoard.position.y = 0.04; resBoard.castShadow = true; resBoard.receiveShadow = true;
  resistorGroup.add(resBoard);
 
- // Corps céramique beige + anneaux de couleur
  const resBody = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.54, 20),
   new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.45 }));
  resBody.rotation.z = Math.PI / 2; resBody.position.set(0, 0.22, 0); resBody.castShadow = true;
@@ -461,7 +579,6 @@ button.full{grid-column:1 / -1}
   resistorGroup.add(band);
  });
 
- // Pattes métalliques & bornes banane R1 / R2
  const leadBar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.96, 10),
   new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.2 }));
  leadBar.rotation.z = Math.PI / 2; leadBar.position.set(0, 0.22, 0);
@@ -476,7 +593,7 @@ button.full{grid-column:1 / -1}
  resistorGroup.add(resTerm1, resTerm2);
  scene.add(resistorGroup);
 
- // --- D. GALVANOMÈTRE À ZÉRO CENTRAL (EN SÉRIE, SUR LA PAILLASSE) ---
+ // --- D. GALVANOMÈTRE À ZÉRO CENTRAL ---
  const galvoGroup = new THREE.Group();
  galvoGroup.position.set(1.65, yBench, 2.15);
  galvoGroup.rotation.y = -0.18;
@@ -486,7 +603,6 @@ button.full{grid-column:1 / -1}
  galvoCase.position.y = 0.69; galvoCase.castShadow = true; galvoCase.receiveShadow = true;
  galvoGroup.add(galvoCase);
 
- // Cadran analogique à zéro central (-50 ... 0 ... +50 mA)
  const dialCanvas = document.createElement('canvas'); dialCanvas.width = 512; dialCanvas.height = 384;
  const dctx = dialCanvas.getContext('2d');
  dctx.fillStyle = '#f8fafc'; dctx.fillRect(0, 0, 512, 384);
@@ -496,7 +612,6 @@ button.full{grid-column:1 / -1}
  dctx.beginPath(); dctx.arc(cx, cy, rad, Math.PI * 1.18, Math.PI * 1.82);
  dctx.strokeStyle = '#334155'; dctx.lineWidth = 4; dctx.stroke();
 
- // Graduations de -50 à +50 avec 0 au centre (angle = -PI/2)
  for (let v = -50; v <= 50; v += 5) {
   const ang = -Math.PI / 2 + (v / 50) * (Math.PI * 0.32);
   const isMajor = v % 10 === 0;
@@ -527,7 +642,6 @@ button.full{grid-column:1 / -1}
  dialFace.position.set(0, 0.84, 0.465);
  galvoGroup.add(dialFace);
 
- // Aiguille mobile du galvanomètre (pivote autour du bas du cadran)
  const needlePivot = new THREE.Group();
  needlePivot.position.set(0, 0.56, 0.475);
  const needleMesh = new THREE.Mesh(
@@ -543,7 +657,6 @@ button.full{grid-column:1 / -1}
  needlePivot.add(needleMesh, pivotCap);
  galvoGroup.add(needlePivot);
 
- // Bornes + (rouge) et - (noire) du galvanomètre
  const galvoTermPos = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.14, 16),
   new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35 }));
  galvoTermPos.position.set(-0.36, 0.22, 0.50);
@@ -553,8 +666,7 @@ button.full{grid-column:1 / -1}
  galvoGroup.add(galvoTermPos, galvoTermNeg);
  scene.add(galvoGroup);
 
- // --- E. FILS DE CONNEXION DYNAMIQUES DU CIRCUIT EN SÉRIE ---
- // Circuit : Bobine (A) -> Résistor (1) -> Résistor (2) -> Galvo (+) -> Galvo (-) -> Bobine (B)
+ // --- E. FILS DE CONNEXION DYNAMIQUES ---
  function createDynamicWire(colorHex) {
   const mesh = new THREE.Mesh(
    new THREE.BufferGeometry(),
@@ -564,9 +676,9 @@ button.full{grid-column:1 / -1}
   scene.add(mesh);
   return mesh;
  }
- const wire1Mesh = createDynamicWire(0xdc2626); // Bobine A -> Résistor 1 (rouge)
- const wire2Mesh = createDynamicWire(0xeab308); // Résistor 2 -> Galvo + (jaune)
- const wire3Mesh = createDynamicWire(0x1e293b); // Galvo - -> Bobine B (noir)
+ const wire1Mesh = createDynamicWire(0xdc2626);
+ const wire2Mesh = createDynamicWire(0xeab308);
+ const wire3Mesh = createDynamicWire(0x1e293b);
 
  function updateWireGeometry(mesh, pStart, pEnd, sagZ, sagY) {
   const mid1 = new THREE.Vector3().lerpVectors(pStart, pEnd, 0.33);
@@ -581,7 +693,7 @@ button.full{grid-column:1 / -1}
  }
 
  // =========================================================================
- // 3. ÉTAT PHYSIQUE & INTERACTION SOURIS DIRECTE 3D
+ // 3. ÉTAT PHYSIQUE, TIROIR MOBILE & INTERACTION TACTILE / SOURIS 3D
  // =========================================================================
  const state = {
   magX: -2.60,
@@ -598,7 +710,19 @@ button.full{grid-column:1 / -1}
   showArrows: true
  };
 
- // Références UI
+ // Gestion du tiroir de commandes sur mobile
+ const ctrlPanel = document.getElementById('ctrl-panel');
+ const drawerHeader = document.getElementById('drawer-header');
+ const btnDrawerToggle = document.getElementById('btn-drawer-toggle');
+
+ function toggleDrawer() {
+  const isCollapsed = ctrlPanel.classList.toggle('collapsed');
+  btnDrawerToggle.textContent = isCollapsed ? '▲ Réglages' : '▼ Masquer';
+ }
+ drawerHeader.addEventListener('click', () => {
+  if (window.innerWidth <= 760) toggleDrawer();
+ });
+
  const elMagX = document.getElementById('mag-x');
  const elMagZ = document.getElementById('mag-z');
  const elMagRot = document.getElementById('mag-rot');
@@ -632,7 +756,6 @@ button.full{grid-column:1 / -1}
   document.getElementById('lbl-turns').textContent = state.turns;
   document.getElementById('val-res').textContent = state.resistance + ' Ω';
 
-  // Mise à jour des câbles du circuit en série
   scene.updateMatrixWorld(true);
   const pCoilA = new THREE.Vector3(); coilTermA.getWorldPosition(pCoilA);
   const pCoilB = new THREE.Vector3(); coilTermB.getWorldPosition(pCoilB);
@@ -646,7 +769,6 @@ button.full{grid-column:1 / -1}
   updateWireGeometry(wire3Mesh, pGalvoN, pCoilB, 0.45, -0.08);
  }
 
- // Écouteurs des sliders et boutons
  elMagX.addEventListener('input', e => { state.autoOsc = false; updateAutoBtn(); state.magX = parseFloat(e.target.value); syncTransformsAndUI(); });
  elMagZ.addEventListener('input', e => { state.autoOsc = false; updateAutoBtn(); state.magZ = parseFloat(e.target.value); syncTransformsAndUI(); });
  elMagRot.addEventListener('input', e => { state.magRotDeg = parseFloat(e.target.value); syncTransformsAndUI(); });
@@ -658,17 +780,25 @@ button.full{grid-column:1 / -1}
  elTurns.addEventListener('input', e => { state.turns = parseInt(e.target.value, 10); syncTransformsAndUI(); });
  elRes.addEventListener('input', e => { state.resistance = parseInt(e.target.value, 10); syncTransformsAndUI(); });
 
- document.getElementById('btn-flip-mag').addEventListener('click', () => {
+ function flipMagnetPoles() {
   state.magRotDeg = ((state.magRotDeg + 180 + 180) % 360) - 180;
   syncTransformsAndUI();
- });
+ }
+ document.getElementById('btn-flip-mag').addEventListener('click', flipMagnetPoles);
+ document.getElementById('mob-flip-mag').addEventListener('click', flipMagnetPoles);
 
  const btnAuto = document.getElementById('btn-auto-osc');
- function updateAutoBtn() { btnAuto.classList.toggle('active', state.autoOsc); }
- btnAuto.addEventListener('click', () => {
+ const mobBtnAuto = document.getElementById('mob-auto-osc');
+ function updateAutoBtn() {
+  btnAuto.classList.toggle('active', state.autoOsc);
+  mobBtnAuto.classList.toggle('active', state.autoOsc);
+ }
+ function toggleAutoOsc() {
   state.autoOsc = !state.autoOsc;
   updateAutoBtn();
- });
+ }
+ btnAuto.addEventListener('click', toggleAutoOsc);
+ mobBtnAuto.addEventListener('click', toggleAutoOsc);
 
  document.getElementById('btn-field').addEventListener('click', e => {
   state.showField = !state.showField;
@@ -682,18 +812,20 @@ button.full{grid-column:1 / -1}
   e.target.classList.toggle('active', state.showArrows);
  });
 
- document.getElementById('btn-reset').addEventListener('click', () => {
+ function resetSimulation() {
   state.magX = -2.60; state.magZ = 0.40; state.magRotDeg = 0;
   state.coilX = 0.40; state.coilZ = 0.40; state.coilRotDeg = 0;
   state.autoOsc = false; updateAutoBtn();
   syncTransformsAndUI();
- });
+ }
+ document.getElementById('btn-reset').addEventListener('click', resetSimulation);
+ document.getElementById('mob-reset').addEventListener('click', resetSimulation);
 
- // Raycasting pour attraper et déplacer / tourner l'aimant ou la bobine à la souris
+ // Raycasting souris & tactile (Pointer Events)
  const raycaster = new THREE.Raycaster();
  const mouse = new THREE.Vector2();
  const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -yBench);
- let draggedTarget = null; // 'magnet' | 'coil' | null
+ let draggedTarget = null;
  let dragOffset = new THREE.Vector3();
  let lastMouseX = 0;
 
@@ -704,12 +836,12 @@ button.full{grid-column:1 / -1}
  }
 
  renderer.domElement.addEventListener('pointerdown', ev => {
-  if (ev.button !== 0) return;
+  if (ev.pointerType === 'mouse' && ev.button !== 0) return;
   getMouseNDC(ev);
   raycaster.setFromCamera(mouse, camera);
 
-  const hitMag = raycaster.intersectObjects([northMesh, southMesh, magBase], true);
-  const hitCoil = raycaster.intersectObjects([windingMesh, coilBase], true);
+  const hitMag = raycaster.intersectObjects([northMesh, southMesh, magBase, magHitBox], true);
+  const hitCoil = raycaster.intersectObjects([windingMesh, coilBase, coilHitBox], true);
 
   if (hitMag.length > 0) {
    draggedTarget = 'magnet';
@@ -732,7 +864,6 @@ button.full{grid-column:1 / -1}
  window.addEventListener('pointermove', ev => {
   if (!draggedTarget) return;
   if (ev.shiftKey) {
-   // Rotation directe avec Shift + glisser
    const dx = ev.clientX - lastMouseX;
    lastMouseX = ev.clientX;
    if (draggedTarget === 'magnet') {
@@ -759,12 +890,14 @@ button.full{grid-column:1 / -1}
   }
  });
 
- window.addEventListener('pointerup', () => {
+ function endDrag() {
   if (draggedTarget) {
    draggedTarget = null;
    controls.enabled = true;
   }
- });
+ }
+ window.addEventListener('pointerup', endDrag);
+ window.addEventListener('pointercancel', endDrag);
 
  // =========================================================================
  // 4. CALCUL PHYSIQUE DU FLUX MAGNÉTIQUE & LOI DE LENZ-FARADAY
@@ -773,15 +906,12 @@ button.full{grid-column:1 / -1}
   const mAngle = THREE.MathUtils.degToRad(state.magRotDeg);
   const cAngle = THREE.MathUtils.degToRad(state.coilRotDeg);
 
-  // Vecteur moment magnétique unitaire (pointe vers le pôle Nord : +x local)
   const mDir = new THREE.Vector3(Math.cos(mAngle), 0, -Math.sin(mAngle));
-  // Normale unitaire de la bobine (+x local de la bobine)
   const cNorm = new THREE.Vector3(Math.cos(cAngle), 0, -Math.sin(cAngle));
 
   const magCenter = new THREE.Vector3(state.magX, 0, state.magZ);
   const coilCenter = new THREE.Vector3(state.coilX, 0, state.coilZ);
 
-  // Somme du champ B sur 7 tranches le long de la longueur de la bobine
   const slices = 7;
   let fluxSum = 0;
   const kMag = 0.0018;
@@ -793,7 +923,6 @@ button.full{grid-column:1 / -1}
    const r = Math.sqrt(rVec.x * rVec.x + rVec.z * rVec.z + 0.34);
    const rHat = rVec.clone().divideScalar(r);
 
-   // Champ d'un dipôle magnétique : B ~ (3(m·rHat)rHat - m) / r^3
    const mDotR = mDir.dot(rHat);
    const Bvec = rHat.clone().multiplyScalar(3 * mDotR).sub(mDir).divideScalar(Math.pow(r, 3));
 
@@ -831,29 +960,24 @@ button.full{grid-column:1 / -1}
   const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
   lastTime = now;
 
-  // Mode va-et-vient automatique de l'aimant
   if (state.autoOsc) {
    state.oscTime += dt * 2.1;
    state.magX = state.coilX - 2.1 + Math.sin(state.oscTime) * 1.45;
    syncTransformsAndUI();
   }
 
-  // Calcul du flux Φ(t) et de la f.é.m. induite e = -dΦ/dt (Loi de Faraday-Lenz)
   const flux = computeMagneticFluxWb();
   const rawEmf = -(flux - prevFlux) / dt;
   prevFlux = flux;
 
-  // Filtrage passe-bas pour une aiguille analogique fluide
   smoothEmf += (rawEmf - smoothEmf) * Math.min(1, dt * 14);
   const currentAmps = smoothEmf / state.resistance;
   const currentMa = currentAmps * 1000;
 
-  // Déviation de l'aiguille du galvanomètre (-50 mA à +50 mA)
   const clampedMa = Math.max(-50, Math.min(50, currentMa));
   const needleAngle = -(clampedMa / 50) * (Math.PI * 0.32);
   needlePivot.rotation.z = needleAngle;
 
-  // Animation des flèches du courant induit sur la bobine
   if (state.showArrows && Math.abs(currentMa) > 0.35) {
    currentArrowsGroup.visible = true;
    arrowPhase += dt * Math.sign(currentMa) * Math.min(9, Math.abs(currentMa) * 0.25);
@@ -870,7 +994,6 @@ button.full{grid-column:1 / -1}
    currentArrowsGroup.visible = false;
   }
 
-  // Affichage HUD et pôles induits selon la loi de Lenz
   hudFlux.textContent = (flux * 1000).toFixed(2) + ' mWb';
   const emfMv = smoothEmf * 1000;
   hudEmf.textContent = (emfMv >= 0 ? '+' : '') + emfMv.toFixed(1) + ' mV';
@@ -881,12 +1004,12 @@ button.full{grid-column:1 / -1}
    const leftIsNorth = currentMa > 0;
    drawInducedPoleBadge(badgeLeft, leftIsNorth ? 'N ind.' : 'S ind.', leftIsNorth ? 'rgba(220,38,38,0.9)' : 'rgba(37,99,235,0.9)');
    drawInducedPoleBadge(badgeRight, leftIsNorth ? 'S ind.' : 'N ind.', leftIsNorth ? 'rgba(37,99,235,0.9)' : 'rgba(220,38,38,0.9)');
-   hudPole.textContent = leftIsNorth ? 'Face G: N / D: S' : 'Face G: S / D: N';
+   hudPole.textContent = leftIsNorth ? 'G: N / D: S' : 'G: S / D: N';
    hudPole.style.color = '#facc15';
   } else {
    drawInducedPoleBadge(badgeLeft, '', '');
    drawInducedPoleBadge(badgeRight, '', '');
-   hudPole.textContent = 'Neutre (i ≈ 0)';
+   hudPole.textContent = 'Neutre';
    hudPole.style.color = '#94a3b8';
   }
 
@@ -895,15 +1018,8 @@ button.full{grid-column:1 / -1}
  }
  requestAnimationFrame(animate);
 
- addEventListener('resize', () => {
-  camera.aspect = container.clientWidth / container.clientHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(container.clientWidth, container.clientHeight);
- });
+ addEventListener('resize', adaptCameraToViewport);
 })();
 </script>
 </body>
 </html>
-```[cite: 2]
-
-Vous pouvez également l'ajouter comme nouvelle option `<option value="loi_lenz_3D.html">Loi de Lenz-Faraday — Induction électromagnétique</option>` dans le menu déroulant `<select id="montage">` de votre fichier `index.html`[cite: 1].
