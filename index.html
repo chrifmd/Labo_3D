@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Laboratoire Virtuel</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b0f19;color:#e2e8f0;font-family:Inter,Arial,sans-serif}
+:root{--header-height:78px}
+#scene{position:absolute;top:var(--header-height);left:0;right:0;bottom:0}
+#scene canvas{display:block;width:100%;height:100%}
+.topbar{position:absolute;z-index:5;top:0;left:0;right:0;height:var(--header-height);padding:10px 18px;display:flex;align-items:center;justify-content:space-between;gap:14px;background:#101a27;border-bottom:1px solid #334155;box-shadow:0 5px 18px #0006}
+.brand,.chooser{background:rgba(15,23,42,.88);border:1px solid rgba(148,163,184,.25);backdrop-filter:blur(12px);border-radius:14px;box-shadow:0 10px 30px #0005;pointer-events:auto}
+.brand{padding:12px 16px}
+h1{font-size:17px;letter-spacing:.02em;margin:0 0 4px}
+.sub{font-size:11px;color:#94a3b8}
+.controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.chooser{padding:10px 12px;display:flex;align-items:center;gap:10px}
+label{font-size:12px;color:#cbd5e1;white-space:nowrap}
+select{background:#111c2f;color:#e2e8f0;border:1px solid #475569;border-radius:9px;padding:9px 32px 9px 11px;font-size:13px;min-width:260px;outline:none}
+select:focus{border-color:#38bdf8}
+.back-btn{display:inline-flex;align-items:center;gap:6px;padding:10px 14px;border-radius:12px;background:rgba(14,165,233,.16);border:1px solid rgba(56,189,248,.45);color:#bae6fd;text-decoration:none;font-size:12.5px;font-weight:600;white-space:nowrap;transition:background .18s,border-color .18s,transform .15s;box-shadow:0 8px 20px #0004}
+.back-btn:hover{background:rgba(14,165,233,.28);border-color:#38bdf8;color:#f0f9ff;transform:translateY(-1px)}
+.back-btn:active{transform:translateY(0)}
+#simulation{display:none;position:absolute;top:var(--header-height);left:0;width:100%;height:calc(100% - var(--header-height));border:0;background:#0b0f19;z-index:2}
+.hint{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);padding:9px 14px;border-radius:999px;background:rgba(15,23,42,.82);border:1px solid #334155;color:#94a3b8;font-size:12px;white-space:nowrap;z-index:1}
+@media(max-width:620px){:root{--header-height:142px}.topbar{padding:8px 10px;align-items:stretch;justify-content:center;flex-direction:column;gap:6px}.brand{padding:6px 10px}.controls{justify-content:space-between;gap:6px}.chooser{padding:6px 8px;justify-content:space-between;flex:1}.back-btn{padding:8px 10px;font-size:11.5px}select{min-width:0;flex:1}.hint{font-size:10px;max-width:92vw;white-space:normal;text-align:center}}
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<header class="topbar">
+ <div class="brand"><h1>Laboratoire Virtuel</h1><div class="sub">Paillasse de laboratoire électronique</div></div>
+ <div class="controls">
+  <div class="chooser">
+   <label for="montage">Choisir un montage</label>
+   <select id="montage">
+    <option value="">Aucun montage</option>
+    <option value="loi_de_Lenz_3D.html">Induction magnétique- Loi de Lenz</option>
+    <option value="bobine_de_faraday_3D.html">Induction magnétique- bobine de Faraday</option>
+    <option value="exp_2lampes_3D.html">Auto-induction magnétique- Expérience des deux lampes</option>
+    <option value="dip_RC_3D.html">Décharge d'un condensateur dans un dipôle RC</option>
+    <option value="inductance_3D.html">inductance d'une bobine</option>
+    <option value="dip_RL_3D.html">Etablissement et rupture du courant dans un dipôle RL</option>
+    <option value="RLC_amorti_3D.html">RLC — Régime libre amorti</option>
+    <option value="RLC_force_3D.html">RLC — Oscillations forcées</option>
+   </select>
+  </div>
+  <a href="https://simphysique.tn" class="back-btn" title="Retourner sur simphysique.tn">← simphysique.tn</a>
+ </div>
+</header>
+<div class="hint" id="hint">Paillasse vide — utilisez la souris pour tourner et zoomer<p> - © simphysique.tn (contenu IA) - chrif.md@gmail.com</p> 
+</div>
+<iframe id="simulation" title="Montage sélectionné" ></iframe>
+
+ <footer>
+    Simulation pédagogique — modèle simplifié de l'expérience de Franck-Hertz. 
+    <p>Mohamed Chérif - Menzel Témime - Tunisie (contenu IA) - chrif.md@gmail.com</p> 
+
+  </footer>
+<script>
+(() => {
+ const container=document.getElementById('scene');
+ const scene=new THREE.Scene();
+ scene.background=new THREE.Color(0x0b0f19);
+ scene.fog=new THREE.FogExp2(0x0b0f19,0.02);
+ const camera=new THREE.PerspectiveCamera(40,container.clientWidth/container.clientHeight,0.1,100);
+ camera.position.set(0,5.3,11.6);
+ const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+ renderer.setSize(container.clientWidth,container.clientHeight);
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+ renderer.shadowMap.enabled=true;
+ renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+ renderer.toneMapping=THREE.ACESFilmicToneMapping;
+ renderer.toneMappingExposure=1.18;
+ container.appendChild(renderer.domElement);
+ const controls=new THREE.OrbitControls(camera,renderer.domElement);
+ controls.enableDamping=true;controls.dampingFactor=.07;
+ controls.target.set(0,1.65,-0.5);controls.minDistance=2;controls.maxDistance=20;
+ controls.maxPolarAngle=Math.PI/2-.02;
+ scene.add(new THREE.AmbientLight(0xdbeafe,.7));
+ scene.add(new THREE.HemisphereLight(0xf1f5f9,0x1e293b,.65));
+ const dirLight=new THREE.DirectionalLight(0xffffff,1.25);
+ dirLight.position.set(5.5,10.5,8.0);dirLight.castShadow=true;
+ dirLight.shadow.mapSize.set(2048,2048);
+ dirLight.shadow.camera.near=1;dirLight.shadow.camera.far=32;
+ dirLight.shadow.camera.left=-11;dirLight.shadow.camera.right=11;
+ dirLight.shadow.camera.top=11;dirLight.shadow.camera.bottom=-11;
+ dirLight.shadow.bias=-.0005;scene.add(dirLight);
+ const rimLight=new THREE.PointLight(0x38bdf8,.6,18);
+ rimLight.position.set(-5.5,3.8,4.5);scene.add(rimLight);
+
+ // Paillasse 3D
+ const benchGroup=new THREE.Group();
+ const matCanvas=document.createElement('canvas');matCanvas.width=1024;matCanvas.height=512;
+ const ctx=matCanvas.getContext('2d');
+ ctx.fillStyle='#162032';ctx.fillRect(0,0,1024,512);
+ ctx.strokeStyle='rgba(148,163,184,.11)';ctx.lineWidth=1;
+ for(let x=0;x<=1024;x+=32){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,512);ctx.stroke()}
+ for(let y=0;y<=512;y+=32){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(1024,y);ctx.stroke()}
+ ctx.strokeStyle='rgba(56,189,248,.25)';ctx.lineWidth=3;ctx.strokeRect(18,18,988,476);
+ 
+ const benchTex=new THREE.CanvasTexture(matCanvas);
+ benchTex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+
+ const topMesh=new THREE.Mesh(new THREE.BoxGeometry(22,.4,9),
+  new THREE.MeshStandardMaterial({color:0x334155,roughness:.6,metalness:.1}));
+ topMesh.position.y=-.2;topMesh.receiveShadow=true;benchGroup.add(topMesh);
+
+ const matMesh=new THREE.Mesh(new THREE.BoxGeometry(19.2,.04,6.2),
+  new THREE.MeshStandardMaterial({map:benchTex,roughness:.75,metalness:.05}));
+ matMesh.position.set(0,.02,.2);matMesh.receiveShadow=true;benchGroup.add(matMesh);
+
+ // Mur derrière la paillasse (assez haut pour supporter 2 étagères)
+ const wallZ=-4.35;
+ const backWall=new THREE.Mesh(new THREE.BoxGeometry(22,5.6,.3),
+  new THREE.MeshStandardMaterial({color:0x1e293b,roughness:.85}));
+ backWall.position.set(0,2.8,wallZ);backWall.receiveShadow=true;benchGroup.add(backWall);
+
+ const rail=new THREE.Mesh(new THREE.BoxGeometry(21.6,.32,.22),
+  new THREE.MeshStandardMaterial({color:0x64748b,metalness:.7,roughness:.3}));
+ rail.position.set(0,1.25,-4.15);benchGroup.add(rail);
+
+ const legGeo=new THREE.BoxGeometry(.3,6,.3);
+ const legMat=new THREE.MeshStandardMaterial({color:0x0f172a,metalness:.6,roughness:.4});
+ [[-10.4,-3,-4],[10.4,-3,-4],[-10.4,-3,4],[10.4,-3,4]].forEach(p=>{
+  const leg=new THREE.Mesh(legGeo,legMat);leg.position.set(...p);leg.castShadow=true;benchGroup.add(leg);
+ });
+ scene.add(benchGroup);
+
+ // --- 2 ÉTAGÈRES SUR LE MUR DERRIÈRE LA PAILLASSE ---
+ const shelvesGroup=new THREE.Group();
+ const shelfW=11.4, shelfD=1.25, shelfT=0.1;
+ const shelfZ=-4.2 + shelfD/2; // affleure le mur à z=-4.2
+ const shelf1Y=2.15; // 1ère étagère (appareils éteints)
+ const shelf2Y=3.75; // 2ème étagère (boîtes R, bobines, boîtes C)
+
+ const woodShelfMat=new THREE.MeshStandardMaterial({color:0x334155,roughness:.55,metalness:.25});
+ const bracketMat=new THREE.MeshStandardMaterial({color:0x475569,roughness:.35,metalness:.75});
+
+ [shelf1Y, shelf2Y].forEach(sy=>{
+  const board=new THREE.Mesh(new THREE.BoxGeometry(shelfW,shelfT,shelfD),woodShelfMat);
+  board.position.set(0,sy,shelfZ);
+  board.castShadow=true;board.receiveShadow=true;
+  shelvesGroup.add(board);
+
+  // Équerres de fixation murales
+  [-4.6, -1.5, 1.5, 4.6].forEach(bx=>{
+   const vArm=new THREE.Mesh(new THREE.BoxGeometry(.08,.48,.06),bracketMat);
+   vArm.position.set(bx,sy-.26,-4.17);
+   const hArm=new THREE.Mesh(new THREE.BoxGeometry(.08,.06,shelfD-.12),bracketMat);
+   hArm.position.set(bx,sy-.08,shelfZ-.04);
+   const diag=new THREE.Mesh(new THREE.BoxGeometry(.05,.46,.05),bracketMat);
+   diag.position.set(bx,sy-.24,-3.92);
+   diag.rotation.x=-0.78;
+   shelvesGroup.add(vArm,hArm,diag);
+  });
+ });
+ scene.add(shelvesGroup);
+
+ // =========================================================================
+ // 1ÈRE ÉTAGÈRE (y = shelf1Y + shelfT/2) : OSCILLO, GBF, ALIM STABILISÉE (ÉTEINTS)
+ // =========================================================================
+ const y1 = shelf1Y + shelfT/2;
+ const knobMat=new THREE.MeshStandardMaterial({color:0x0f172a,roughness:.45,metalness:.5});
+ const greyKnobMat=new THREE.MeshStandardMaterial({color:0x64748b,roughness:.4,metalness:.4});
+
+ // --- 1A. OSCILLOSCOPE ÉTEINT ---
+ const oscGroup=new THREE.Group();
+ oscGroup.position.set(-3.4, y1, shelfZ + 0.05);
+
+ const oscBody=new THREE.Mesh(new THREE.BoxGeometry(1.75,1.12,.95),
+  new THREE.MeshStandardMaterial({color:0xcbd5e1,roughness:.45,metalness:.15}));
+ oscBody.position.set(0,.56,0);oscBody.castShadow=true;
+ oscGroup.add(oscBody);
+
+ const oscBezel=new THREE.Mesh(new THREE.BoxGeometry(1.66,1.02,.04),
+  new THREE.MeshStandardMaterial({color:0x1e293b,roughness:.55,metalness:.3}));
+ oscBezel.position.set(0,.56,.485);
+ oscGroup.add(oscBezel);
+
+ // Écran éteint (fond sombre inactif avec légère grille gravée)
+ const oscOffCanvas=document.createElement('canvas');oscOffCanvas.width=256;oscOffCanvas.height=192;
+ const octx=oscOffCanvas.getContext('2d');
+ octx.fillStyle='#111827';octx.fillRect(0,0,256,192);
+ octx.strokeStyle='rgba(148,163,184,.12)';octx.lineWidth=1;
+ for(let gx=0;gx<=256;gx+=32){octx.beginPath();octx.moveTo(gx,0);octx.lineTo(gx,192);octx.stroke()}
+ for(let gy=0;gy<=192;gy+=24){octx.beginPath();octx.moveTo(0,gy);octx.lineTo(256,gy);octx.stroke()}
+ const oscOffTex=new THREE.CanvasTexture(oscOffCanvas);
+ const oscScreen=new THREE.Mesh(new THREE.PlaneGeometry(.86,.68),
+  new THREE.MeshStandardMaterial({map:oscOffTex,roughness:.25,metalness:.1}));
+ oscScreen.position.set(-0.32,.58,.508);
+ oscGroup.add(oscScreen);
+
+ // Boutons et BNC
+ [[.28,.76],[.54,.76],[.28,.52],[.54,.52],[.28,.30],[.54,.30]].forEach(([kx,ky],idx)=>{
+  const knob=new THREE.Mesh(new THREE.CylinderGeometry(.055,.06,.06,16),idx%2===0?greyKnobMat:knobMat);
+  knob.rotation.x=Math.PI/2;knob.position.set(kx,ky,.52);
+  oscGroup.add(knob);
+ });
+ [-.56,-.34,-.12,.30,.52].forEach((bx)=>{
+  const bnc=new THREE.Mesh(new THREE.CylinderGeometry(.028,.028,.05,12),
+   new THREE.MeshStandardMaterial({color:0x94a3b8,metalness:.8,roughness:.25}));
+  bnc.rotation.x=Math.PI/2;bnc.position.set(bx,.16,.52);
+  oscGroup.add(bnc);
+ });
+ // Interrupteur Power éteint
+ const oscPwr=new THREE.Mesh(new THREE.BoxGeometry(.08,.06,.04),
+  new THREE.MeshStandardMaterial({color:0x334155,roughness:.5}));
+ oscPwr.position.set(-.68,.16,.51);
+ oscGroup.add(oscPwr);
+ shelvesGroup.add(oscGroup);
+
+ // --- 1B. GBF ÉTEINT ---
+ const gbfGroup=new THREE.Group();
+ gbfGroup.position.set(0.0, y1, shelfZ + 0.05);
+
+ const gbfBody=new THREE.Mesh(new THREE.BoxGeometry(1.68,.84,.88),
+  new THREE.MeshStandardMaterial({color:0xe2e8f0,roughness:.45,metalness:.15}));
+ gbfBody.position.set(0,.42,0);gbfBody.castShadow=true;
+ gbfGroup.add(gbfBody);
+
+ const gbfFront=new THREE.Mesh(new THREE.BoxGeometry(1.58,.74,.04),
+  new THREE.MeshStandardMaterial({color:0x1e293b,roughness:.55,metalness:.3}));
+ gbfFront.position.set(0,.42,.45);
+ gbfGroup.add(gbfFront);
+
+ // Écran LCD éteint
+ const gbfLcdOff=new THREE.Mesh(new THREE.PlaneGeometry(.76,.32),
+  new THREE.MeshStandardMaterial({color:0x1e293b,roughness:.3,metalness:.15}));
+ gbfLcdOff.position.set(-0.26,.52,.473);
+ gbfGroup.add(gbfLcdOff);
+
+ // Molette fréquence + boutons + sorties
+ const dial=new THREE.Mesh(new THREE.CylinderGeometry(.12,.13,.06,24),
+  new THREE.MeshStandardMaterial({color:0x475569,metalness:.6,roughness:.35}));
+ dial.rotation.x=Math.PI/2;dial.position.set(.42,.46,.48);
+ gbfGroup.add(dial);
+
+ [-.52,-.34,-.16].forEach((bx)=>{
+  const btn=new THREE.Mesh(new THREE.BoxGeometry(.12,.08,.04),
+   new THREE.MeshStandardMaterial({color:0x475569,roughness:.5}));
+  btn.position.set(bx,.22,.475);
+  gbfGroup.add(btn);
+ });
+
+ [.12,.32,.52].forEach((px,i)=>{
+  const outJack=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.05,12),
+   new THREE.MeshStandardMaterial({color:i===0?0x991b1b:0x0f172a,metalness:.5,roughness:.4}));
+  outJack.rotation.x=Math.PI/2;outJack.position.set(px,.20,.475);
+  gbfGroup.add(outJack);
+ });
+ shelvesGroup.add(gbfGroup);
+
+ // --- 1C. ALIMENTATION STABILISÉE ÉTEINTE ---
+ const psuGroup=new THREE.Group();
+ psuGroup.position.set(3.4, y1, shelfZ + 0.05);
+
+ const psuBody=new THREE.Mesh(new THREE.BoxGeometry(1.65,.96,.92),
+  new THREE.MeshStandardMaterial({color:0x94a3b8,roughness:.45,metalness:.35}));
+ psuBody.position.set(0,.48,0);psuBody.castShadow=true;
+ psuGroup.add(psuBody);
+
+ const psuFront=new THREE.Mesh(new THREE.BoxGeometry(1.56,.86,.04),
+  new THREE.MeshStandardMaterial({color:0x0f172a,roughness:.55,metalness:.3}));
+ psuFront.position.set(0,.48,.47);
+ psuGroup.add(psuFront);
+
+ // Deux afficheurs 7-segments éteints (Tension / Courant)
+ [-0.36, 0.36].forEach(dx=>{
+  const dispOff=new THREE.Mesh(new THREE.PlaneGeometry(.56,.26),
+   new THREE.MeshStandardMaterial({color:0x18181b,roughness:.25,metalness:.1}));
+  dispOff.position.set(dx,.66,.493);
+  psuGroup.add(dispOff);
+ });
+
+ // Potentiomètres U et I
+ [-0.48, -0.22, 0.22, 0.48].forEach(kx=>{
+  const pKnob=new THREE.Mesh(new THREE.CylinderGeometry(.055,.06,.06,16),greyKnobMat);
+  pKnob.rotation.x=Math.PI/2;pKnob.position.set(kx,.40,.50);
+  psuGroup.add(pKnob);
+ });
+
+ // Bornes de sortie (+ rouge, GND vert, - noir)
+ [[-0.22,0x991b1b],[0,0x166534],[0.22,0x1e293b]].forEach(([bx,col])=>{
+  const terminal=new THREE.Mesh(new THREE.CylinderGeometry(.038,.038,.07,16),
+   new THREE.MeshStandardMaterial({color:col,roughness:.4,metalness:.3}));
+  terminal.rotation.x=Math.PI/2;terminal.position.set(bx,.18,.50);
+  psuGroup.add(terminal);
+ });
+ shelvesGroup.add(psuGroup);
+
+ // =========================================================================
+ // 2ÈME ÉTAGÈRE (y = shelf2Y + shelfT/2) : BOÎTES R, BOBINES, BOÎTES C
+ // =========================================================================
+ const y2 = shelf2Y + shelfT/2;
+
+ function createDecadeBox(labelColor, accentColor){
+  const box=new THREE.Group();
+  const chassis=new THREE.Mesh(new THREE.BoxGeometry(1.32,.46,.78),
+   new THREE.MeshStandardMaterial({color:0x334155,roughness:.5,metalness:.45}));
+  chassis.position.set(0,.23,0);chassis.castShadow=true;
+  box.add(chassis);
+
+  const face=new THREE.Mesh(new THREE.BoxGeometry(1.24,.38,.03),
+   new THREE.MeshStandardMaterial({color:labelColor,roughness:.5,metalness:.2}));
+  face.position.set(0,.24,.40);
+  box.add(face);
+
+  // 4 commutateurs rotatifs à décades
+  [-0.42,-0.14,0.14,0.42].forEach(dx=>{
+   const dialBase=new THREE.Mesh(new THREE.CylinderGeometry(.075,.08,.03,18),
+    new THREE.MeshStandardMaterial({color:0x0f172a,roughness:.4}));
+   dialBase.rotation.x=Math.PI/2;dialBase.position.set(dx,.27,.42);
+   const pointer=new THREE.Mesh(new THREE.BoxGeometry(.025,.12,.04),
+    new THREE.MeshStandardMaterial({color:accentColor,roughness:.3}));
+   pointer.position.set(dx,.27,.435);
+   box.add(dialBase,pointer);
+  });
+
+  // 2 bornes banane en bas
+  [-0.46,0.46].forEach((bx,idx)=>{
+   const jack=new THREE.Mesh(new THREE.CylinderGeometry(.028,.028,.05,12),
+    new THREE.MeshStandardMaterial({color:idx===0?0xdc2626:0x0f172a,roughness:.4}));
+   jack.rotation.x=Math.PI/2;jack.position.set(bx,.11,.425);
+   box.add(jack);
+  });
+  return box;
+ }
+
+ // --- 2A. BOÎTES DE RÉSISTANCES (à gauche sur la 2ème étagère) ---
+ const rBox1=createDecadeBox(0x1e293b, 0xf59e0b);
+ rBox1.position.set(-4.35, y2, shelfZ + 0.05);
+ shelvesGroup.add(rBox1);
+
+ const rBox2=createDecadeBox(0x1e293b, 0xf59e0b);
+ rBox2.position.set(-2.85, y2, shelfZ + 0.05);
+ shelvesGroup.add(rBox2);
+
+ // --- 2B. BOBINES (au centre sur la 2ème étagère) ---
+ const copperMat=new THREE.MeshStandardMaterial({color:0xd97706,metalness:.85,roughness:.22});
+ const spoolMat=new THREE.MeshStandardMaterial({color:0x0f172a,roughness:.55,metalness:.2});
+ const coilBaseMat=new THREE.MeshStandardMaterial({color:0x475569,roughness:.5,metalness:.4});
+
+ function createCoil(radius, length){
+  const coil=new THREE.Group();
+  const base=new THREE.Mesh(new THREE.BoxGeometry(length+.28,.08,radius*2.2),coilBaseMat);
+  base.position.y=.04;base.castShadow=true;
+  coil.add(base);
+
+  const winding=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,length,28),copperMat);
+  winding.rotation.z=Math.PI/2;
+  const yC=.08+radius*1.12;
+  winding.position.set(0,yC,0);winding.castShadow=true;
+
+  const flangeGeo=new THREE.CylinderGeometry(radius*1.16,radius*1.16,.04,28);
+  const f1=new THREE.Mesh(flangeGeo,spoolMat);
+  f1.rotation.z=Math.PI/2;f1.position.set(-length/2,yC,0);f1.castShadow=true;
+  const f2=new THREE.Mesh(flangeGeo,spoolMat);
+  f2.rotation.z=Math.PI/2;f2.position.set(length/2,yC,0);f2.castShadow=true;
+
+  coil.add(winding,f1,f2);
+
+  const termMat=new THREE.MeshStandardMaterial({color:0xeab308,metalness:.75,roughness:.25});
+  [-length/2-.04, length/2+.04].forEach(tx=>{
+   const term=new THREE.Mesh(new THREE.CylinderGeometry(.026,.026,.09,12),termMat);
+   term.position.set(tx,.12,radius*.95);
+   coil.add(term);
+  });
+  return coil;
+ }
+
+ const coil1=createCoil(.26,.68);
+ coil1.position.set(-1.15, y2, shelfZ + 0.06);
+ shelvesGroup.add(coil1);
+
+ const coil2=createCoil(.22,.56);
+ coil2.position.set(0.0, y2, shelfZ + 0.06);
+ shelvesGroup.add(coil2);
+
+ const coil3=createCoil(.24,.62);
+ coil3.position.set(1.15, y2, shelfZ + 0.06);
+ shelvesGroup.add(coil3);
+
+ // --- 2C. BOÎTES DE CAPACITÉS (à droite sur la 2ème étagère) ---
+ const cBox1=createDecadeBox(0x172554, 0x38bdf8);
+ cBox1.position.set(2.85, y2, shelfZ + 0.05);
+ shelvesGroup.add(cBox1);
+
+ const cBox2=createDecadeBox(0x172554, 0x38bdf8);
+ cBox2.position.set(4.35, y2, shelfZ + 0.05);
+ shelvesGroup.add(cBox2);
+
+ // =========================================================================
+ // SUR LA PAILLASSE (y = 0.04) : PLATINE DE CONNEXION AVEC DES FILS
+ // =========================================================================
+ const breadboardGroup=new THREE.Group();
+ const yBench=0.04; // surface du tapis de paillasse
+
+ // Texture détaillée de la platine de connexion (trous + rails +/-)
+ const bbCanvas=document.createElement('canvas');bbCanvas.width=512;bbCanvas.height=320;
+ const bctx=bbCanvas.getContext('2d');
+ bctx.fillStyle='#f1f5f9';bctx.fillRect(0,0,512,320);
+
+ // Lignes de rails d'alimentation rouge (+) et bleue (-)
+ bctx.fillStyle='#ef4444';
+ bctx.fillRect(24,18,464,5);
+ bctx.fillRect(24,268,464,5);
+ bctx.fillStyle='#2563eb';
+ bctx.fillRect(24,46,464,5);
+ bctx.fillRect(24,296,464,5);
+
+ // Rainure centrale
+ bctx.fillStyle='#cbd5e1';
+ bctx.fillRect(16,150,480,20);
+
+ // Matrice de trous de connexion
+ bctx.fillStyle='#1e293b';
+ for(let col=0;col<30;col++){
+  const x=34+col*15.2;
+  // Rails haut & bas
+  [32,282].forEach(ry=>{
+   bctx.fillRect(x-2.5,ry-2.5,5,5);
+  });
+  // 5 rangées supérieures et 5 rangées inférieures
+  for(let r=0;r<5;r++){
+   bctx.fillRect(x-2.5,68+r*15,5,5);
+   bctx.fillRect(x-2.5,186+r*15,5,5);
+  }
+ }
+ const bbTex=new THREE.CanvasTexture(bbCanvas);
+ bbTex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+
+ // Base métallique de support de la platine + bornes bananes d'alimentation
+ const bbBase=new THREE.Mesh(new THREE.BoxGeometry(2.75,.06,1.85),
+  new THREE.MeshStandardMaterial({color:0x475569,metalness:.6,roughness:.35}));
+ bbBase.position.set(0,.03,0);bbBase.castShadow=true;bbBase.receiveShadow=true;
+ breadboardGroup.add(bbBase);
+
+ // Corps blanc de la platine
+ const bbBody=new THREE.Mesh(new THREE.BoxGeometry(2.45,.10,1.48),
+  new THREE.MeshStandardMaterial({color:0xe2e8f0,roughness:.45}));
+ bbBody.position.set(0,.11,0);bbBody.castShadow=true;bbBody.receiveShadow=true;
+ breadboardGroup.add(bbBody);
+
+ const bbTop=new THREE.Mesh(new THREE.PlaneGeometry(2.42,1.45),
+  new THREE.MeshStandardMaterial({map:bbTex,roughness:.4}));
+ bbTop.rotation.x=-Math.PI/2;
+ bbTop.position.set(0,.161,0);
+ breadboardGroup.add(bbTop);
+
+ // Borniers d'entrée sur le bord arrière de la platine
+ [[-0.85,0xdc2626],[-0.45,0x2563eb],[0.45,0xeab308],[0.85,0x0f172a]].forEach(([bx,col])=>{
+  const post=new THREE.Mesh(new THREE.CylinderGeometry(.045,.05,.12,16),
+   new THREE.MeshStandardMaterial({color:col,roughness:.35,metalness:.2}));
+  post.position.set(bx,.12,-0.80);post.castShadow=true;
+  breadboardGroup.add(post);
+ });
+
+ // Fonction de création d'un fil de connexion souple avec embouts métalliques
+ function addJumperWire(points, colorHex){
+  const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+  const wireGeo=new THREE.TubeGeometry(curve,32,.018,10,false);
+  const wireMat=new THREE.MeshStandardMaterial({color:colorHex,roughness:.4,metalness:.1});
+  const wireMesh=new THREE.Mesh(wireGeo,wireMat);
+  wireMesh.castShadow=true;
+  breadboardGroup.add(wireMesh);
+
+  // Embouts broches aux extrémités
+  const pinMat=new THREE.MeshStandardMaterial({color:0x94a3b8,metalness:.85,roughness:.2});
+  [points[0], points[points.length-1]].forEach(pt=>{
+   const pin=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.06,8),pinMat);
+   pin.position.set(pt[0],pt[1]+.01,pt[2]);
+   breadboardGroup.add(pin);
+  });
+ }
+
+ // Fils branchés sur la platine (ponts et liaisons aux borniers)
+ addJumperWire([[-0.85,.18,-0.80],[-0.82,.42,-0.62],[-0.75,.16,-0.55]], 0xef4444); // Rouge borne -> rail +
+ addJumperWire([[-0.45,.18,-0.80],[-0.40,.40,-0.58],[-0.30,.16,-0.46]], 0x3b82f6); // Bleu borne -> rail -
+ addJumperWire([[-0.60,.16,-0.22],[-0.35,.48,-0.05],[-0.10,.16,0.18]], 0xeab308);  // Pont jaune central
+ addJumperWire([[0.15,.16,-0.32],[0.38,.44,-0.10],[0.55,.16,0.24]], 0x22c55e);    // Pont vert
+ addJumperWire([[0.30,.16,0.55],[0.58,.38,0.48],[0.82,.16,0.46]], 0xef4444);      // Pont rouge bas
+
+ // Fils de connexion supplémentaires posés sur la paillasse à côté de la platine
+ function addLooseBenchWire(points, colorHex){
+  const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+  const wireMesh=new THREE.Mesh(
+   new THREE.TubeGeometry(curve,40,.022,10,false),
+   new THREE.MeshStandardMaterial({color:colorHex,roughness:.45,metalness:.1})
+  );
+  wireMesh.castShadow=true;
+  breadboardGroup.add(wireMesh);
+
+  // Fiches bananes aux deux bouts
+  const plugMat=new THREE.MeshStandardMaterial({color:colorHex,roughness:.35});
+  const tipMat=new THREE.MeshStandardMaterial({color:0xeab308,metalness:.85,roughness:.2});
+  [0,1].forEach(idx=>{
+   const t=idx===0?0:1;
+   const pos=curve.getPoint(t);
+   const tangent=curve.getTangent(t);
+   const plug=new THREE.Mesh(new THREE.CylinderGeometry(.036,.036,.18,12),plugMat);
+   plug.position.copy(pos);
+   plug.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),tangent);
+   const tip=new THREE.Mesh(new THREE.CylinderGeometry(.02,.018,.10,10),tipMat);
+   tip.position.copy(pos).addScaledVector(tangent, idx===0?-0.13:0.13);
+   tip.quaternion.copy(plug.quaternion);
+   breadboardGroup.add(plug,tip);
+  });
+ }
+
+ addLooseBenchWire([
+  [1.75,.025,-0.55],[2.15,.03,-0.15],[1.95,.025,0.35],[2.45,.03,0.75]
+ ], 0xdc2626);
+
+ addLooseBenchWire([
+  [1.90,.025,-0.75],[2.45,.03,-0.35],[2.30,.025,0.20],[2.75,.03,0.55]
+ ], 0x1d4ed8);
+
+ breadboardGroup.position.set(-0.35, yBench, 0.45);
+ breadboardGroup.rotation.y=-0.06;
+ scene.add(breadboardGroup);
+
+ function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera)}
+ animate();
+ addEventListener('resize',()=>{camera.aspect=container.clientWidth/container.clientHeight;camera.updateProjectionMatrix();renderer.setSize(container.clientWidth,container.clientHeight)});
+ const select=document.getElementById('montage'),frame=document.getElementById('simulation'),hint=document.getElementById('hint');
+ select.addEventListener('change',()=>{
+  if(!select.value){frame.style.display='none';frame.src='about:blank';container.style.display='block';hint.style.display='block';return}
+  frame.src=select.value;frame.style.display='block';container.style.display='none';hint.style.display='none';
+ });
+})();
+
+</script>
+</body>
+</html>
