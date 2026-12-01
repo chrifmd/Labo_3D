@@ -57,6 +57,11 @@
             height: 100%;
             touch-action: none;
         }
+        button { touch-action: manipulation; }
+        @media (max-height: 480px) and (orientation: landscape) {
+            .top-safe { top: calc(0.4rem + var(--sat)); }
+            .toast-safe { top: calc(3rem + var(--sat)); }
+        }
         .no-scrollbar::-webkit-scrollbar {
             display: none;
         }
@@ -73,7 +78,7 @@
             bottom: calc(0.85rem + var(--sab));
         }
         .toast-safe {
-            top: calc(4.75rem + var(--sat));
+            top: calc(3.6rem + var(--sat));
         }
     </style>
 </head>
@@ -82,34 +87,33 @@
     <div id="canvas-container"></div>
 
     <!-- Barre supérieure légère : Titre et vues caméra -->
-    <header class="fixed top-safe z-20 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-1.5 sm:gap-2 pointer-events-none">
-        <div class="glass-panel px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl flex items-center justify-between sm:justify-start gap-2.5 pointer-events-auto">
-            <div class="flex items-center gap-2.5 min-w-0">
-                <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] shrink-0"></div>
-                <div class="min-w-0">
-                    <h1 class="text-xs sm:text-sm font-semibold tracking-wide text-slate-100 truncate">
-                        Banc d'Essai 3D <span class="text-sky-400 font-mono-tech text-[11px] sm:text-xs ml-0.5 sm:ml-1">GBF • RLC • SCOPE</span>
-                    </h1>
-                    <p class="text-[11px] text-slate-400 hidden md:block">
-                        Toucher/clic sur commandes • Glisser pour régler • 1 doigt/fond pour orbiter • 2 doigts pour zoomer
-                    </p>
-                </div>
+    <header class="fixed top-safe z-20 flex flex-row items-center justify-between gap-1.5 sm:gap-2 pointer-events-none">
+        <div class="glass-panel px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl flex items-center gap-2 pointer-events-auto shrink-0">
+            <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] shrink-0"></div>
+            <div class="min-w-0">
+                <h1 class="text-xs sm:text-sm font-semibold tracking-wide text-slate-100 whitespace-nowrap">
+                    <span class="hidden sm:inline">Banc d'Essai 3D</span><span class="sm:hidden">Banc 3D</span>
+                    <span class="text-sky-400 font-mono-tech text-xs ml-1 hidden sm:inline">GBF • RLC • SCOPE</span>
+                </h1>
+                <p class="text-[11px] text-slate-400 hidden md:block">
+                    Toucher/clic sur commandes • Glisser pour régler • 1 doigt/fond pour orbiter • 2 doigts pour zoomer
+                </p>
             </div>
         </div>
 
         <!-- Boutons de Caméra Rapide -->
-        <div class="glass-panel p-1 sm:p-1.5 rounded-xl flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar pointer-events-auto">
-            <button onclick="setCameraView('overview')" id="cam-overview" class="cam-btn shrink-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-sky-600/40 text-sky-200 border border-sky-500/50 hover:bg-sky-600/60 active:scale-95 transition">
-                Vue d'ensemble
+        <div class="glass-panel p-1 sm:p-1.5 rounded-xl flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar pointer-events-auto min-w-0">
+            <button onclick="setCameraView('overview')" id="cam-overview" class="cam-btn shrink-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-sky-600/40 text-sky-200 border border-sky-500/50 hover:bg-sky-600/60 active:scale-95 transition">
+                <span class="sm:hidden">Ensemble</span><span class="hidden sm:inline">Vue d'ensemble</span>
             </button>
-            <button onclick="setCameraView('gbf')" id="cam-gbf" class="cam-btn shrink-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
-                Zoom GBF
+            <button onclick="setCameraView('gbf')" id="cam-gbf" class="cam-btn shrink-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
+                <span class="hidden sm:inline">Zoom </span>GBF
             </button>
-            <button onclick="setCameraView('rlc')" id="cam-rlc" class="cam-btn shrink-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
-                Zoom RLC
+            <button onclick="setCameraView('rlc')" id="cam-rlc" class="cam-btn shrink-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
+                <span class="hidden sm:inline">Zoom </span>RLC
             </button>
-            <button onclick="setCameraView('scope')" id="cam-scope" class="cam-btn shrink-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
-                Zoom Scope
+            <button onclick="setCameraView('scope')" id="cam-scope" class="cam-btn shrink-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
+                <span class="hidden sm:inline">Zoom </span>Scope
             </button>
         </div>
     </header>
@@ -126,7 +130,9 @@
     </div>
 
     <script>
-        const isMobileViewport = () => window.innerWidth < 768 || window.innerHeight > window.innerWidth;
+        const isCoarsePointer = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        const isMobileViewport = () => window.innerWidth < 768 || window.innerHeight > window.innerWidth || isCoarsePointer();
+        const getPixelRatio = () => Math.min(window.devicePixelRatio || 1, isMobileViewport() ? 1.5 : 2);
 
         // ============================================================================
         // 1. ÉTAT GLOBAL DE LA SIMULATION ÉLECTRONIQUE & CIRCUIT RLC SÉRIE
@@ -298,9 +304,9 @@
 
         const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
         renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setPixelRatio(getPixelRatio());
         renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.shadowMap.type = isMobileViewport() ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.18;
         container.appendChild(renderer.domElement);
@@ -2499,10 +2505,21 @@
                 scopeMeshes.knobCurs1.rotation.z += (targetCurs1Angle - scopeMeshes.knobCurs1.rotation.z) * 0.18;
                 scopeMeshes.knobCurs2.rotation.z += (targetCurs2Angle - scopeMeshes.knobCurs2.rotation.z) * 0.18;
             }
-            if (rlcMeshes.knob_c100) {
-                rlcMeshes.knob_c100.rotation.z = -(state.rlc.c100 / 10) * Math.PI * 1.5 + 0.75 * Math.PI;
-                rlcMeshes.knob_c10.rotation.z = -(state.rlc.c10 / 9) * Math.PI * 1.5 + 0.75 * Math.PI;
-            }
+            // Molettes à crans (boîtes à décades R et C) : l'angle suit toujours l'état, avec lissage
+            const stepKnobDefs = [
+                ['knob_r100', () => state.rlc.r100 / 9],
+                ['knob_r10',  () => state.rlc.r10 / 9],
+                ['knob_r1',   () => state.rlc.r1 / 9],
+                ['knob_c100', () => state.rlc.c100 / 10],
+                ['knob_c10',  () => state.rlc.c10 / 9]
+            ];
+            stepKnobDefs.forEach(([key, getNorm]) => {
+                const k = rlcMeshes[key];
+                if (!k) return;
+                const target = -getNorm() * Math.PI * 1.5 + 0.75 * Math.PI;
+                const diff = target - k.rotation.z;
+                k.rotation.z = Math.abs(diff) < 0.002 ? target : k.rotation.z + diff * 0.3;
+            });
             if (rlcMeshes.knob_L && rlcMeshes.ironCore) {
                 const normL = (state.rlc.L_mH - 10) / 190;
                 rlcMeshes.knob_L.rotation.z = -normL * Math.PI * 1.5 + 0.75 * Math.PI;
@@ -2637,11 +2654,12 @@
 
                 if (activeKnobDrag.userData.stepMode) {
                     stepAccum += delta;
-                    const threshold = e.pointerType === 'touch' ? 15 : 18;
+                    const threshold = e.pointerType === 'touch' ? 16 : 18;
                     if (Math.abs(stepAccum) >= threshold) {
                         const dir = stepAccum > 0 ? 1 : -1;
                         stepAccum -= dir * threshold;
                         activeKnobDrag.userData.onChange(dir);
+                        if (e.pointerType === 'touch' && navigator.vibrate) navigator.vibrate(8);
                     }
                 } else {
                     const sens = e.pointerType === 'touch' ? 0.16 : 0.12;
@@ -2736,22 +2754,35 @@
             };
 
             document.querySelectorAll('.cam-btn').forEach(btn => {
-                btn.className = 'cam-btn shrink-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition';
+                btn.className = 'cam-btn shrink-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition';
             });
             const activeBtn = document.getElementById('cam-' + view);
             if (activeBtn) {
-                activeBtn.className = 'cam-btn shrink-0 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-sky-600/40 text-sky-200 border border-sky-500/50 hover:bg-sky-600/60 active:scale-95 transition';
+                activeBtn.className = 'cam-btn shrink-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-sky-600/40 text-sky-200 border border-sky-500/50 hover:bg-sky-600/60 active:scale-95 transition';
             }
         }
 
-        window.addEventListener('resize', () => {
+        let lastMobileMode = isMobileViewport();
+        function handleResize() {
+            const mobile = isMobileViewport();
             camera.aspect = window.innerWidth / window.innerHeight;
-            camera.fov = isMobileViewport() ? 48 : 40;
+            camera.fov = mobile ? 48 : 40;
             camera.updateProjectionMatrix();
             renderer.setSize(window.innerWidth, window.innerHeight);
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-            controls.rotateSpeed = isMobileViewport() ? 0.85 : 1.0;
-        });
+            renderer.setPixelRatio(getPixelRatio());
+            controls.rotateSpeed = mobile ? 0.85 : 1.0;
+            // Rotation d'écran : recadre la vue courante pour que les boîtiers restent visibles
+            if (mobile !== lastMobileMode) {
+                lastMobileMode = mobile;
+                setCameraView(currentViewId);
+            }
+        }
+        window.addEventListener('resize', handleResize);
+        window.addEventListener('orientationchange', () => setTimeout(handleResize, 250));
+        // Empêche le zoom natif (pinch) de la page sous iOS Safari
+        ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev =>
+            document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+        document.addEventListener('dblclick', e => e.preventDefault());
 
         let prevClock = performance.now();
         function animate(now) {
