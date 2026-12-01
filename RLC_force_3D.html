@@ -218,10 +218,10 @@
 
         const state = {
             gbf: {
-                power: true,
-                output: true,
+                power: false,     // GBF initialement éteint
+                output: true,     // Sortie active dès que PWR est mis sur ON
                 waveform: 'sine', // 'sine' | 'square' | 'triangle' | 'sawtooth'
-                freq: 225,        // Hz
+                freq: 150,        // Hz (hors résonance : N0 ≈ 225.1 Hz pour L = 0.25 H et C = 2.0 µF)
                 amp: 6.0,         // Vpp (crête-à-crête)
                 offset: 0.0,      // V
                 r0: 50,           // Résistance interne du GBF (50 Ω)
@@ -238,7 +238,7 @@
                 v2Target: 'R'     // 'R' | 'L' | 'C' | 'LC'
             },
             scope: {
-                power: true,
+                power: false,     // Oscilloscope initialement éteint
                 running: true,
                 coupling: 'DC',   // 'DC' | 'AC' | 'GND'
                 vDivIndex: 3,     // 1.0 V/div (CH1 : u_RLC)
@@ -2933,4 +2933,3 @@
     </script>
 </body>
 </html>
-        
