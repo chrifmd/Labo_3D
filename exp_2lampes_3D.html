@@ -2,8 +2,8 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Banc d'Essai 3D — Auto-Induction (Expérience des 2 Lampes L1 &amp; L2)</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Banc d'Essai 3D — Auto-Induction (Expérience des 2 Lampes L₁ & L₂)</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -11,29 +11,34 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
     <style>
-        body {
+        html, body {
             font-family: 'Inter', sans-serif;
             margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100dvh;
             overflow: hidden;
             background-color: #0b0f19;
             color: #e2e8f0;
             user-select: none;
             -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            overscroll-behavior: none;
         }
         .font-mono-tech {
             font-family: 'JetBrains Mono', monospace;
         }
         .glass-panel {
-            background: rgba(15, 23, 42, 0.78);
+            background: rgba(15, 23, 42, 0.82);
             backdrop-filter: blur(12px);
             -webkit-backdrop-filter: blur(12px);
-            border: 1px solid rgba(148, 163, 184, 0.22);
+            border: 1px solid rgba(148, 163, 184, 0.24);
         }
         #canvas-container {
             position: fixed;
             inset: 0;
             width: 100vw;
-            height: 100vh;
+            height: 100dvh;
             z-index: 1;
             touch-action: none;
         }
@@ -41,6 +46,23 @@
             display: block;
             width: 100%;
             height: 100%;
+            touch-action: none;
+        }
+        /* Masquer la barre de défilement horizontale sur mobile */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .safe-top {
+            top: max(0.5rem, env(safe-area-inset-top));
+            left: max(0.5rem, env(safe-area-inset-left));
+            right: max(0.5rem, env(safe-area-inset-right));
+        }
+        .safe-bottom {
+            bottom: max(0.65rem, env(safe-area-inset-bottom));
         }
     </style>
 </head>
@@ -48,50 +70,71 @@
     <!-- Conteneur principal de la scène 3D Three.js -->
     <div id="canvas-container"></div>
 
-    <!-- Barre supérieure : titre du montage, vitesse de simulation et sélecteurs de vues caméra -->
-    <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <div class="glass-panel px-3.5 py-2 rounded-xl flex items-center gap-3 pointer-events-auto">
-            <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]"></div>
-            <div>
-                <h1 class="text-sm font-semibold tracking-wide text-slate-100">
-                    Banc d'Essai 3D — Auto-Induction (Expérience des 2 Lampes L₁ &amp; L₂)
-                    <span class="text-sky-400 font-mono-tech text-xs ml-1">Branche 1 : R + L₁ • Branche 2 : (L, r) + L₂</span>
-                </h1>
-                <p class="text-[11px] text-slate-400 hidden sm:block">
-                    Cliquer sur l'interrupteur K (ou touche Espace) pour fermer/ouvrir • Observer le retard d'allumage de L₂ dû à la bobine
-                </p>
+    <!-- Barre supérieure adaptative (Desktop + Mobile) -->
+    <header class="fixed safe-top z-20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2 pointer-events-none">
+        <div class="glass-panel px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl flex items-center justify-between sm:justify-start gap-2 pointer-events-auto">
+            <div class="flex items-center gap-2 min-w-0">
+                <div class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] shrink-0"></div>
+                <div class="min-w-0">
+                    <h1 class="text-xs sm:text-sm font-semibold tracking-wide text-slate-100 truncate">
+                        Banc 3D — Auto-Induction (L₁ & L₂)
+                        <span class="text-sky-400 font-mono-tech text-[11px] sm:text-xs ml-1 hidden md:inline">Branche 1 : R + L₁ • Branche 2 : (L, r) + L₂</span>
+                    </h1>
+                    <p class="text-[11px] text-slate-400 hidden lg:block">
+                        Cliquer sur l'interrupteur K (ou touche Espace) pour fermer/ouvrir • Observer le retard d'allumage de L₂ dû à la bobine
+                    </p>
+                </div>
             </div>
+
+            <!-- Bouton vitesse compact intégré sur mobile -->
+            <button onclick="toggleSimSpeed()" id="btn-speed-mobile" class="sm:hidden shrink-0 px-2 py-1 rounded-lg text-[11px] font-mono-tech font-semibold bg-emerald-500/25 text-emerald-300 border border-emerald-500/50 active:scale-95 transition">
+                Obs. (×25)
+            </button>
         </div>
 
-        <div class="glass-panel p-1.5 rounded-xl flex flex-wrap items-center gap-1.5 pointer-events-auto">
-            <button onclick="toggleSimSpeed()" id="btn-speed" class="px-2.5 py-1.5 rounded-lg text-xs font-mono-tech font-semibold bg-emerald-500/25 text-emerald-300 border border-emerald-500/50 hover:bg-emerald-500/35 transition" title="Basculer entre le mode Observation (retard dilaté ×25) et Temps Réel">
+        <!-- Barre de contrôle caméra + mode observation -->
+        <div class="glass-panel p-1 sm:p-1.5 rounded-xl flex items-center gap-1 sm:gap-1.5 pointer-events-auto overflow-x-auto no-scrollbar max-w-full">
+            <button onclick="toggleSimSpeed()" id="btn-speed" class="hidden sm:inline-flex shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-mono-tech font-semibold bg-emerald-500/25 text-emerald-300 border border-emerald-500/50 hover:bg-emerald-500/35 transition" title="Basculer entre le mode Observation (retard dilaté ×25) et Temps Réel">
                 Mode Observation (Retard visible)
             </button>
             <div class="h-4 w-[1px] bg-slate-700 mx-0.5 hidden sm:block"></div>
-            <button onclick="setCameraView('overview')" id="cam-overview" class="cam-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-600/40 text-sky-200 border border-sky-500/50 hover:bg-sky-600/60 transition">
-                Vue d'ensemble
+            <button onclick="setCameraView('overview')" id="cam-overview" class="cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-sky-600/40 text-sky-200 border border-sky-500/50 hover:bg-sky-600/60 transition">
+                Ensemble
             </button>
-            <button onclick="setCameraView('psu')" id="cam-psu" class="cam-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
-                Zoom Alim E &amp; K
+            <button onclick="setCameraView('psu')" id="cam-psu" class="cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
+                Alim E & K
             </button>
-            <button onclick="setCameraView('lamps')" id="cam-lamps" class="cam-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
-                Zoom Lampes L₁ &amp; L₂
+            <button onclick="setCameraView('lamps')" id="cam-lamps" class="cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
+                Lampes L₁ & L₂
             </button>
-            <button onclick="setCameraView('inductor')" id="cam-inductor" class="cam-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
-                Zoom Bobine (L, r)
+            <button onclick="setCameraView('inductor')" id="cam-inductor" class="cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
+                Bobine (L, r)
             </button>
         </div>
     </header>
 
-    <!-- Infobulle HUD en bas pour l'interaction avec les commandes 3D -->
-    <div id="hud-tooltip" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 glass-panel px-4 py-2 rounded-full text-xs font-mono-tech text-slate-200 opacity-0 transition-opacity duration-150 pointer-events-none flex items-center gap-2.5 shadow-xl max-w-[92vw] truncate">
-        <span id="hud-dot" class="w-2 h-2 rounded-full bg-sky-400 shrink-0"></span>
-        <span id="hud-label" class="text-slate-400">Commande</span>
-        <span id="hud-value" class="text-sky-300 font-bold">---</span>
+    <!-- Bandeau de notification temporaire -->
+    <div id="toast-box" class="fixed top-24 sm:top-20 left-1/2 -translate-x-1/2 z-30 glass-panel px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-mono-tech text-emerald-300 border border-emerald-500/40 opacity-0 pointer-events-none transition-opacity duration-200 max-w-[92vw] text-center">
     </div>
 
-    <!-- Bandeau de notification temporaire -->
-    <div id="toast-box" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 glass-panel px-4 py-2 rounded-xl text-xs font-mono-tech text-emerald-300 border border-emerald-500/40 opacity-0 pointer-events-none transition-opacity duration-200">
+    <!-- Zone basse : Infobulle HUD + Raccourcis tactiles directs sur smartphone -->
+    <div class="fixed safe-bottom left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 w-[94vw] max-w-xl pointer-events-none">
+        <!-- Infobulle HUD -->
+        <div id="hud-tooltip" class="glass-panel px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-mono-tech text-slate-200 opacity-0 transition-opacity duration-150 pointer-events-none flex items-center gap-2 shadow-xl max-w-full truncate">
+            <span id="hud-dot" class="w-2 h-2 rounded-full bg-sky-400 shrink-0"></span>
+            <span id="hud-label" class="text-slate-400 truncate">Commande</span>
+            <span id="hud-value" class="text-sky-300 font-bold shrink-0">---</span>
+        </div>
+
+        <!-- Raccourcis tactiles rapides visibles uniquement sur mobile/tablette étroite -->
+        <div class="sm:hidden glass-panel p-1.5 rounded-2xl flex items-center justify-center gap-2 pointer-events-auto shadow-lg">
+            <button onclick="togglePsuPower()" id="quick-pwr-btn" class="px-3 py-2 rounded-xl text-xs font-mono-tech font-semibold bg-slate-800 text-slate-200 border border-slate-600/70 active:scale-95 transition">
+                Alim E : OFF
+            </button>
+            <button onclick="toggleSwitchK()" id="quick-k-btn" class="px-3.5 py-2 rounded-xl text-xs font-mono-tech font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/50 active:scale-95 transition">
+                K : OUVERT (Fermer)
+            </button>
+        </div>
     </div>
 
     <script>
@@ -99,24 +142,26 @@
         // 1. ÉTAT GLOBAL DU BANC D'ESSAI (ALIM E, INTERRUPTEUR K, BRANCHES L1 & L2)
         // =========================================================================
         const state = {
-            observationMode: true, // true = ralentissement temporel intégré (×0.04) pour rendre le retard visible sur ~1.5 à 2.5 s
+            observationMode: true,
             psu: {
                 power: false,
-                voltage: 6.0 // Tension continue E (1 V à 12 V, 6.0 V par défaut)
+                voltage: 6.0
             },
             switchK: {
-                closed: false, // Commence ouvert pour déclencher l'expérience à la fermeture de K
+                closed: false,
                 switchTime: 0.0,
-                i2Start: 0.0 // Courant i2(t_switch^-) juste avant la manœuvre de K
+                i2Start: 0.0
             },
             circuit: {
-                R_ohm: 40,   // Résistor variable R de la Branche 1 (en Ω, défaut 40 Ω)
-                L_H: 2.0,    // Inductance L de la bobine de la Branche 2 (en H, 0.2 H à 3.0 H, défaut 2.0 H)
-                rL_ohm: 40,  // Résistance interne r de la bobine (en Ω, défaut 40 Ω = R)
-                rLamp: 20,   // Résistance nominale de chacune des 2 lampes identiques L1 et L2 (en Ω)
-                iNominal: 0.10 // Courant nominal d'éclat plein des lampes (100 mA pour E = 6 V, R + R_L = 60 Ω)
+                R_ohm: 40,
+                L_H: 2.0,
+                rL_ohm: 40,
+                rLamp: 20,
+                iNominal: 0.10
             }
         };
+
+        const isMobileDevice = () => window.innerWidth < 640 || ('ontouchstart' in window && window.innerWidth < 900);
 
         // =========================================================================
         // 2. MODÈLE PHYSIQUE RIGOUREUX : ÉTABLISSEMENT (K FERMÉ) & RUPTURE (K OUVERT)
@@ -125,20 +170,16 @@
             return state.psu.power ? state.psu.voltage : 0.0;
         }
 
-        // Constante de temps physique à la fermeture de K : tau_1 = L / (r + R_L)
         function getTauClose() {
             const rBranch2 = Math.max(0.1, state.circuit.rL_ohm + state.circuit.rLamp);
             return state.circuit.L_H / rBranch2;
         }
 
-        // Constante de temps physique à l'ouverture de K (maille fermée {Bobine + L2 + L1 + R}) :
-        // tau_2 = L / (R + r + 2*R_L)
         function getTauOpen() {
             const rLoop = Math.max(0.1, state.circuit.R_ohm + state.circuit.rL_ohm + 2 * state.circuit.rLamp);
             return state.circuit.L_H / rLoop;
         }
 
-        // Évaluation analytique exacte de i1(t), i2(t), i_tot(t) et des tensions aux bornes de L1 et L2
         function evaluateTwoLampsCircuitAtTime(t) {
             const E = getSourceE();
             const R = state.circuit.R_ohm;
@@ -166,25 +207,19 @@
             let i2 = 0.0;
 
             if (closedAtT) {
-                // K FERMÉ :
-                // Branche 1 (résistive pure) : établissement quasi instantané
                 const tauParasite = 0.2e-3;
                 const i1Init = (tSw > 0) ? (-state.switchK.i2Start) : 0.0;
                 i1 = i1Perm + (i1Init - i1Perm) * Math.exp(-dtPhase / tauParasite);
 
-                // Branche 2 (inductive) : retard à l'établissement i2(t) = I2_inf + (i2_0 - I2_inf)*exp(-dt/tau1)
                 const i2Init = state.switchK.i2Start;
                 i2 = i2Perm + (i2Init - i2Perm) * Math.exp(-dtPhase / tau1);
             } else {
-                // K OUVERT :
-                // La bobine impose la continuité de i2(t) qui se décharge dans la maille fermée {Bobine + L2 + L1 + R}
                 if (tSw <= 0 && !isClosedNow) {
                     i1 = 0.0;
                     i2 = 0.0;
                 } else {
                     const i2Init = state.switchK.i2Start;
                     i2 = i2Init * Math.exp(-dtPhase / tau2);
-                    // Dans la maille fermée sans source, le courant reboucle dans la branche 1 (L1 puis R)
                     i1 = -i2;
                 }
             }
@@ -193,17 +228,36 @@
             const uL1 = RL * i1;
             const uL2 = RL * i2;
 
-            return {
-                i1,
-                i2,
-                iTot,
-                uL1,
-                uL2,
-                tau1,
-                tau2,
-                i1Perm,
-                i2Perm
-            };
+            return { i1, i2, iTot, uL1, uL2, tau1, tau2, i1Perm, i2Perm };
+        }
+
+        function updateMobileQuickButtons() {
+            const pwrBtn = document.getElementById('quick-pwr-btn');
+            const kBtn = document.getElementById('quick-k-btn');
+            if (pwrBtn) {
+                if (state.psu.power) {
+                    pwrBtn.textContent = `Alim E : ON (${state.psu.voltage.toFixed(1)}V)`;
+                    pwrBtn.className = 'px-3 py-2 rounded-xl text-xs font-mono-tech font-semibold bg-emerald-500/25 text-emerald-300 border border-emerald-500/50 active:scale-95 transition';
+                } else {
+                    pwrBtn.textContent = 'Alim E : OFF';
+                    pwrBtn.className = 'px-3 py-2 rounded-xl text-xs font-mono-tech font-semibold bg-slate-800 text-slate-300 border border-slate-600/70 active:scale-95 transition';
+                }
+            }
+            if (kBtn) {
+                if (state.switchK.closed) {
+                    kBtn.textContent = 'K : FERMÉ (Ouvrir)';
+                    kBtn.className = 'px-3.5 py-2 rounded-xl text-xs font-mono-tech font-semibold bg-emerald-500/25 text-emerald-300 border border-emerald-500/50 active:scale-95 transition';
+                } else {
+                    kBtn.textContent = 'K : OUVERT (Fermer)';
+                    kBtn.className = 'px-3.5 py-2 rounded-xl text-xs font-mono-tech font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/50 active:scale-95 transition';
+                }
+            }
+        }
+
+        function togglePsuPower() {
+            state.psu.power = !state.psu.power;
+            updateMobileQuickButtons();
+            showToast(state.psu.power ? `Alimentation E activée (${state.psu.voltage.toFixed(1)} V)` : 'Alimentation E coupée');
         }
 
         function toggleSwitchK() {
@@ -215,25 +269,39 @@
             if (switchMeshes.redrawSwitchPlate) {
                 switchMeshes.redrawSwitchPlate();
             }
+            updateMobileQuickButtons();
 
             const tau1Ms = (getTauClose() * 1000).toFixed(1);
             const tau2Ms = (getTauOpen() * 1000).toFixed(1);
             showToast(state.switchK.closed
-                ? `K FERMÉ : L₁ s'allume instantanément • L₂ retardée par auto-induction (τ₁ = ${tau1Ms} ms)`
-                : `K OUVERT : Continuité du courant par la bobine • Extinction progressive de L₂ et L₁ (τ₂ = ${tau2Ms} ms)`);
+                ? `K FERMÉ : L₁ s'allume instantanément • L₂ retardée (τ₁ = ${tau1Ms} ms)`
+                : `K OUVERT : Continuité du courant • Extinction progressive (τ₂ = ${tau2Ms} ms)`);
         }
 
         function toggleSimSpeed() {
             state.observationMode = !state.observationMode;
             const btn = document.getElementById('btn-speed');
+            const btnMob = document.getElementById('btn-speed-mobile');
             if (state.observationMode) {
-                btn.textContent = 'Mode Observation (Retard visible)';
-                btn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-mono-tech font-semibold bg-emerald-500/25 text-emerald-300 border border-emerald-500/50 hover:bg-emerald-500/35 transition';
-                showToast('Mode Observation activé : retard d\'allumage de L₂ dilaté pour une observation nette à l\'œil nu');
+                if (btn) {
+                    btn.textContent = 'Mode Observation (Retard visible)';
+                    btn.className = 'hidden sm:inline-flex shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-mono-tech font-semibold bg-emerald-500/25 text-emerald-300 border border-emerald-500/50 hover:bg-emerald-500/35 transition';
+                }
+                if (btnMob) {
+                    btnMob.textContent = 'Obs. (×25)';
+                    btnMob.className = 'sm:hidden shrink-0 px-2 py-1 rounded-lg text-[11px] font-mono-tech font-semibold bg-emerald-500/25 text-emerald-300 border border-emerald-500/50 active:scale-95 transition';
+                }
+                showToast('Mode Observation activé : retard d\'allumage de L₂ dilaté à l\'œil nu');
             } else {
-                btn.textContent = 'Temps Réel (×1.0)';
-                btn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-mono-tech font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition';
-                showToast('Mode Temps Réel activé (constante de temps réelle de quelques dizaines de millisecondes)');
+                if (btn) {
+                    btn.textContent = 'Temps Réel (×1.0)';
+                    btn.className = 'hidden sm:inline-flex shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-mono-tech font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition';
+                }
+                if (btnMob) {
+                    btnMob.textContent = 'Réel (×1)';
+                    btnMob.className = 'sm:hidden shrink-0 px-2 py-1 rounded-lg text-[11px] font-mono-tech font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40 active:scale-95 transition';
+                }
+                showToast('Mode Temps Réel activé (constante de temps réelle)');
             }
         }
 
@@ -244,23 +312,22 @@
             clearTimeout(showToast._timer);
             showToast._timer = setTimeout(() => {
                 toast.style.opacity = '0';
-            }, 3400);
+            }, 3200);
         }
 
         // =========================================================================
-        // 3. INITIALISATION THREE.JS & DÉCOR DE PAILLASSE ESD (IDENTIQUE)
+        // 3. INITIALISATION THREE.JS & DÉCOR DE PAILLASSE ESD
         // =========================================================================
         const container = document.getElementById('canvas-container');
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x0b0f19);
-        scene.fog = new THREE.FogExp2(0x0b0f19, 0.024);
+        scene.fog = new THREE.FogExp2(0x0b0f19, 0.022);
 
-        const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
-        camera.position.set(0.0, 4.85, 9.85);
+        const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
 
         const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
         renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileDevice() ? 1.75 : 2));
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -269,20 +336,23 @@
 
         const controls = new THREE.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
-        controls.dampingFactor = 0.07;
+        controls.dampingFactor = 0.08;
         controls.target.set(0.0, 0.85, 0.15);
-        controls.minDistance = 2.0;
-        controls.maxDistance = 18;
+        controls.minDistance = 1.8;
+        controls.maxDistance = 24;
         controls.maxPolarAngle = Math.PI / 2 - 0.02;
+        controls.rotateSpeed = 0.85;
+        controls.panSpeed = 0.85;
 
-        scene.add(new THREE.AmbientLight(0xdbeafe, 0.62));
-        scene.add(new THREE.HemisphereLight(0xf1f5f9, 0x1e293b, 0.55));
+        scene.add(new THREE.AmbientLight(0xdbeafe, 0.65));
+        scene.add(new THREE.HemisphereLight(0xf1f5f9, 0x1e293b, 0.58));
 
         const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
         dirLight.position.set(5.5, 9.5, 7.5);
         dirLight.castShadow = true;
-        dirLight.shadow.mapSize.width = 2048;
-        dirLight.shadow.mapSize.height = 2048;
+        const shadowRes = isMobileDevice() ? 1024 : 2048;
+        dirLight.shadow.mapSize.width = shadowRes;
+        dirLight.shadow.mapSize.height = shadowRes;
         dirLight.shadow.camera.near = 1;
         dirLight.shadow.camera.far = 28;
         const d = 8.5;
@@ -314,25 +384,19 @@
             for (let y = 0; y <= 512; y += 32) {
                 mCtx.beginPath(); mCtx.moveTo(0, y); mCtx.lineTo(1024, y); mCtx.stroke();
             }
-mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
-            mCtx.lineWidth = 3;
-            mCtx.strokeRect(18, 18, 988, 476);
 
-            mCtx.fillStyle = 'rgba(148, 163, 184, 0.35)';
-            mCtx.font = '600 15px "JetBrains Mono", monospace';
-            mCtx.textAlign = 'left';
-            mCtx.fillText('OSCILLATIONS ENTRETENUES RLC • DIPÔLE (D) À AOP POLARISÉ ±15 V • BOÎTE C ≤ 100 µF', 36, 480);
-
-            mCtx.textAlign = 'right';
-            mCtx.fillStyle = 'rgba(148, 163, 184, 0.45)';
-            mCtx.fillText('© simphysique.tn - chrif.md@gmail.com', 988, 480);
             mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             mCtx.lineWidth = 3;
             mCtx.strokeRect(18, 18, 988, 476);
 
-            mCtx.fillStyle = 'rgba(148, 163, 184, 0.35)';
-            mCtx.font = '600 15px "JetBrains Mono", monospace';
-            mCtx.fillText('PAILLASSE ESD • MISE EN ÉVIDENCE DE L\'AUTO-INDUCTION • BRANCHE 1 : R + L1 (INSTANTANÉE) • BRANCHE 2 : (L, r) + L2 (RETARDÉE)', 36, 480);
+            mCtx.fillStyle = 'rgba(148, 163, 184, 0.38)';
+            mCtx.font = '600 14px "JetBrains Mono", monospace';
+            mCtx.textAlign = 'left';
+            mCtx.fillText('PAILLASSE ESD • AUTO-INDUCTION • BRANCHE 1 : R + L₁ • BRANCHE 2 : (L, r) + L₂', 36, 480);
+
+            mCtx.textAlign = 'right';
+            mCtx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+            mCtx.fillText('© simphysique.tn', 988, 480);
 
             const benchTex = new THREE.CanvasTexture(matCanvas);
             benchTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -457,8 +521,10 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             facePlane.position.z = depth * 1.16;
             capMesh.add(facePlane);
 
+            // Zone tactile élargie pour faciliter le toucher au doigt sur téléphone
+            const touchPad = isMobileDevice() ? 0.12 : 0.06;
             const hitMesh = new THREE.Mesh(
-                new THREE.BoxGeometry(width + 0.05, height + 0.05, depth + 0.06),
+                new THREE.BoxGeometry(width + touchPad, height + touchPad, depth + 0.10),
                 new THREE.MeshBasicMaterial({ visible: false })
             );
             hitMesh.position.z = depth * 0.65;
@@ -553,8 +619,10 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 rotPivot.add(grip);
             }
 
+            // Zone tactile élargie pour potentiomètres sur mobile
+            const hitScale = isMobileDevice() ? 1.65 : 1.38;
             const hitMesh = new THREE.Mesh(
-                new THREE.CylinderGeometry(radius * 1.35, radius * 1.35, height + 0.08, 20).rotateX(Math.PI / 2),
+                new THREE.CylinderGeometry(radius * hitScale, radius * hitScale, height + 0.12, 20).rotateX(Math.PI / 2),
                 new THREE.MeshBasicMaterial({ visible: false })
             );
             hitMesh.position.z = height * 0.55;
@@ -571,35 +639,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             };
 
             return rotPivot;
-        }
-
-        function createBncConnector() {
-            const group = new THREE.Group();
-            const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 });
-
-            const nutGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.08, 6);
-            nutGeo.rotateX(Math.PI / 2);
-            group.add(new THREE.Mesh(nutGeo, chromeMat));
-
-            const barrelGeo = new THREE.CylinderGeometry(0.105, 0.105, 0.24, 24);
-            barrelGeo.rotateX(Math.PI / 2);
-            const barrel = new THREE.Mesh(barrelGeo, chromeMat);
-            barrel.position.z = 0.12;
-            group.add(barrel);
-
-            const insGeo = new THREE.CylinderGeometry(0.072, 0.072, 0.25, 16);
-            insGeo.rotateX(Math.PI / 2);
-            const ins = new THREE.Mesh(insGeo, new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 }));
-            ins.position.z = 0.12;
-            group.add(ins);
-
-            const pinGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.27, 12);
-            pinGeo.rotateX(Math.PI / 2);
-            const pin = new THREE.Mesh(pinGeo, new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.95, roughness: 0.15 }));
-            pin.position.z = 0.12;
-            group.add(pin);
-
-            return group;
         }
 
         function createBananaSocket(colorHex) {
@@ -658,7 +697,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             chassis.receiveShadow = true;
             psuGroup.add(chassis);
 
-            // Poignée supérieure réaliste
             const handleBar = new THREE.Mesh(
                 new THREE.BoxGeometry(1.1, 0.08, 0.22),
                 new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.6 })
@@ -735,10 +773,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 label: 'Alimentation Stabilisée E : Marche / Arrêt',
                 getValueText: () => state.psu.power ? 'MARCHE (ON)' : 'ARRÊT (OFF)',
                 isActiveFn: () => state.psu.power,
-                onClick: () => {
-                    state.psu.power = !state.psu.power;
-                    showToast(state.psu.power ? `Alimentation E activée (${state.psu.voltage.toFixed(1)} V)` : 'Alimentation E coupée');
-                }
+                onClick: () => togglePsuPower()
             });
             btnPower.position.set(-1.08, 0.34, zFront);
             psuGroup.add(btnPower);
@@ -753,6 +788,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 onClick: () => {
                     if (!state.psu.power) return;
                     state.psu.voltage = 6.0;
+                    updateMobileQuickButtons();
                     showToast('Tension E réglée sur 6,00 V');
                 }
             });
@@ -766,6 +802,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 onChange: (delta) => {
                     if (!state.psu.power) return;
                     state.psu.voltage = Math.max(1.0, Math.min(12.0, state.psu.voltage + delta * 0.25));
+                    updateMobileQuickButtons();
                 }
             });
             psuMeshes.knobVoltage.parent.position.set(0.74, 1.06, zFront);
@@ -786,7 +823,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
         }
         const psuObject = createStabilizedPowerSupply();
 
-        // Interrupteur K à couteau 3D : fermé = établissement, ouvert = rupture
         function createSwitchKModule() {
             const group = new THREE.Group();
             group.position.set(-2.65, 0.04, 1.15);
@@ -860,7 +896,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 pCtx.textAlign = 'center';
                 pCtx.fillStyle = '#94a3b8';
                 pCtx.font = '16px "JetBrains Mono", monospace';
-                pCtx.fillText('Cliquer sur K (ou Espace) pour basculer', 256, 336);
+                pCtx.fillText('Toucher K pour basculer', 256, 336);
 
                 plateTex.needsUpdate = true;
             }
@@ -908,18 +944,18 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             switchMeshes.handleMat = handle.material;
 
             const hitMesh = new THREE.Mesh(
-                new THREE.BoxGeometry(1.75, 0.58, 1.32),
+                new THREE.BoxGeometry(1.85, 0.72, 1.42),
                 new THREE.MeshBasicMaterial({ visible: false })
             );
-            hitMesh.position.y = 0.29;
+            hitMesh.position.y = 0.34;
             group.add(hitMesh);
 
             hitMesh.userData = {
                 type: 'button',
-                label: 'Interrupteur K (Fermé : établissement / Ouvert : rupture)',
+                label: 'Interrupteur K',
                 getValueText: () => state.switchK.closed
-                    ? 'FERMÉ (Allumage instantané de L₁ • Allumage différé de L₂ par auto-induction)'
-                    : 'OUVERT (Extinction progressive par restitution d\'énergie magnétique)',
+                    ? 'FERMÉ (L₁ instantanée • L₂ retardée)'
+                    : 'OUVERT (Extinction progressive)',
                 trigger: () => toggleSwitchK()
             };
             interactiveButtons.push({
@@ -957,14 +993,11 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
         createSwitchKModule();
 
         // =========================================================================
-        // 6. COMPOSANTS DES 2 BRANCHES EN DÉRIVATION :
-        //    - BRANCHE 1 (ARRIÈRE-PLAN) : RÉSISTOR R + LAMPE L1 (INSTANTANÉE)
-        //    - BRANCHE 2 (PREMIER PLAN) : BOBINE (L, r) + LAMPE L2 (RETARDÉE)
+        // 6. COMPOSANTS DES 2 BRANCHES EN DÉRIVATION
         // =========================================================================
         const circuitMeshes = {};
         const lampObjects = {};
 
-        // Génération d'une texture radiale douce pour le halo lumineux des ampoules
         function createRadialGlowTexture() {
             const c = document.createElement('canvas');
             c.width = 128;
@@ -981,7 +1014,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
         }
         const sharedGlowTex = createRadialGlowTexture();
 
-        // Fabrique d'une lampe à incandescence 3D réaliste (culot, ampoule en verre, filament lumineux, halo Sprite, PointLight)
         function createIncandescentLampModule({
             id,
             title,
@@ -1003,7 +1035,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             base.receiveShadow = true;
             group.add(base);
 
-            // Plaque signalétique sur le socle de la lampe
             const lblCanvas = document.createElement('canvas');
             lblCanvas.width = 512;
             lblCanvas.height = 192;
@@ -1033,7 +1064,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             topPlate.position.set(0, 0.282, 0.38);
             group.add(topPlate);
 
-            // Douille métallique E14/E27
             const socketHolder = new THREE.Mesh(
                 new THREE.CylinderGeometry(0.25, 0.29, 0.26, 28),
                 new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.3 })
@@ -1049,7 +1079,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             brassRing.position.set(0, 0.56, -0.14);
             group.add(brassRing);
 
-            // Tiges internes du filament
             const stemMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25 });
             const stemL = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.36, 8), stemMat);
             stemL.position.set(-0.06, 0.76, -0.14);
@@ -1059,7 +1088,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             stemR.position.set(0.06, 0.76, -0.14);
             group.add(stemR);
 
-            // Filament incandescent (arche en tungstène dont l'émissivité varie avec le courant)
             const filamentCurve = new THREE.CatmullRomCurve3([
                 new THREE.Vector3(-0.06, 0.92, -0.14),
                 new THREE.Vector3(-0.03, 1.04, -0.14),
@@ -1079,7 +1107,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             );
             group.add(filamentMesh);
 
-            // Halo lumineux interne sphérique
             const coreGlowMat = new THREE.MeshBasicMaterial({
                 color: 0xffdd77,
                 transparent: true,
@@ -1089,7 +1116,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             coreGlow.position.set(0, 0.97, -0.14);
             group.add(coreGlow);
 
-            // Halo lumineux radial externe (Sprite) pour accentuer la perception visuelle de l'éclat
             const spriteMat = new THREE.SpriteMaterial({
                 map: sharedGlowTex,
                 color: 0xffcc66,
@@ -1103,7 +1129,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             glowSprite.scale.set(1.35, 1.35, 1.0);
             group.add(glowSprite);
 
-            // Ampoule en verre transparent
             const bulbMat = new THREE.MeshPhysicalMaterial({
                 color: 0xffffff,
                 transparent: true,
@@ -1122,12 +1147,10 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             bulbNeck.position.set(0, 0.68, -0.14);
             group.add(bulbNeck);
 
-            // Source lumineuse ponctuelle dynamique éclairant la paillasse autour de la lampe
             const pointLight = new THREE.PointLight(0xffb74d, 0.0, 5.2, 1.7);
             pointLight.position.set(0, 1.08, -0.14);
             group.add(pointLight);
 
-            // Bornes d'entrée et de sortie (masse)
             const sockIn = createBananaSocket(inColor);
             sockIn.position.set(-0.78, 0.14, -0.10);
             sockIn.rotation.y = -Math.PI / 2;
@@ -1153,7 +1176,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             return group;
         }
 
-        // BRANCHE 1 (Arrière-plan) : Résistor variable R + Lampe L1 (instantanée)
         function createBranch1ResistorModule() {
             const group = new THREE.Group();
             group.position.set(0.55, 0.04, -1.05);
@@ -1167,7 +1189,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             box.receiveShadow = true;
             group.add(box);
 
-            // Boîtier de résistance bobinée sur le dessus
             const resBody = new THREE.Mesh(
                 new THREE.BoxGeometry(0.95, 0.24, 0.34),
                 new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.5 })
@@ -1224,8 +1245,8 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             const knobR = createInteractiveKnob({
                 radius: 0.145, height: 0.14, accentColor: 0xfacc15,
                 stepMode: true,
-                label: 'Branche 1 : Résistor Variable R (10 – 100 Ω)',
-                getValueText: () => `R = ${state.circuit.R_ohm} Ω (r bobine = ${state.circuit.rL_ohm} Ω)`,
+                label: 'Branche 1 : Résistor R (10 – 100 Ω)',
+                getValueText: () => `R = ${state.circuit.R_ohm} Ω (r = ${state.circuit.rL_ohm} Ω)`,
                 onChange: (dir) => {
                     state.circuit.R_ohm = Math.max(10, Math.min(100, state.circuit.R_ohm + dir * 5));
                     redrawResistorRPlate();
@@ -1254,7 +1275,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
         }
         createBranch1ResistorModule();
 
-        // Lampe L1 (Branche 1 - Instantanée)
         createIncandescentLampModule({
             id: 'L1',
             title: 'LAMPE L₁',
@@ -1265,7 +1285,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             outColor: 0x0f172a
         });
 
-        // BRANCHE 2 (Premier plan) : Bobine réelle (L, r) + Lampe L2 (retardée)
         function createBranch2InductorModule() {
             const group = new THREE.Group();
             group.position.set(0.55, 0.04, 1.05);
@@ -1312,7 +1331,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 group.add(turn);
             }
 
-            // Noyau de fer doux coulissant selon la valeur de L
             const coreMesh = new THREE.Mesh(
                 new THREE.BoxGeometry(1.26, 0.27, 0.27),
                 new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.82, roughness: 0.32 })
@@ -1363,7 +1381,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             topPlate.position.set(0, 0.302, 0.40);
             group.add(topPlate);
 
-            // Potentiomètre L (0.2 H à 3.0 H)
             const knobL = createInteractiveKnob({
                 radius: 0.125, height: 0.12, accentColor: 0x22d3ee,
                 stepMode: true,
@@ -1378,12 +1395,11 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             group.add(knobL.parent);
             circuitMeshes.knob_L = knobL;
 
-            // Potentiomètre r (résistance interne de la bobine)
             const knobRL = createInteractiveKnob({
                 radius: 0.125, height: 0.12, accentColor: 0xf97316,
                 stepMode: true,
                 label: 'Bobine : Résistance interne r (5 – 100 Ω)',
-                getValueText: () => `r = ${state.circuit.rL_ohm} Ω (R Branche 1 = ${state.circuit.R_ohm} Ω)`,
+                getValueText: () => `r = ${state.circuit.rL_ohm} Ω (R = ${state.circuit.R_ohm} Ω)`,
                 onChange: (dir) => {
                     state.circuit.rL_ohm = Math.max(5, Math.min(100, state.circuit.rL_ohm + dir * 5));
                     redrawCoilLabel();
@@ -1393,18 +1409,17 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             group.add(knobRL.parent);
             circuitMeshes.knob_rL = knobRL;
 
-            // Bouton rapide r = R pour égaliser l'éclat final des deux lampes
             const btnEqualR = createInteractiveButton({
                 width: 0.44, height: 0.22, depth: 0.05,
                 text: 'r = R', subText: 'Égaliser',
                 baseColor: 0x334155, activeColor: 0x10b981,
-                label: 'Égaliser la résistance interne r de la bobine avec R',
-                getValueText: () => `r = R = ${state.circuit.R_ohm} Ω (même éclat en régime permanent)`,
+                label: 'Égaliser r avec R',
+                getValueText: () => `r = R = ${state.circuit.R_ohm} Ω`,
                 isActiveFn: () => state.circuit.rL_ohm === state.circuit.R_ohm,
                 onClick: () => {
                     state.circuit.rL_ohm = state.circuit.R_ohm;
                     redrawCoilLabel();
-                    showToast(`r ajusté à ${state.circuit.rL_ohm} Ω (= R) : L₁ et L₂ atteignent le même éclat final`);
+                    showToast(`r ajusté à ${state.circuit.rL_ohm} Ω (= R) : même éclat final`);
                 }
             });
             btnEqualR.position.set(0.58, 0.16, 0.72);
@@ -1427,7 +1442,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
         }
         createBranch2InductorModule();
 
-        // Lampe L2 (Branche 2 - Retardée par auto-induction)
         createIncandescentLampModule({
             id: 'L2',
             title: 'LAMPE L₂',
@@ -1439,7 +1453,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
         });
 
         // =========================================================================
-        // 7. CÂBLAGE 3D COMPLET DU MONTAGE EN PARALLÈLE (SANS OSCILLOSCOPE)
+        // 7. CÂBLAGE 3D COMPLET DU MONTAGE EN PARALLÈLE
         // =========================================================================
         const circuitCableGroup = new THREE.Group();
 
@@ -1489,7 +1503,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
 
             const psuDir = new THREE.Vector3(0, 0, 1).applyQuaternion(psuObject.quaternion);
 
-            // 1) Alim +E -> Entrée interrupteur K
             circuitCableGroup.add(buildCableTube([
                 pPsuPos,
                 pPsuPos.clone().addScaledVector(psuDir, 0.35).add(new THREE.Vector3(0, -0.15, 0)),
@@ -1498,7 +1511,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 pKIn
             ], 0xef4444));
 
-            // 2) Sortie K -> Entrée Branche 1 (Résistor R)
             circuitCableGroup.add(buildCableTube([
                 pKOut1,
                 pKOut1.clone().add(new THREE.Vector3(0.35, -0.04, -0.12)),
@@ -1507,7 +1519,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 pR1In
             ], 0xef4444));
 
-            // 3) Sortie K -> Entrée Branche 2 (Bobine (L, r))
             circuitCableGroup.add(buildCableTube([
                 pKOut2,
                 pKOut2.clone().add(new THREE.Vector3(0.32, -0.04, 0.06)),
@@ -1516,21 +1527,18 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 pCoilIn
             ], 0xfacc15));
 
-            // 4) Branche 1 : Sortie Résistor R -> Entrée Lampe L1
             circuitCableGroup.add(buildCableTube([
                 pR1Out,
                 new THREE.Vector3(1.95, 0.32, -1.10),
                 pL1In
             ], 0xfacc15));
 
-            // 5) Branche 2 : Sortie Bobine -> Entrée Lampe L2
             circuitCableGroup.add(buildCableTube([
                 pCoilOut,
                 new THREE.Vector3(2.02, 0.32, 0.98),
                 pL2In
             ], 0x22d3ee));
 
-            // 6) Retour Masse commune M : Sortie L1 -> Sortie L2 -> Masse Alim E
             circuitCableGroup.add(buildCableTube([
                 pL1Out,
                 new THREE.Vector3(4.35, 0.08, -1.05),
@@ -1555,13 +1563,10 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
         // 8. MISE À JOUR VISUELLE DES LAMPES L1 ET L2 & DE L'ÉCRAN DE L'ALIM E
         // =========================================================================
         function updateLampsVisuals(curVals) {
-            // La puissance dissipée dans chaque lampe est P = R_L * i^2
-            // On normalise la luminosité par rapport au courant nominal (100 mA)
             function applyLampGlow(lampObj, currentAmps) {
                 if (!lampObj) return;
                 const iAbs = Math.abs(currentAmps);
                 const ratio = Math.min(1.6, iAbs / state.circuit.iNominal);
-                // Loi puissance perceptuelle pour le filament, le halo et l'éclairage de paillasse
                 const brightness = Math.pow(ratio, 1.45);
 
                 if (brightness < 0.015) {
@@ -1572,7 +1577,6 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                     lampObj.spriteMat.opacity = 0.0;
                     lampObj.pointLight.intensity = 0.0;
                 } else {
-                    // Transition réaliste rouge sombre (début de chauffe) -> orange chaud -> blanc-jaune incandescent
                     const hue = 0.02 + Math.min(0.11, brightness * 0.10);
                     const lightColor = new THREE.Color().setHSL(hue, 1.0, Math.min(0.70, 0.30 + brightness * 0.34));
 
@@ -1709,12 +1713,13 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
         });
 
         // =========================================================================
-        // 10. RAYCASTING, DRAG POTENTIOMÈTRES, MOLETTE & VUES CAMÉRA
+        // 10. RAYCASTING TACTILE/SOURIS, DRAG POTENTIOMÈTRES & VUES CAMÉRA ADAPTATIVES
         // =========================================================================
         const raycaster = new THREE.Raycaster();
         const pointer = new THREE.Vector2();
         let activeKnobDrag = null;
         let stepAccum = 0;
+        let hudHideTimer = null;
         const hudTooltip = document.getElementById('hud-tooltip');
         const hudLabel = document.getElementById('hud-label');
         const hudValue = document.getElementById('hud-value');
@@ -1732,10 +1737,16 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
         }
 
-        function showHudInfo(label, value) {
+        function showHudInfo(label, value, autoHideOnMobile = false) {
             hudLabel.textContent = label;
             hudValue.textContent = value;
             hudTooltip.style.opacity = '1';
+            clearTimeout(hudHideTimer);
+            if (autoHideOnMobile || isMobileDevice()) {
+                hudHideTimer = setTimeout(() => {
+                    hudTooltip.style.opacity = '0';
+                }, 2400);
+            }
         }
 
         function hideHudInfo() {
@@ -1755,16 +1766,16 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 if (obj.userData.type === 'button') {
                     controls.enabled = false;
                     obj.userData.trigger();
-                    showHudInfo(obj.userData.label, obj.userData.getValueText());
+                    showHudInfo(obj.userData.label, obj.userData.getValueText(), true);
                     setTimeout(() => { controls.enabled = true; }, 120);
                     return;
                 }
 
                 if (obj.userData.type === 'knob') {
                     controls.enabled = false;
-                    activeKnobDrag = { userData: obj.userData, lastY: e.clientY };
+                    activeKnobDrag = { userData: obj.userData, lastY: e.clientY, pointerId: e.pointerId };
                     stepAccum = 0;
-                    showHudInfo(obj.userData.label, obj.userData.getValueText());
+                    showHudInfo(obj.userData.label, obj.userData.getValueText(), false);
                     return;
                 }
             }
@@ -1777,18 +1788,20 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
 
                 if (activeKnobDrag.userData.stepMode) {
                     stepAccum += dy;
-                    const threshold = 18;
+                    const threshold = isMobileDevice() ? 14 : 18;
                     if (Math.abs(stepAccum) >= threshold) {
                         const dir = stepAccum > 0 ? 1 : -1;
                         stepAccum -= dir * threshold;
                         activeKnobDrag.userData.onChange(dir);
                     }
                 } else {
-                    activeKnobDrag.userData.onChange(dy * 0.12);
+                    activeKnobDrag.userData.onChange(dy * 0.14);
                 }
-                showHudInfo(activeKnobDrag.userData.label, activeKnobDrag.userData.getValueText());
+                showHudInfo(activeKnobDrag.userData.label, activeKnobDrag.userData.getValueText(), false);
                 return;
             }
+
+            if (e.pointerType === 'touch') return;
 
             updatePointerNDC(e.clientX, e.clientY);
             raycaster.setFromCamera(pointer, camera);
@@ -1799,7 +1812,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 while (obj && !obj.userData.type) obj = obj.parent;
                 if (obj && obj.userData.type) {
                     renderer.domElement.style.cursor = obj.userData.type === 'knob' ? 'ns-resize' : 'pointer';
-                    showHudInfo(obj.userData.label, obj.userData.getValueText());
+                    showHudInfo(obj.userData.label, obj.userData.getValueText(), false);
                     return;
                 }
             }
@@ -1808,10 +1821,13 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             hideHudInfo();
         }
 
-        function onPointerUp() {
+        function releaseKnobDrag() {
             if (activeKnobDrag) {
                 activeKnobDrag = null;
                 controls.enabled = true;
+                if (isMobileDevice()) {
+                    hudHideTimer = setTimeout(() => { hudTooltip.style.opacity = '0'; }, 1800);
+                }
             }
         }
 
@@ -1827,7 +1843,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                     e.preventDefault();
                     const dir = e.deltaY < 0 ? 1 : -1;
                     obj.userData.onChange(obj.userData.stepMode ? dir : dir * 2.2);
-                    showHudInfo(obj.userData.label, obj.userData.getValueText());
+                    showHudInfo(obj.userData.label, obj.userData.getValueText(), false);
                     return;
                 }
             }
@@ -1835,39 +1851,79 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
 
         renderer.domElement.addEventListener('pointerdown', onPointerDown);
         window.addEventListener('pointermove', onPointerMove);
-        window.addEventListener('pointerup', onPointerUp);
+        window.addEventListener('pointerup', releaseKnobDrag);
+        window.addEventListener('pointercancel', releaseKnobDrag);
         renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
 
+        // Calcul dynamique des positions caméra selon le ratio largeur/hauteur (portrait smartphone vs paysage)
+        let currentCamView = 'overview';
         let camAnim = null;
-        function setCameraView(view) {
-            const views = {
-                overview: { pos: new THREE.Vector3(0.0, 4.85, 9.85), target: new THREE.Vector3(0.0, 0.85, 0.15) },
-                psu:      { pos: new THREE.Vector3(-3.35, 2.45, 4.45), target: new THREE.Vector3(-3.85, 0.65, 0.35) },
-                lamps:    { pos: new THREE.Vector3(3.35, 2.65, 4.35), target: new THREE.Vector3(3.15, 0.65, 0.05) },
-                inductor: { pos: new THREE.Vector3(0.35, 3.15, 4.45), target: new THREE.Vector3(0.55, 0.55, 0.10) }
-            };
-            if (!views[view]) return;
 
-            camAnim = {
-                endPos: views[view].pos.clone(),
-                endTarget: views[view].target.clone(),
-                progress: 0
+        function getAdaptiveCameraPreset(view) {
+            const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+            // Sur écran portrait (aspect < 1), on recule la caméra pour cadrer toute la paillasse
+            const portraitZoomFactor = aspect < 1.0 ? Math.min(2.15, 1.05 / Math.max(0.48, aspect)) : 1.0;
+
+            const baseViews = {
+                overview: {
+                    pos: new THREE.Vector3(-0.35, 4.95 * Math.pow(portraitZoomFactor, 0.55), 9.85 * portraitZoomFactor),
+                    target: new THREE.Vector3(-0.45, 0.75, 0.15)
+                },
+                psu: {
+                    pos: new THREE.Vector3(-3.45, 2.55 * Math.pow(portraitZoomFactor, 0.45), 4.65 * Math.pow(portraitZoomFactor, 0.75)),
+                    target: new THREE.Vector3(-3.85, 0.65, 0.35)
+                },
+                lamps: {
+                    pos: new THREE.Vector3(3.35, 2.75 * Math.pow(portraitZoomFactor, 0.45), 4.55 * Math.pow(portraitZoomFactor, 0.75)),
+                    target: new THREE.Vector3(3.15, 0.65, 0.05)
+                },
+                inductor: {
+                    pos: new THREE.Vector3(0.35, 3.25 * Math.pow(portraitZoomFactor, 0.45), 4.55 * Math.pow(portraitZoomFactor, 0.75)),
+                    target: new THREE.Vector3(0.55, 0.55, 0.10)
+                }
             };
+            return baseViews[view] || baseViews.overview;
+        }
+
+        function setCameraView(view, instant = false) {
+            currentCamView = view;
+            const preset = getAdaptiveCameraPreset(view);
+
+            if (instant) {
+                camera.position.copy(preset.pos);
+                controls.target.copy(preset.target);
+                controls.update();
+                camAnim = null;
+            } else {
+                camAnim = {
+                    endPos: preset.pos.clone(),
+                    endTarget: preset.target.clone(),
+                    progress: 0
+                };
+            }
 
             document.querySelectorAll('.cam-btn').forEach(btn => {
-                btn.className = 'cam-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition';
+                btn.className = 'cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition';
             });
             const activeBtn = document.getElementById('cam-' + view);
             if (activeBtn) {
-                activeBtn.className = 'cam-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-600/40 text-sky-200 border border-sky-500/50 hover:bg-sky-600/60 transition';
+                activeBtn.className = 'cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-sky-600/40 text-sky-200 border border-sky-500/50 hover:bg-sky-600/60 transition';
             }
         }
 
-        window.addEventListener('resize', () => {
+        function handleResize() {
             camera.aspect = window.innerWidth / window.innerHeight;
             camera.updateProjectionMatrix();
             renderer.setSize(window.innerWidth, window.innerHeight);
-        });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileDevice() ? 1.75 : 2));
+            setCameraView(currentCamView, true);
+        }
+
+        window.addEventListener('resize', handleResize);
+        window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
+
+        // Initialisation initiale de la caméra selon l'écran
+        setCameraView('overview', true);
 
         let simTime = 0;
         let prevClock = performance.now();
@@ -1877,16 +1933,14 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             const dt = Math.min(0.05, (now - prevClock) / 1000);
             prevClock = now;
 
-            // Facteur temporel : en mode Observation (×0.035), tau1 ~ 33 ms s'étale sur ~1 s
-            // rendant l'allumage progressif de L2 (~2 secondes jusqu'au régime permanent) parfaitement visible
             const timeScale = state.observationMode ? 0.035 : 1.0;
             simTime += dt * timeScale;
 
             if (camAnim) {
-                camAnim.progress = Math.min(1, camAnim.progress + dt * 2.2);
+                camAnim.progress = Math.min(1, camAnim.progress + dt * 2.4);
                 const ease = 1 - Math.pow(1 - camAnim.progress, 3);
-                camera.position.lerp(camAnim.endPos, ease * 0.25 + 0.05);
-                controls.target.lerp(camAnim.endTarget, ease * 0.25 + 0.05);
+                camera.position.lerp(camAnim.endPos, ease * 0.25 + 0.06);
+                controls.target.lerp(camAnim.endTarget, ease * 0.25 + 0.06);
                 if (camAnim.progress >= 1) camAnim = null;
             }
 

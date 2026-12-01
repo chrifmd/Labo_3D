@@ -2,7 +2,10 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>Banc d'Essai Électronique 3D — Charge Instantanée (Pos 1) & Décharge Libre (L;r) + R0 (Pos 2)</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -11,29 +14,36 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
     <style>
-        body {
+        html, body {
             font-family: 'Inter', sans-serif;
             margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
             overflow: hidden;
+            overscroll-behavior: none;
             background-color: #0b0f19;
             color: #e2e8f0;
             user-select: none;
             -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
         }
         .font-mono-tech {
             font-family: 'JetBrains Mono', monospace;
         }
         .glass-panel {
-            background: rgba(15, 23, 42, 0.78);
+            background: rgba(15, 23, 42, 0.82);
             backdrop-filter: blur(12px);
             -webkit-backdrop-filter: blur(12px);
-            border: 1px solid rgba(148, 163, 184, 0.22);
+            border: 1px solid rgba(148, 163, 184, 0.24);
         }
         #canvas-container {
             position: fixed;
             inset: 0;
             width: 100vw;
             height: 100vh;
+            height: 100dvh;
             z-index: 1;
             touch-action: none;
         }
@@ -41,51 +51,102 @@
             display: block;
             width: 100%;
             height: 100%;
+            touch-action: none;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .safe-top {
+            top: max(0.65rem, env(safe-area-inset-top));
+        }
+        .safe-bottom {
+            bottom: max(0.65rem, env(safe-area-inset-bottom));
         }
     </style>
 </head>
 <body>
     <div id="canvas-container"></div>
 
-    <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <div class="glass-panel px-3.5 py-2 rounded-xl flex items-center gap-3 pointer-events-auto">
-            <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]"></div>
-            <div>
-                <h1 class="text-sm font-semibold tracking-wide text-slate-100">
-                    Banc d'Essai 3D — Charge Instantanée (1) &amp; Décharge (L;r) + R0 (2) <span class="text-sky-400 font-mono-tech text-xs ml-1">Y1 (C) • Y2 (R0) • MASSE M</span>
-                </h1>
-                <p class="text-[11px] text-slate-400 hidden sm:block">
-                    Pos 1 : uC = E instantanément • Pos 2 : Décharge libre dans (L;r) et R0 (×1000 Ω) • Cliquez sur K (ou Espace)
-                </p>
+    <header class="fixed safe-top left-2.5 right-2.5 sm:left-3 sm:right-3 z-20 flex flex-col md:flex-row md:items-center md:justify-between gap-1.5 sm:gap-2 pointer-events-none">
+        <div class="glass-panel px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl flex items-center justify-between gap-2 pointer-events-auto">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] shrink-0"></div>
+                <div class="min-w-0">
+                    <h1 class="text-xs sm:text-sm font-semibold tracking-wide text-slate-100 truncate">
+                        Banc 3D — Charge (1) & Décharge (L;r)+R0 (2) <span class="text-sky-400 font-mono-tech text-[11px] sm:text-xs ml-1">Y1 • Y2 • M</span>
+                    </h1>
+                    <p class="text-[11px] text-slate-400 hidden lg:block">
+                        Pos 1 : uC = E instantanément • Pos 2 : Décharge libre dans (L;r) et R0 (×1000 Ω) • Cliquez sur K (ou Espace)
+                    </p>
+                </div>
             </div>
+            <button onclick="showMobileHelp()" class="md:hidden shrink-0 px-2 py-1 rounded-lg bg-slate-800/90 border border-slate-700 text-[11px] font-mono-tech text-sky-300 active:scale-95 transition">
+                ? Gestes
+            </button>
         </div>
 
-        <div class="glass-panel p-1.5 rounded-xl flex flex-wrap items-center gap-1.5 pointer-events-auto">
-            <button onclick="setCameraView('overview')" id="cam-overview" class="cam-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-600/40 text-sky-200 border border-sky-500/50 hover:bg-sky-600/60 transition">
-                Vue d'ensemble
+        <div class="glass-panel p-1 sm:p-1.5 rounded-xl flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar pointer-events-auto max-w-full">
+            <button onclick="setCameraView('overview')" id="cam-overview" class="cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-sky-600/40 text-sky-200 border border-sky-500/50 hover:bg-sky-600/60 active:scale-95 transition">
+                Ensemble
             </button>
-            <button onclick="setCameraView('psu')" id="cam-psu" class="cam-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
-                Zoom Alim &amp; K
+            <button onclick="setCameraView('psu')" id="cam-psu" class="cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
+                Alim & K
             </button>
-            <button onclick="setCameraView('rlc')" id="cam-rlc" class="cam-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
-                Zoom Dipôles C, (L;r), R0
+            <button onclick="setCameraView('rlc')" id="cam-rlc" class="cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
+                C, (L;r), R0
             </button>
-            <button onclick="setCameraView('scope')" id="cam-scope" class="cam-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition">
-                Zoom Oscilloscope
+            <button onclick="setCameraView('scope')" id="cam-scope" class="cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
+                Oscilloscope
             </button>
         </div>
     </header>
 
-    <div id="hud-tooltip" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 glass-panel px-4 py-2 rounded-full text-xs font-mono-tech text-slate-200 opacity-0 transition-opacity duration-150 pointer-events-none flex items-center gap-2.5 shadow-xl max-w-[92vw] truncate">
+    <div id="hud-tooltip" class="fixed bottom-[4.6rem] md:bottom-4 left-1/2 -translate-x-1/2 z-20 glass-panel px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full text-[11px] sm:text-xs font-mono-tech text-slate-200 opacity-0 transition-opacity duration-150 pointer-events-none flex items-center gap-2 shadow-xl max-w-[94vw]">
         <span id="hud-dot" class="w-2 h-2 rounded-full bg-sky-400 shrink-0"></span>
-        <span id="hud-label" class="text-slate-400">Commande</span>
-        <span id="hud-value" class="text-sky-300 font-bold">---</span>
+        <span id="hud-label" class="text-slate-400 truncate max-w-[38vw]">Commande</span>
+        <span id="hud-value" class="text-sky-300 font-bold truncate">---</span>
     </div>
 
-    <div id="toast-box" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 glass-panel px-4 py-2 rounded-xl text-xs font-mono-tech text-emerald-300 border border-emerald-500/40 opacity-0 pointer-events-none transition-opacity duration-200">
+    <!-- Dock d'accès rapide tactile (mobile & tablette < md) -->
+    <nav id="mobile-quick-dock" class="md:hidden fixed safe-bottom left-2 right-2 z-20 glass-panel p-1.5 rounded-2xl flex items-center justify-between gap-1 shadow-2xl pointer-events-auto">
+        <button id="mob-btn-psu" onclick="togglePsuPowerMobile()" class="py-2 px-2 rounded-xl text-[10px] font-mono-tech font-bold bg-slate-800/90 text-slate-300 border border-slate-700 active:scale-95 transition flex flex-col items-center leading-tight">
+            <span>ALIM E</span>
+            <span id="mob-psu-state" class="text-[9px] text-rose-400">OFF</span>
+        </button>
+
+        <button id="mob-btn-k" onclick="toggleCommutatorKMobile()" class="flex-1 py-2 px-1.5 rounded-xl text-[10px] font-mono-tech font-bold bg-rose-500/20 text-rose-200 border border-rose-500/40 active:scale-95 transition flex flex-col items-center leading-tight">
+            <span>COMM. K</span>
+            <span id="mob-k-state" class="text-[9px]">POS 1 (CHARGE)</span>
+        </button>
+
+        <button onclick="applyMobileDamping('PSEUDO')" id="mob-reg-pseudo" class="py-2 px-1.5 rounded-xl text-[10px] font-mono-tech font-semibold bg-slate-800/90 text-emerald-300 border border-slate-700 active:scale-95 transition">
+            Pseudo
+        </button>
+
+        <button onclick="applyMobileDamping('CRIT')" id="mob-reg-crit" class="py-2 px-1.5 rounded-xl text-[10px] font-mono-tech font-semibold bg-slate-800/90 text-amber-300 border border-slate-700 active:scale-95 transition">
+            Crit.
+        </button>
+
+        <button onclick="applyMobileDamping('APER')" id="mob-reg-aper" class="py-2 px-1.5 rounded-xl text-[10px] font-mono-tech font-semibold bg-slate-800/90 text-rose-300 border border-slate-700 active:scale-95 transition">
+            Apér.
+        </button>
+
+        <button onclick="if(state.scope.power){autoSetScope();showToast('Auto-Set appliqué');}else{state.scope.power=true;autoSetScope();showToast('Oscilloscope ON + Auto-Set');}" class="py-2 px-2 rounded-xl text-[10px] font-mono-tech font-bold bg-sky-600/30 text-sky-200 border border-sky-500/40 active:scale-95 transition">
+            AUTO
+        </button>
+    </nav>
+
+    <div id="toast-box" class="fixed top-24 md:top-20 left-1/2 -translate-x-1/2 z-30 glass-panel px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-mono-tech text-emerald-300 border border-emerald-500/40 opacity-0 pointer-events-none transition-opacity duration-200 max-w-[92vw] text-center shadow-lg">
     </div>
 
     <script>
+        const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+        const isSmallScreen = () => window.innerWidth < 768;
+
         const state = {
             psu: {
                 power: false,
@@ -205,6 +266,7 @@
             state.rlc.r10 = Math.floor((clamped % 100) / 10);
             state.rlc.r1 = clamped % 10;
             if (rlcMeshes.redrawResistorFace) rlcMeshes.redrawResistorFace();
+            syncMobileDockUI();
         }
 
         function showToast(msg) {
@@ -217,6 +279,83 @@
             }, 2800);
         }
 
+        function syncMobileDockUI() {
+            const psuState = document.getElementById('mob-psu-state');
+            const psuBtn = document.getElementById('mob-btn-psu');
+            if (psuState && psuBtn) {
+                psuState.textContent = state.psu.power ? `${state.psu.voltage.toFixed(1)}V` : 'OFF';
+                psuState.className = state.psu.power ? 'text-[9px] text-emerald-400' : 'text-[9px] text-rose-400';
+                psuBtn.className = state.psu.power
+                    ? 'py-2 px-2 rounded-xl text-[10px] font-mono-tech font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-500/50 active:scale-95 transition flex flex-col items-center leading-tight'
+                    : 'py-2 px-2 rounded-xl text-[10px] font-mono-tech font-bold bg-slate-800/90 text-slate-300 border border-slate-700 active:scale-95 transition flex flex-col items-center leading-tight';
+            }
+
+            const kState = document.getElementById('mob-k-state');
+            const kBtn = document.getElementById('mob-btn-k');
+            if (kState && kBtn) {
+                const isPos1 = state.switchK.position === 1;
+                kState.textContent = isPos1 ? 'POS 1 (CHARGE)' : 'POS 2 (DÉCH.)';
+                kBtn.className = isPos1
+                    ? 'flex-1 py-2 px-1.5 rounded-xl text-[10px] font-mono-tech font-bold bg-rose-500/20 text-rose-200 border border-rose-500/45 active:scale-95 transition flex flex-col items-center leading-tight'
+                    : 'flex-1 py-2 px-1.5 rounded-xl text-[10px] font-mono-tech font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-500/45 active:scale-95 transition flex flex-col items-center leading-tight';
+            }
+
+            const regCode = getDampingRegime().code;
+            const bPs = document.getElementById('mob-reg-pseudo');
+            const bCr = document.getElementById('mob-reg-crit');
+            const bAp = document.getElementById('mob-reg-aper');
+            if (bPs && bCr && bAp) {
+                bPs.style.borderColor = regCode === 'PSEUDO' ? '#10b981' : 'rgba(51,65,85,1)';
+                bPs.style.backgroundColor = regCode === 'PSEUDO' ? 'rgba(16,185,129,0.22)' : 'rgba(30,41,59,0.9)';
+                bCr.style.borderColor = regCode === 'CRIT' ? '#f59e0b' : 'rgba(51,65,85,1)';
+                bCr.style.backgroundColor = regCode === 'CRIT' ? 'rgba(245,158,11,0.22)' : 'rgba(30,41,59,0.9)';
+                bAp.style.borderColor = regCode === 'APER' ? '#f43f5e' : 'rgba(51,65,85,1)';
+                bAp.style.backgroundColor = regCode === 'APER' ? 'rgba(244,63,94,0.22)' : 'rgba(30,41,59,0.9)';
+            }
+        }
+
+        function togglePsuPowerMobile() {
+            state.psu.power = !state.psu.power;
+            triggerSwitchCommutation(state.switchK.position);
+            syncMobileDockUI();
+            showToast(state.psu.power
+                ? `Alimentation ON (E = ${state.psu.voltage.toFixed(1)} V)`
+                : 'Alimentation OFF');
+        }
+
+        function toggleCommutatorKMobile() {
+            const nextPos = state.switchK.position === 1 ? 2 : 1;
+            triggerSwitchCommutation(nextPos);
+            syncMobileDockUI();
+            showToast(nextPos === 1
+                ? `K → Position 1 : uC = E = ${getChargedVoltage().toFixed(2)} V`
+                : `K → Position 2 : Décharge libre (R_tot = ${getRTot()} Ω)`);
+        }
+
+        function applyMobileDamping(mode) {
+            state.rlc.active = true;
+            const rc = getCriticalResistance();
+            if (mode === 'PSEUDO') {
+                setR0FromValue(90);
+                updateCableVisibility();
+                showToast(`Pseudo-périodique : R₀ = ${getR0()} Ω, R_tot = ${getRTot()} Ω < Rc (${rc.toFixed(0)} Ω)`);
+            } else if (mode === 'CRIT') {
+                const r0Needed = Math.max(0, Math.min(9999, Math.round(rc - state.rlc.rL)));
+                setR0FromValue(r0Needed);
+                updateCableVisibility();
+                showToast(`Critique : R₀ = ${getR0()} Ω, R_tot = ${getRTot()} Ω ≈ Rc (${rc.toFixed(0)} Ω)`);
+            } else if (mode === 'APER') {
+                const r0Needed = Math.max(0, Math.min(9999, Math.round(rc * 2.8 - state.rlc.rL)));
+                setR0FromValue(r0Needed);
+                updateCableVisibility();
+                showToast(`Apériodique : R₀ = ${getR0()} Ω, R_tot = ${getRTot()} Ω > Rc (${rc.toFixed(0)} Ω)`);
+            }
+        }
+
+        function showMobileHelp() {
+            showToast('1 doigt : pivoter / toucher • 2 doigts : zoomer / déplacer • Glisser sur un bouton rond : régler');
+        }
+
         const container = document.getElementById('canvas-container');
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x0b0f19);
@@ -225,9 +364,12 @@
         const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
         camera.position.set(0.0, 5.1, 10.6);
 
-        const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+        const renderer = new THREE.WebGLRenderer({
+            antialias: !isSmallScreen(),
+            powerPreference: 'high-performance'
+        });
         renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.75 : 2));
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -236,10 +378,13 @@
 
         const controls = new THREE.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
-        controls.dampingFactor = 0.07;
+        controls.dampingFactor = 0.08;
+        controls.rotateSpeed = isTouchDevice ? 0.75 : 1.0;
+        controls.zoomSpeed = isTouchDevice ? 0.9 : 1.0;
+        controls.panSpeed = isTouchDevice ? 0.85 : 1.0;
         controls.target.set(0.0, 1.1, 0.25);
-        controls.minDistance = 2.0;
-        controls.maxDistance = 18;
+        controls.minDistance = 1.8;
+        controls.maxDistance = 26;
         controls.maxPolarAngle = Math.PI / 2 - 0.02;
 
         scene.add(new THREE.AmbientLight(0xdbeafe, 0.65));
@@ -248,8 +393,9 @@
         const dirLight = new THREE.DirectionalLight(0xffffff, 1.25);
         dirLight.position.set(5.5, 9.5, 7.5);
         dirLight.castShadow = true;
-        dirLight.shadow.mapSize.width = 2048;
-        dirLight.shadow.mapSize.height = 2048;
+        const shadowRes = isTouchDevice ? 1024 : 2048;
+        dirLight.shadow.mapSize.width = shadowRes;
+        dirLight.shadow.mapSize.height = shadowRes;
         dirLight.shadow.camera.near = 1;
         dirLight.shadow.camera.far = 28;
         const d = 8.5;
@@ -281,28 +427,21 @@
             for (let y = 0; y <= 512; y += 32) {
                 mCtx.beginPath(); mCtx.moveTo(0, y); mCtx.lineTo(1024, y); mCtx.stroke();
             }
-mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
-            mCtx.lineWidth = 3;
-            mCtx.strokeRect(18, 18, 988, 476);
-
-            mCtx.fillStyle = 'rgba(148, 163, 184, 0.35)';
-            mCtx.font = '600 15px "JetBrains Mono", monospace';
-            mCtx.textAlign = 'left';
-            mCtx.fillText('OSCILLATIONS ENTRETENUES RLC • DIPÔLE (D) À AOP POLARISÉ ±15 V • BOÎTE C ≤ 100 µF', 36, 480);
-
-            mCtx.textAlign = 'right';
-            mCtx.fillStyle = 'rgba(148, 163, 184, 0.45)';
-            mCtx.fillText('© simphysique.tn - chrif.md@gmail.com', 988, 480);
             mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             mCtx.lineWidth = 3;
             mCtx.strokeRect(18, 18, 988, 476);
 
             mCtx.fillStyle = 'rgba(148, 163, 184, 0.35)';
             mCtx.font = '600 15px "JetBrains Mono", monospace';
+            mCtx.textAlign = 'left';
             mCtx.fillText('POS 1 : CHARGE INSTANTANÉE uC = E • POS 2 : DÉCHARGE LIBRE (L;r) + R0 (×1000 Ω) • MASSE M', 36, 480);
 
+            mCtx.textAlign = 'right';
+            mCtx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+            mCtx.fillText('© simphysique.tn - chrif.md@gmail.com', 988, 480);
+
             const benchTex = new THREE.CanvasTexture(matCanvas);
-            benchTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            benchTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
             const topMesh = new THREE.Mesh(
                 new THREE.BoxGeometry(22, 0.4, 9.0),
@@ -372,7 +511,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             }
 
             const tex = new THREE.CanvasTexture(canvas);
-            tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
             return tex;
         }
 
@@ -421,8 +560,9 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             facePlane.position.z = depth * 1.16;
             capMesh.add(facePlane);
 
+            const touchPad = isTouchDevice ? 0.10 : 0.05;
             const hitMesh = new THREE.Mesh(
-                new THREE.BoxGeometry(width + 0.05, height + 0.05, depth + 0.06),
+                new THREE.BoxGeometry(width + touchPad, height + touchPad, depth + 0.09),
                 new THREE.MeshBasicMaterial({ visible: false })
             );
             hitMesh.position.z = depth * 0.65;
@@ -447,6 +587,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 trigger: () => {
                     btnRecord.pressTimer = 0.14;
                     onClick();
+                    syncMobileDockUI();
                 }
             };
 
@@ -465,7 +606,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             const group = new THREE.Group();
 
             const collar = new THREE.Mesh(
-                new THREE.CylinderGeometry(radius * 1.15, radius * 1.22, 0.025, 28).rotateX(Math.PI / 2),
+                new THREE.CylinderGeometry(radius * 1.15, radius * 1.22, 0.025, 24).rotateX(Math.PI / 2),
                 new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.4 })
             );
             collar.position.z = 0.012;
@@ -476,7 +617,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             group.add(rotPivot);
 
             const body = new THREE.Mesh(
-                new THREE.CylinderGeometry(radius * 0.88, radius, height, 28).rotateX(Math.PI / 2),
+                new THREE.CylinderGeometry(radius * 0.88, radius, height, 24).rotateX(Math.PI / 2),
                 new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.35 })
             );
             body.position.z = height * 0.5;
@@ -484,7 +625,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             rotPivot.add(body);
 
             const cap = new THREE.Mesh(
-                new THREE.CylinderGeometry(radius * 0.72, radius * 0.72, 0.018, 24).rotateX(Math.PI / 2),
+                new THREE.CylinderGeometry(radius * 0.72, radius * 0.72, 0.018, 20).rotateX(Math.PI / 2),
                 new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.5 })
             );
             cap.position.z = height + 0.005;
@@ -502,7 +643,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             pointer.position.set(0, radius * 0.42, height + 0.008);
             rotPivot.add(pointer);
 
-            const gripCount = 14;
+            const gripCount = 12;
             const gripGeo = new THREE.BoxGeometry(0.014, 0.014, height * 0.78);
             const gripMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.7, roughness: 0.3 });
             for (let i = 0; i < gripCount; i++) {
@@ -517,8 +658,9 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 rotPivot.add(grip);
             }
 
+            const hitScale = isTouchDevice ? 1.65 : 1.35;
             const hitMesh = new THREE.Mesh(
-                new THREE.CylinderGeometry(radius * 1.35, radius * 1.35, height + 0.08, 20).rotateX(Math.PI / 2),
+                new THREE.CylinderGeometry(radius * hitScale, radius * hitScale, height + 0.10, 16).rotateX(Math.PI / 2),
                 new THREE.MeshBasicMaterial({ visible: false })
             );
             hitMesh.position.z = height * 0.55;
@@ -531,7 +673,10 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 stepMode,
                 label,
                 getValueText,
-                onChange
+                onChange: (val) => {
+                    onChange(val);
+                    syncMobileDockUI();
+                }
             };
 
             return rotPivot;
@@ -545,7 +690,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             nutGeo.rotateX(Math.PI / 2);
             group.add(new THREE.Mesh(nutGeo, chromeMat));
 
-            const barrelGeo = new THREE.CylinderGeometry(0.105, 0.105, 0.24, 24);
+            const barrelGeo = new THREE.CylinderGeometry(0.105, 0.105, 0.24, 20);
             barrelGeo.rotateX(Math.PI / 2);
             const barrel = new THREE.Mesh(barrelGeo, chromeMat);
             barrel.position.z = 0.12;
@@ -569,21 +714,21 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
         function createBananaSocket(colorHex) {
             const group = new THREE.Group();
             const collar = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.095, 0.105, 0.05, 20).rotateX(Math.PI / 2),
+                new THREE.CylinderGeometry(0.095, 0.105, 0.05, 16).rotateX(Math.PI / 2),
                 new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35 })
             );
             collar.position.z = 0.025;
             group.add(collar);
 
             const ring = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.068, 0.068, 0.07, 20).rotateX(Math.PI / 2),
+                new THREE.CylinderGeometry(0.068, 0.068, 0.07, 16).rotateX(Math.PI / 2),
                 new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.2 })
             );
             ring.position.z = 0.04;
             group.add(ring);
 
             const hole = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.042, 0.042, 0.075, 16).rotateX(Math.PI / 2),
+                new THREE.CylinderGeometry(0.042, 0.042, 0.075, 12).rotateX(Math.PI / 2),
                 new THREE.MeshBasicMaterial({ color: 0x050811 })
             );
             hole.position.z = 0.042;
@@ -653,7 +798,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             sCtx.fillText('MASSE M', 895, 470);
 
             const silkTex = new THREE.CanvasTexture(silkCanvas);
-            silkTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            silkTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
             const silkPlane = new THREE.Mesh(
                 new THREE.PlaneGeometry(width, height),
                 new THREE.MeshBasicMaterial({ map: silkTex, transparent: true })
@@ -668,7 +813,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             lcdFrame.position.set(-0.62, 1.06, depth / 2 + 0.065);
             psuGroup.add(lcdFrame);
 
-            psuScreenTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            psuScreenTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
             const lcdScreen = new THREE.Mesh(
                 new THREE.PlaneGeometry(1.32, 0.72),
                 new THREE.MeshBasicMaterial({ map: psuScreenTex })
@@ -755,6 +900,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             if (switchMeshes.redrawSwitchPlate) {
                 switchMeshes.redrawSwitchPlate();
             }
+            syncMobileDockUI();
         }
 
         function createCommutatorK() {
@@ -776,7 +922,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             plateCanvas.height = 384;
             const pCtx = plateCanvas.getContext('2d');
             const plateTex = new THREE.CanvasTexture(plateCanvas);
-            plateTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            plateTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
             function redrawSwitchPlate() {
                 pCtx.fillStyle = '#0f172a';
@@ -836,7 +982,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             group.add(topPlate);
 
             const brassMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.25 });
-            const studGeo = new THREE.CylinderGeometry(0.065, 0.075, 0.08, 20);
+            const studGeo = new THREE.CylinderGeometry(0.065, 0.075, 0.08, 16);
             const stud1 = new THREE.Mesh(studGeo, brassMat);
             stud1.position.set(-0.36, 0.38, -0.25);
             group.add(stud1);
@@ -862,7 +1008,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             leverPivot.add(blade);
 
             const handle = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.055, 0.07, 0.34, 20).rotateZ(Math.PI / 2),
+                new THREE.CylinderGeometry(0.055, 0.07, 0.34, 16).rotateZ(Math.PI / 2),
                 new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 })
             );
             handle.position.set(-0.82, 0.07, 0);
@@ -871,24 +1017,24 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             switchMeshes.leverPivot = leverPivot;
 
             const hitMesh = new THREE.Mesh(
-                new THREE.BoxGeometry(1.75, 0.55, 1.32),
+                new THREE.BoxGeometry(1.95, 0.68, 1.50),
                 new THREE.MeshBasicMaterial({ visible: false })
             );
-            hitMesh.position.y = 0.28;
+            hitMesh.position.y = 0.30;
             group.add(hitMesh);
 
             hitMesh.userData = {
                 type: 'button',
                 label: 'Commutateur K (Pos 1: Charge / Pos 2: Décharge)',
                 getValueText: () => state.switchK.position === 1
-                    ? `Position 1 : Charge instantanée uC = E = ${getChargedVoltage().toFixed(2)} V`
-                    : 'Position 2 : Décharge libre dans (L; r) et R0',
+                    ? `Position 1 : Charge uC = E = ${getChargedVoltage().toFixed(2)} V`
+                    : 'Position 2 : Décharge libre (L; r) + R0',
                 trigger: () => {
                     const nextPos = state.switchK.position === 1 ? 2 : 1;
                     triggerSwitchCommutation(nextPos);
                     showToast(nextPos === 1
                         ? `K → Position 1 : uC = E = ${getChargedVoltage().toFixed(2)} V`
-                        : `K → Position 2 : Décharge libre dans (L; r) + R0 (R_tot = ${getRTot()} Ω)`);
+                        : `K → Position 2 : Décharge libre (R_tot = ${getRTot()} Ω)`);
                 }
             };
             interactiveButtons.push({
@@ -1009,7 +1155,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             sCtx.fillText('INV CH2', 966, 492);
 
             const silkTex = new THREE.CanvasTexture(silkCanvas);
-            silkTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            silkTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
             const silkPlane = new THREE.Mesh(
                 new THREE.PlaneGeometry(width, height),
                 new THREE.MeshBasicMaterial({ map: silkTex, transparent: true })
@@ -1024,7 +1170,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             crtFrame.position.set(-0.82, 1.38, depth / 2 + 0.065);
             scopeGroup.add(crtFrame);
 
-            scopeScreenTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            scopeScreenTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
             const crtScreen = new THREE.Mesh(
                 new THREE.PlaneGeometry(2.44, 1.58),
                 new THREE.MeshBasicMaterial({ map: scopeScreenTex })
@@ -1099,7 +1245,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 width: 0.28, height: 0.17, depth: 0.05,
                 text: 'CH1',
                 baseColor: 0x334155, activeColor: 0xfacc15,
-                label: 'Voie CH1 / Y1 (Activation / Désactivation)',
+                label: 'Voie CH1 / Y1',
                 getValueText: () => state.scope.ch1Enabled ? 'ACTIVÉE (ON)' : 'DÉSACTIVÉE (OFF)',
                 isActiveFn: () => state.scope.power && state.scope.ch1Enabled,
                 onClick: () => { if (state.scope.power) state.scope.ch1Enabled = !state.scope.ch1Enabled; }
@@ -1109,7 +1255,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 width: 0.28, height: 0.17, depth: 0.05,
                 text: 'CH2',
                 baseColor: 0x334155, activeColor: 0x22d3ee,
-                label: 'Voie CH2 / Y2 (Activation / Désactivation)',
+                label: 'Voie CH2 / Y2',
                 getValueText: () => state.scope.ch2Enabled ? 'ACTIVÉE (ON)' : 'DÉSACTIVÉE (OFF)',
                 isActiveFn: () => state.scope.power && state.scope.ch2Enabled,
                 onClick: () => { if (state.scope.power) state.scope.ch2Enabled = !state.scope.ch2Enabled; }
@@ -1144,7 +1290,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
 
             scopeMeshes.knobVPos = createInteractiveKnob({
                 radius: 0.10, height: 0.11, accentColor: 0xfacc15,
-                label: 'CH1 (Y1) : Position Verticale Y (0 div = centre)',
+                label: 'CH1 (Y1) : Position Y',
                 getValueText: () => `${state.scope.vPos >= 0 ? '+' : ''}${state.scope.vPos.toFixed(1)} div`,
                 onChange: (delta) => {
                     if (state.scope.power) state.scope.vPos = Math.max(-3.5, Math.min(3.5, state.scope.vPos + delta * 0.15));
@@ -1156,7 +1302,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             scopeMeshes.knobVDiv = createInteractiveKnob({
                 radius: 0.125, height: 0.13, accentColor: 0xfacc15,
                 stepMode: true,
-                label: 'CH1 (Y1) : Calibre Volts/div',
+                label: 'CH1 (Y1) : Volts/div',
                 getValueText: () => vDivOptions[state.scope.vDivIndex].label + '/div',
                 onChange: (dir) => {
                     if (state.scope.power) state.scope.vDivIndex = Math.max(0, Math.min(vDivOptions.length - 1, state.scope.vDivIndex + dir));
@@ -1167,7 +1313,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
 
             scopeMeshes.knobCh2VPos = createInteractiveKnob({
                 radius: 0.10, height: 0.11, accentColor: 0x22d3ee,
-                label: 'CH2 (Y2) : Position Verticale Y (0 div = centre)',
+                label: 'CH2 (Y2) : Position Y',
                 getValueText: () => `${state.scope.ch2VPos >= 0 ? '+' : ''}${state.scope.ch2VPos.toFixed(1)} div`,
                 onChange: (delta) => {
                     if (state.scope.power) state.scope.ch2VPos = Math.max(-3.5, Math.min(3.5, state.scope.ch2VPos + delta * 0.15));
@@ -1179,7 +1325,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             scopeMeshes.knobCh2VDiv = createInteractiveKnob({
                 radius: 0.125, height: 0.13, accentColor: 0x22d3ee,
                 stepMode: true,
-                label: 'CH2 (Y2) : Calibre Volts/div',
+                label: 'CH2 (Y2) : Volts/div',
                 getValueText: () => vDivOptions[state.scope.ch2VDivIndex].label + '/div',
                 onChange: (dir) => {
                     if (state.scope.power) state.scope.ch2VDivIndex = Math.max(0, Math.min(vDivOptions.length - 1, state.scope.ch2VDivIndex + dir));
@@ -1190,7 +1336,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
 
             scopeMeshes.knobHPos = createInteractiveKnob({
                 radius: 0.105, height: 0.11, accentColor: 0x38bdf8,
-                label: 'Horizontal : Position X (POS X)',
+                label: 'Horizontal : Position X',
                 getValueText: () => `${state.scope.hPos >= 0 ? '+' : ''}${state.scope.hPos.toFixed(2)} div`,
                 onChange: (delta) => {
                     if (state.scope.power) state.scope.hPos = Math.max(-5.0, Math.min(5.0, state.scope.hPos + delta * 0.15));
@@ -1218,7 +1364,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                     const dtSec = Math.abs(state.scope.cursorX2 - state.scope.cursorX1) * tDivOptions[state.scope.tDivIndex].value * 10;
                     const dtMs = dtSec * 1000;
                     const dtStr = dtMs < 1 ? (dtMs * 1000).toFixed(0) + ' µs' : dtMs.toFixed(2) + ' ms';
-                    return `X1 = ${(state.scope.cursorX1 * 10).toFixed(2)} div | Δt = ${dtStr}`;
+                    return `X1=${(state.scope.cursorX1 * 10).toFixed(2)} div | Δt=${dtStr}`;
                 },
                 onChange: (delta) => {
                     if (!state.scope.power) return;
@@ -1236,7 +1382,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                     const dtSec = Math.abs(state.scope.cursorX2 - state.scope.cursorX1) * tDivOptions[state.scope.tDivIndex].value * 10;
                     const dtMs = dtSec * 1000;
                     const dtStr = dtMs < 1 ? (dtMs * 1000).toFixed(0) + ' µs' : dtMs.toFixed(2) + ' ms';
-                    return `X2 = ${(state.scope.cursorX2 * 10).toFixed(2)} div | Δt = ${dtStr}`;
+                    return `X2=${(state.scope.cursorX2 * 10).toFixed(2)} div | Δt=${dtStr}`;
                 },
                 onChange: (delta) => {
                     if (!state.scope.power) return;
@@ -1297,7 +1443,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             topCanvas.height = 384;
             const tCtx = topCanvas.getContext('2d');
             const topTex = new THREE.CanvasTexture(topCanvas);
-            topTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            topTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
             function redrawCapacitorFace() {
                 tCtx.fillStyle = '#0f172a';
@@ -1419,14 +1565,14 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 roughness: 0.25
             });
             const coilBody = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.32, 0.32, 0.96, 32).rotateZ(Math.PI / 2),
+                new THREE.CylinderGeometry(0.32, 0.32, 0.96, 28).rotateZ(Math.PI / 2),
                 copperMat
             );
             coilBody.position.set(0, 0.64, -0.05);
             coilBody.castShadow = true;
             group.add(coilBody);
 
-            const ringGeo = new THREE.TorusGeometry(0.325, 0.016, 10, 32);
+            const ringGeo = new THREE.TorusGeometry(0.325, 0.016, 8, 28);
             ringGeo.rotateY(Math.PI / 2);
             for (let x = -0.44; x <= 0.44; x += 0.055) {
                 const turn = new THREE.Mesh(ringGeo, copperMat);
@@ -1528,7 +1674,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             topCanvas.height = 384;
             const tCtx = topCanvas.getContext('2d');
             const topTex = new THREE.CanvasTexture(topCanvas);
-            topTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            topTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
             function redrawResistorFace() {
                 tCtx.fillStyle = '#0f172a';
@@ -1593,7 +1739,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                     label: `Résistance variable R₀ (×${dec.mult} Ω)`,
                     getValueText: () => {
                         const reg = getDampingRegime();
-                        return `R₀ = ${getR0()} Ω | R_tot = ${getRTot()} Ω (Rc = ${getCriticalResistance().toFixed(0)} Ω) → ${reg.label}`;
+                        return `R₀ = ${getR0()} Ω | R_tot = ${getRTot()} Ω → ${reg.short}`;
                     },
                     onChange: (dir) => {
                         state.rlc[dec.key] = Math.max(0, Math.min(9, state.rlc[dec.key] + dir));
@@ -1658,7 +1804,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             bCtx.fillText('PRÉRÉGLAGES RÉGIMES D\'AMORTISSEMENT (R_tot = R₀ + r vs Rc)', 705, 78);
 
             const boardTex = new THREE.CanvasTexture(boardCanvas);
-            boardTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            boardTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
             const topPlate = new THREE.Mesh(
                 new THREE.PlaneGeometry(3.66, 1.04),
                 new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.4 })
@@ -1671,18 +1817,18 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 width: 0.54, height: 0.36, depth: 0.06,
                 text: 'Y1: uC / E', subText: 'Choix CH1',
                 baseColor: 0x334155, activeColor: 0xfacc15,
-                label: 'Voie CH1 (Y1) : Choisir uC(t) ou E',
+                label: 'Voie CH1 (Y1) : uC(t) ou E',
                 getValueText: () => state.rlc.ch1Target === 'uC'
-                    ? 'Y1 = uC(t) (Tension condensateur C)'
-                    : 'Y1 = E (Tension source continue E)',
+                    ? 'Y1 = uC(t)'
+                    : 'Y1 = E',
                 isActiveFn: () => state.rlc.active,
                 onClick: () => {
                     state.rlc.active = true;
                     state.rlc.ch1Target = state.rlc.ch1Target === 'uC' ? 'E' : 'uC';
                     state.scope.ch1Enabled = true;
                     showToast(state.rlc.ch1Target === 'uC'
-                        ? 'Voie Y1 (CH1) : affichage de uC(t) aux bornes de C'
-                        : 'Voie Y1 (CH1) : affichage de E');
+                        ? 'Voie Y1 (CH1) : uC(t)'
+                        : 'Voie Y1 (CH1) : E');
                 }
             });
             btnProbeCh1.rotation.x = -Math.PI / 2;
@@ -1693,8 +1839,8 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 width: 0.52, height: 0.36, depth: 0.06,
                 text: 'Y2 = uR0(t)', subText: 'Point A (i)',
                 baseColor: 0x334155, activeColor: 0x22d3ee,
-                label: 'Voie CH2 (Y2) : Tension uR0(t) = R0·i(t)',
-                getValueText: () => 'uR0(t) = R0·i(t) (Point A)',
+                label: 'Voie CH2 (Y2) : uR0(t) = R0·i(t)',
+                getValueText: () => 'uR0(t) = R0·i(t)',
                 isActiveFn: () => state.rlc.active && state.rlc.ch2Target === 'uR0',
                 onClick: () => {
                     state.rlc.active = true;
@@ -1713,7 +1859,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 width: 0.52, height: 0.36, depth: 0.06,
                 text: 'Y2 = uC(t)', subText: 'Condensateur',
                 baseColor: 0x334155, activeColor: 0x22d3ee,
-                label: 'Voie CH2 (Y2) : Tension uC(t)',
+                label: 'Voie CH2 (Y2) : uC(t)',
                 getValueText: () => 'uC(t) sur CH2',
                 isActiveFn: () => state.rlc.active && state.rlc.ch2Target === 'uC',
                 onClick: () => {
@@ -1733,15 +1879,10 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 width: 0.56, height: 0.36, depth: 0.06,
                 text: 'PSEUDO-PÉR.', subText: 'R_tot < Rc',
                 baseColor: 0x334155, activeColor: 0x10b981,
-                label: 'Régime Pseudo-périodique (Faible amortissement)',
-                getValueText: () => `R_tot = ${getRTot()} Ω < Rc (${getCriticalResistance().toFixed(0)} Ω)`,
+                label: 'Régime Pseudo-périodique',
+                getValueText: () => `R_tot = ${getRTot()} Ω < Rc`,
                 isActiveFn: () => getDampingRegime().code === 'PSEUDO',
-                onClick: () => {
-                    state.rlc.active = true;
-                    setR0FromValue(90);
-                    updateCableVisibility();
-                    showToast(`Régime pseudo-périodique : R₀ = ${getR0()} Ω, R_tot = ${getRTot()} Ω < Rc = ${getCriticalResistance().toFixed(0)} Ω`);
-                }
+                onClick: () => applyMobileDamping('PSEUDO')
             });
             btnPseudo.rotation.x = -Math.PI / 2;
             btnPseudo.position.set(0.30, 0.424, 0.06);
@@ -1751,17 +1892,10 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 width: 0.56, height: 0.36, depth: 0.06,
                 text: 'CRITIQUE', subText: 'R_tot = Rc',
                 baseColor: 0x334155, activeColor: 0xf59e0b,
-                label: 'Régime Critique (Retour le plus rapide sans oscillation)',
+                label: 'Régime Critique',
                 getValueText: () => `R_tot ≈ Rc = ${getCriticalResistance().toFixed(0)} Ω`,
                 isActiveFn: () => getDampingRegime().code === 'CRIT',
-                onClick: () => {
-                    state.rlc.active = true;
-                    const rc = getCriticalResistance();
-                    const r0Needed = Math.max(0, Math.min(9999, Math.round(rc - state.rlc.rL)));
-                    setR0FromValue(r0Needed);
-                    updateCableVisibility();
-                    showToast(`Régime critique : R₀ = ${getR0()} Ω, R_tot = ${getRTot()} Ω ≈ Rc (${rc.toFixed(0)} Ω)`);
-                }
+                onClick: () => applyMobileDamping('CRIT')
             });
             btnCrit.rotation.x = -Math.PI / 2;
             btnCrit.position.set(0.92, 0.424, 0.06);
@@ -1771,17 +1905,10 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 width: 0.56, height: 0.36, depth: 0.06,
                 text: 'APÉRIODIQUE', subText: 'R_tot > Rc',
                 baseColor: 0x334155, activeColor: 0xf43f5e,
-                label: 'Régime Apériodique (Fort amortissement)',
-                getValueText: () => `R_tot > Rc (${getCriticalResistance().toFixed(0)} Ω)`,
+                label: 'Régime Apériodique',
+                getValueText: () => `R_tot > Rc`,
                 isActiveFn: () => getDampingRegime().code === 'APER',
-                onClick: () => {
-                    state.rlc.active = true;
-                    const rc = getCriticalResistance();
-                    const r0Needed = Math.max(0, Math.min(9999, Math.round(rc * 2.8 - state.rlc.rL)));
-                    setR0FromValue(r0Needed);
-                    updateCableVisibility();
-                    showToast(`Régime apériodique : R₀ = ${getR0()} Ω, R_tot = ${getRTot()} Ω > Rc (${rc.toFixed(0)} Ω)`);
-                }
+                onClick: () => applyMobileDamping('APER')
             });
             btnAper.rotation.x = -Math.PI / 2;
             btnAper.position.set(1.54, 0.424, 0.06);
@@ -1817,7 +1944,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
 
         function buildCableTube(points, colorHex, radius = 0.025) {
             const curve = new THREE.CatmullRomCurve3(points);
-            const geo = new THREE.TubeGeometry(curve, 48, radius, 10, false);
+            const geo = new THREE.TubeGeometry(curve, isTouchDevice ? 32 : 48, radius, 8, false);
             const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.45, metalness: 0.1 });
             const mesh = new THREE.Mesh(geo, mat);
             mesh.castShadow = true;
@@ -2250,7 +2377,7 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 scopeCtx.restore();
             }
 
-            const samples = 720;
+            const samples = isTouchDevice ? 520 : 720;
 
             if (state.scope.ch1Enabled) {
                 scopeCtx.save();
@@ -2529,14 +2656,17 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 triggerSwitchCommutation(nextPos);
                 showToast(nextPos === 1
                     ? `K → Position 1 : uC = E = ${getChargedVoltage().toFixed(2)} V`
-                    : `K → Position 2 : Décharge libre dans (L; r) + R0 (R_tot = ${getRTot()} Ω)`);
+                    : `K → Position 2 : Décharge libre (R_tot = ${getRTot()} Ω)`);
             }
         });
 
         const raycaster = new THREE.Raycaster();
         const pointer = new THREE.Vector2();
         let activeKnobDrag = null;
+        let activePointerId = null;
         let stepAccum = 0;
+        let hudHideTimer = null;
+
         const hudTooltip = document.getElementById('hud-tooltip');
         const hudLabel = document.getElementById('hud-label');
         const hudValue = document.getElementById('hud-value');
@@ -2554,10 +2684,14 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
         }
 
-        function showHudInfo(label, value) {
+        function showHudInfo(label, value, autoHideMs = 0) {
             hudLabel.textContent = label;
             hudValue.textContent = value;
             hudTooltip.style.opacity = '1';
+            clearTimeout(hudHideTimer);
+            if (autoHideMs > 0) {
+                hudHideTimer = setTimeout(hideHudInfo, autoHideMs);
+            }
         }
 
         function hideHudInfo() {
@@ -2565,6 +2699,15 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
         }
 
         function onPointerDown(e) {
+            if (activePointerId !== null && activePointerId !== e.pointerId) {
+                if (activeKnobDrag) {
+                    activeKnobDrag = null;
+                    activePointerId = null;
+                    controls.enabled = true;
+                }
+                return;
+            }
+
             updatePointerNDC(e.clientX, e.clientY);
             raycaster.setFromCamera(pointer, camera);
             const hits = raycaster.intersectObjects(getHitTargets(), false);
@@ -2577,14 +2720,19 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
                 if (obj.userData.type === 'button') {
                     controls.enabled = false;
                     obj.userData.trigger();
-                    showHudInfo(obj.userData.label, obj.userData.getValueText());
-                    setTimeout(() => { controls.enabled = true; }, 120);
+                    showHudInfo(obj.userData.label, obj.userData.getValueText(), isTouchDevice ? 2200 : 0);
+                    setTimeout(() => { controls.enabled = true; }, 100);
                     return;
                 }
 
                 if (obj.userData.type === 'knob') {
                     controls.enabled = false;
-                    activeKnobDrag = { userData: obj.userData, lastY: e.clientY };
+                    activePointerId = e.pointerId;
+                    activeKnobDrag = {
+                        userData: obj.userData,
+                        lastX: e.clientX,
+                        lastY: e.clientY
+                    };
                     stepAccum = 0;
                     showHudInfo(obj.userData.label, obj.userData.getValueText());
                     return;
@@ -2593,24 +2741,30 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
         }
 
         function onPointerMove(e) {
-            if (activeKnobDrag) {
+            if (activeKnobDrag && e.pointerId === activePointerId) {
                 const dy = activeKnobDrag.lastY - e.clientY;
+                const dx = e.clientX - activeKnobDrag.lastX;
                 activeKnobDrag.lastY = e.clientY;
+                activeKnobDrag.lastX = e.clientX;
+
+                const delta = Math.abs(dy) >= Math.abs(dx) ? dy : dx;
 
                 if (activeKnobDrag.userData.stepMode) {
-                    stepAccum += dy;
-                    const threshold = 18;
+                    stepAccum += delta;
+                    const threshold = isTouchDevice ? 14 : 18;
                     if (Math.abs(stepAccum) >= threshold) {
                         const dir = stepAccum > 0 ? 1 : -1;
                         stepAccum -= dir * threshold;
                         activeKnobDrag.userData.onChange(dir);
                     }
                 } else {
-                    activeKnobDrag.userData.onChange(dy * 0.12);
+                    activeKnobDrag.userData.onChange(delta * (isTouchDevice ? 0.15 : 0.12));
                 }
                 showHudInfo(activeKnobDrag.userData.label, activeKnobDrag.userData.getValueText());
                 return;
             }
+
+            if (e.pointerType === 'touch') return;
 
             updatePointerNDC(e.clientX, e.clientY);
             raycaster.setFromCamera(pointer, camera);
@@ -2630,9 +2784,16 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             hideHudInfo();
         }
 
-        function onPointerUp() {
-            if (activeKnobDrag) {
+        function releasePointerDrag(e) {
+            if (activeKnobDrag && (!e || e.pointerId === activePointerId)) {
                 activeKnobDrag = null;
+                activePointerId = null;
+                controls.enabled = true;
+                if (isTouchDevice) {
+                    clearTimeout(hudHideTimer);
+                    hudHideTimer = setTimeout(hideHudInfo, 1800);
+                }
+            } else if (!activeKnobDrag) {
                 controls.enabled = true;
             }
         }
@@ -2657,38 +2818,77 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
 
         renderer.domElement.addEventListener('pointerdown', onPointerDown);
         window.addEventListener('pointermove', onPointerMove);
-        window.addEventListener('pointerup', onPointerUp);
+        window.addEventListener('pointerup', releasePointerDrag);
+        window.addEventListener('pointercancel', releasePointerDrag);
         renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
 
+        let currentViewName = 'overview';
         let camAnim = null;
-        function setCameraView(view) {
-            const views = {
-                overview: { pos: new THREE.Vector3(0.0, 5.4, 11.8), target: new THREE.Vector3(0.0, 1.0, 0.25) },
-                psu:      { pos: new THREE.Vector3(-4.55, 2.35, 4.45), target: new THREE.Vector3(-5.15, 0.65, 0.55) },
-                rlc:      { pos: new THREE.Vector3(0.0, 3.65, 4.35), target: new THREE.Vector3(0.0, 0.45, 0.15) },
-                scope:    { pos: new THREE.Vector3(4.75, 1.95, 4.45), target: new THREE.Vector3(5.65, 1.30, -0.05) }
+
+        function computeResponsiveCameraPose(view) {
+            const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+            const isPortrait = aspect < 1.0;
+            const portraitScale = isPortrait ? Math.min(1.85, Math.max(1.12, 1.05 / Math.sqrt(aspect))) : 1.0;
+
+            const baseViews = {
+                overview: {
+                    pos: new THREE.Vector3(0.0, 5.4 * (isPortrait ? 1.15 : 1.0), 11.8 * portraitScale),
+                    target: new THREE.Vector3(0.0, isPortrait ? 0.85 : 1.0, 0.25)
+                },
+                psu: {
+                    pos: new THREE.Vector3(-4.55, 2.35 * (isPortrait ? 1.12 : 1.0), 4.45 * portraitScale),
+                    target: new THREE.Vector3(-5.15, 0.65, 0.55)
+                },
+                rlc: {
+                    pos: new THREE.Vector3(0.0, 3.65 * (isPortrait ? 1.12 : 1.0), 4.35 * portraitScale),
+                    target: new THREE.Vector3(0.0, 0.45, 0.15)
+                },
+                scope: {
+                    pos: new THREE.Vector3(
+                        isPortrait ? 5.45 : 4.75,
+                        isPortrait ? 1.75 : 1.95,
+                        4.45 * (isPortrait ? Math.min(1.55, 1.0 / Math.sqrt(aspect)) : 1.0)
+                    ),
+                    target: new THREE.Vector3(5.65, isPortrait ? 1.22 : 1.30, -0.05)
+                }
             };
-            if (!views[view]) return;
+            return baseViews[view] || baseViews.overview;
+        }
+
+        function setCameraView(view) {
+            currentViewName = view;
+            const pose = computeResponsiveCameraPose(view);
 
             camAnim = {
-                endPos: views[view].pos.clone(),
-                endTarget: views[view].target.clone(),
+                endPos: pose.pos.clone(),
+                endTarget: pose.target.clone(),
                 progress: 0
             };
 
             document.querySelectorAll('.cam-btn').forEach(btn => {
-                btn.className = 'cam-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 transition';
+                btn.className = 'cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition';
             });
             const activeBtn = document.getElementById('cam-' + view);
             if (activeBtn) {
-                activeBtn.className = 'cam-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-sky-600/40 text-sky-200 border border-sky-500/50 hover:bg-sky-600/60 transition';
+                activeBtn.className = 'cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-sky-600/40 text-sky-200 border border-sky-500/50 hover:bg-sky-600/60 active:scale-95 transition';
             }
         }
 
-        window.addEventListener('resize', () => {
-            camera.aspect = window.innerWidth / window.innerHeight;
+        function handleResize() {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            camera.aspect = w / Math.max(1, h);
+            camera.fov = w < h ? 46 : 40;
             camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setSize(w, h);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.75 : 2));
+        }
+        window.addEventListener('resize', handleResize);
+        window.addEventListener('orientationchange', () => {
+            setTimeout(() => {
+                handleResize();
+                setCameraView(currentViewName);
+            }, 150);
         });
 
         let prevClock = performance.now();
@@ -2717,8 +2917,14 @@ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             state.switchK.switchTime = 0.0;
             state.switchK.uC0 = getChargedVoltage();
             state.switchK.i0 = 0.0;
+            handleResize();
+            const initPose = computeResponsiveCameraPose('overview');
+            camera.position.copy(initPose.pos);
+            controls.target.copy(initPose.target);
+            syncMobileDockUI();
             requestAnimationFrame(animate);
         };
     </script>
 </body>
 </html>
+```[cite: 2]
