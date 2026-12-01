@@ -227,7 +227,7 @@ button.full{grid-column:1 / -1}
  scene.background = new THREE.Color(0x0b0f19);
  scene.fog = new THREE.FogExp2(0x0b0f19, 0.019);
 
- const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.1, 100);
+ const camera = new THREE.PerspectiveCamera(40, container.clientWidth / container.clientHeight, 0.3, 100);
  camera.position.set(0.2, 6.2, 11.4);
 
  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -289,6 +289,7 @@ button.full{grid-column:1 / -1}
  dirLight.shadow.camera.top = 11;
  dirLight.shadow.camera.bottom = -11;
  dirLight.shadow.bias = -0.0005;
+ dirLight.shadow.normalBias = 0.02;
  scene.add(dirLight);
 
  const rimLight = new THREE.PointLight(0x38bdf8, 0.55, 18);

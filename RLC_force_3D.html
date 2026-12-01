@@ -293,7 +293,7 @@
         scene.background = new THREE.Color(0x0b0f19);
         scene.fog = new THREE.FogExp2(0x0b0f19, 0.022);
 
-        const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+        const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.3, 100);
         function applyResponsiveCameraDefaults() {
             const mobile = isMobileViewport();
             camera.fov = mobile ? 48 : 40;
@@ -341,6 +341,7 @@
         dirLight.shadow.camera.top = d;
         dirLight.shadow.camera.bottom = -d;
         dirLight.shadow.bias = -0.0005;
+        dirLight.shadow.normalBias = 0.02;
         scene.add(dirLight);
 
         const rimLight = new THREE.PointLight(0x38bdf8, 0.65, 16);
@@ -518,6 +519,7 @@
                 activeColor,
                 isActiveFn,
                 pressTimer: 0,
+                restZ: capMesh.position.z,
                 label,
                 getValueText
             };
@@ -2457,7 +2459,7 @@
         function animateHardware(dt) {
             interactiveButtons.forEach(btn => {
                 if (btn.pressTimer > 0) btn.pressTimer = Math.max(0, btn.pressTimer - dt);
-                const targetZ = btn.pressTimer > 0 ? -0.025 : 0;
+                const targetZ = btn.restZ - (btn.pressTimer > 0 ? 0.025 : 0);
                 btn.capMesh.position.z += (targetZ - btn.capMesh.position.z) * 0.35;
 
                 if (btn.isActiveFn) {
