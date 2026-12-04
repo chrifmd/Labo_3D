@@ -99,6 +99,9 @@
             <button onclick="setCameraView('rlc')" id="cam-rlc" class="cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
                 C, (L;r), R0
             </button>
+            <button onclick="setCameraView('schema')" id="cam-schema" class="cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
+                Schéma Paillasse
+            </button>
             <button onclick="setCameraView('scope')" id="cam-scope" class="cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
                 Oscilloscope
             </button>
@@ -266,6 +269,7 @@
             state.rlc.r10 = Math.floor((clamped % 100) / 10);
             state.rlc.r1 = clamped % 10;
             if (rlcMeshes.redrawResistorFace) rlcMeshes.redrawResistorFace();
+            drawCircuitSchematicOnContext(benchSchematicCtx, benchSchematicCanvas.width, benchSchematicCanvas.height);
             syncMobileDockUI();
         }
 
@@ -411,6 +415,12 @@
         rimLight.position.set(-5.5, 3.2, 4.5);
         scene.add(rimLight);
 
+        const benchSchematicCanvas = document.createElement('canvas');
+        benchSchematicCanvas.width = 1280;
+        benchSchematicCanvas.height = 680;
+        const benchSchematicCtx = benchSchematicCanvas.getContext('2d');
+        const benchSchematicTex = new THREE.CanvasTexture(benchSchematicCanvas);
+
         function createBench() {
             const benchGroup = new THREE.Group();
             const matCanvas = document.createElement('canvas');
@@ -433,13 +443,13 @@
             mCtx.strokeRect(18, 18, 988, 476);
 
             mCtx.fillStyle = 'rgba(148, 163, 184, 0.35)';
-            mCtx.font = '600 15px "JetBrains Mono", monospace';
+            mCtx.font = '600 13.5px "JetBrains Mono", monospace';
             mCtx.textAlign = 'left';
-            mCtx.fillText('POS 1 : CHARGE INSTANTANÉE uC = E • POS 2 : DÉCHARGE LIBRE (L;r) + R0 (×1000 Ω) • MASSE M', 36, 480);
+            mCtx.fillText('POS 1 : CHARGE uC = E • POS 2 : DÉCHARGE LIBRE (L;r) + R0 • MASSE M', 36, 484);
 
             mCtx.textAlign = 'right';
             mCtx.fillStyle = 'rgba(148, 163, 184, 0.45)';
-            mCtx.fillText('© simphysique.tn - chrif.md@gmail.com', 988, 480);
+            mCtx.fillText('© simphysique.tn - chrif.md@gmail.com', 988, 484);
 
             const benchTex = new THREE.CanvasTexture(matCanvas);
             benchTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
@@ -453,10 +463,10 @@
             benchGroup.add(topMesh);
 
             const esdMat = new THREE.Mesh(
-                new THREE.BoxGeometry(19.2, 0.04, 6.2),
+                new THREE.BoxGeometry(19.2, 0.04, 6.8),
                 new THREE.MeshStandardMaterial({ map: benchTex, roughness: 0.75, metalness: 0.05 })
             );
-            esdMat.position.set(0, 0.02, 0.2);
+            esdMat.position.set(0, 0.02, 0.35);
             esdMat.receiveShadow = true;
             benchGroup.add(esdMat);
 
@@ -483,9 +493,407 @@
                 benchGroup.add(leg);
             });
 
+            // Socle support de la fiche schématique (au-dessus du tapis ESD y = 0.04)
+            const frameBorder = new THREE.Mesh(
+                new THREE.BoxGeometry(3.40, 0.012, 1.84),
+                new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4, metalness: 0.5 })
+            );
+            frameBorder.position.set(0.15, 0.046, 1.92);
+            benchGroup.add(frameBorder);
+
+            // Plaque schématique sérigraphiée surélevée à y = 0.056 (zéro Z-fighting)
+            benchSchematicTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+            benchSchematicTex.minFilter = THREE.LinearMipmapLinearFilter;
+            benchSchematicTex.magFilter = THREE.LinearFilter;
+            benchSchematicTex.generateMipmaps = true;
+
+            const schematicMat = new THREE.MeshStandardMaterial({
+                map: benchSchematicTex,
+                roughness: 0.42,
+                metalness: 0.05,
+                polygonOffset: true,
+                polygonOffsetFactor: -2,
+                polygonOffsetUnits: -2
+            });
+            const schematicDecal = new THREE.Mesh(
+                new THREE.PlaneGeometry(3.30, 1.74),
+                schematicMat
+            );
+            schematicDecal.rotation.x = -Math.PI / 2;
+            schematicDecal.position.set(0.15, 0.056, 1.92);
+            schematicDecal.receiveShadow = true;
+            benchGroup.add(schematicDecal);
+
             scene.add(benchGroup);
         }
         createBench();
+
+        function drawCircuitSchematicOnContext(ctx, W, H) {
+            const R0 = getR0();
+            const rL = state.rlc.rL;
+            const Rtot = getRTot();
+            const L = state.rlc.L_mH;
+            const cNano = Math.max(10, Math.min(1000, state.rlc.c100 * 100 + state.rlc.c10 * 10));
+            const C_str = cNano >= 1000 ? '1,00 µF' : `${cNano} nF`;
+            const E_str = state.psu.voltage.toFixed(1).replace('.', ',') + ' V';
+            const T0_str = (getEigenPeriod() * 1000).toFixed(2).replace('.', ',');
+            const Rc_str = getCriticalResistance().toFixed(0);
+            const isPos1 = state.switchK.position === 1;
+            const reg = getDampingRegime();
+
+            const bg = '#0b1628';
+            const borderCol = '#38bdf8';
+            const titleCol = '#38bdf8';
+            const wireCol = '#e2e8f0';
+            const compCol = '#38bdf8';
+            const textCol = '#f8fafc';
+            const subTextCol = '#94a3b8';
+            const y1Col = '#facc15';
+            const y2Col = '#22d3ee';
+            const pos1Col = '#ef4444';
+            const pos2Col = '#22d3ee';
+
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.strokeStyle = borderCol;
+            ctx.lineWidth = 6;
+            ctx.strokeRect(12, 12, W - 24, H - 24);
+
+            // En-tête du schéma
+            ctx.fillStyle = titleCol;
+            ctx.font = 'bold 26px "Inter", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('SCHÉMA DU MONTAGE : CHARGE (POS 1) & DÉCHARGE LIBRE RLC (POS 2)', 34, 52);
+
+            ctx.fillStyle = subTextCol;
+            ctx.font = 'bold 20px "JetBrains Mono", monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText(`T₀ = ${T0_str} ms • Rc = ${Rc_str} Ω`, W - 46, 52);
+
+            ctx.strokeStyle = 'rgba(148,163,184,0.28)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(32, 70);
+            ctx.lineTo(W - 44, 70);
+            ctx.stroke();
+
+            // Inscription verticale sur le bord droit (identique à RLC forcé)
+            ctx.save();
+            ctx.translate(W - 22, H / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 17px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('© simphysique.tn - chrif.md@gmail.com-', 0, 0);
+            ctx.restore();
+
+            // Coordonnées géométriques du montage
+            const xE    = 130;  // Générateur de tension continue E
+            const xPos1 = 265;  // Plot 1 du commutateur K
+            const xK    = 385;  // Pivot du commutateur K
+            const xCap  = 505;  // Branche verticale du condensateur C (entrée Y1)
+            const xInd  = 695;  // Bobine (L ; r) sur la branche supérieure
+            const xNodeA = 865; // Point A entre (L ; r) et R0 (entrée Y2)
+            const xRes  = 975;  // Résistance variable R0 (branche verticale droite)
+            const yTop  = 190;
+            const yPos2 = 275;
+            const yBot  = 485;
+
+            // 1. Branche gauche : Générateur idéal (E) vers plot 1
+            ctx.strokeStyle = wireCol;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(xE, yBot);
+            ctx.lineTo(xE, yTop);
+            ctx.lineTo(xPos1, yTop);
+            ctx.stroke();
+
+            // Symbole générateur continu E (grande barre + et petite barre épaisse -)
+            const yMidE = (yTop + yBot) / 2;
+            ctx.fillStyle = bg;
+            ctx.fillRect(xE - 28, yMidE - 22, 56, 44);
+            ctx.strokeStyle = pos1Col;
+            ctx.lineWidth = 4.5;
+            ctx.beginPath();
+            ctx.moveTo(xE - 26, yMidE - 12);
+            ctx.lineTo(xE + 26, yMidE - 12);
+            ctx.stroke();
+            ctx.lineWidth = 8;
+            ctx.beginPath();
+            ctx.moveTo(xE - 14, yMidE + 12);
+            ctx.lineTo(xE + 14, yMidE + 12);
+            ctx.stroke();
+
+            ctx.fillStyle = pos1Col;
+            ctx.font = 'bold 22px "Inter", sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText('+', xE - 32, yMidE - 8);
+            ctx.fillText('E', xE - 36, yMidE + 14);
+            ctx.fillStyle = subTextCol;
+            ctx.font = '600 18px "JetBrains Mono", monospace';
+            ctx.fillText(E_str, xE - 34, yMidE + 38);
+
+            // 2. Branche Pos 2 -> Bobine (L ; r) -> Point A -> R0 -> Masse M
+            ctx.strokeStyle = wireCol;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(xPos1, yPos2);
+            ctx.lineTo(xPos1, yTop); // Liaison vers bobine via niveau supérieur décalé
+            ctx.stroke();
+
+            // Reprenons proprement la topologie classique :
+            // Plot 1 en haut (yTop), Plot 2 en bas-gauche (yPos2) relié à la bobine (L;r) puis R0
+            // Nettoyons la zone entre xPos1 et xRes pour un tracé ultra-lisible
+            ctx.fillStyle = bg;
+            ctx.fillRect(xPos1 - 16, yTop - 45, xRes - xPos1 + 60, yBot - yTop + 60);
+
+            // Re-tracé de la ligne de masse inférieure (de xE à xRes)
+            ctx.strokeStyle = wireCol;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(xE, yBot);
+            ctx.lineTo(xRes, yBot);
+            ctx.stroke();
+
+            // Ligne plot 1 (xPos1, yTop)
+            ctx.beginPath();
+            ctx.moveTo(xE, yTop);
+            ctx.lineTo(xPos1, yTop);
+            ctx.stroke();
+
+            // Ligne du commun K (xK, yTop) vers condensateur C (xCap, yTop) -> (xCap, yBot)
+            ctx.beginPath();
+            ctx.moveTo(xK, yTop);
+            ctx.lineTo(xCap, yTop);
+            ctx.lineTo(xCap, yBot);
+            ctx.stroke();
+
+            // Ligne plot 2 (xPos1, yPos2) -> descend légèrement puis va sous C jusqu'à bobine (L;r) et R0
+            const yLoop2 = 278;
+            ctx.beginPath();
+            ctx.moveTo(xPos1, yPos2);
+            ctx.lineTo(xPos1, yLoop2);
+            ctx.lineTo(xRes, yLoop2);
+            ctx.lineTo(xRes, yBot);
+            ctx.stroke();
+
+            // Plots du commutateur K : (1) en (xPos1, yTop), (2) en (xPos1, yPos2), commun K en (xK, yTop)
+            ctx.fillStyle = pos1Col;
+            ctx.font = 'bold 21px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('1', xPos1, yTop - 16);
+
+            ctx.fillStyle = pos2Col;
+            ctx.fillText('2', xPos1 - 20, yPos2 + 7);
+
+            ctx.fillStyle = y1Col;
+            ctx.fillText('K', xK, yTop - 18);
+
+            // Lame mobile du commutateur K
+            ctx.strokeStyle = isPos1 ? pos1Col : pos2Col;
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(xK, yTop);
+            ctx.lineTo(xPos1, isPos1 ? yTop : yPos2);
+            ctx.stroke();
+
+            // Contacts circulaires de K
+            [
+                { x: xPos1, y: yTop, col: pos1Col },
+                { x: xPos1, y: yPos2, col: pos2Col },
+                { x: xK, y: yTop, col: y1Col }
+            ].forEach(pt => {
+                ctx.fillStyle = bg;
+                ctx.strokeStyle = pt.col;
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, 7, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            });
+
+            // Condensateur C sur la branche verticale xCap (entre yTop et yBot)
+            {
+                const cy = (yTop + yBot) / 2;
+                const plateW = 66, gap = 22;
+                ctx.fillStyle = bg;
+                ctx.fillRect(xCap - plateW / 2 - 4, cy - gap / 2 - 2, plateW + 8, gap + 4);
+                ctx.strokeStyle = '#c084fc';
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.moveTo(xCap - plateW / 2, cy - gap / 2);
+                ctx.lineTo(xCap + plateW / 2, cy - gap / 2);
+                ctx.moveTo(xCap - plateW / 2, cy + gap / 2);
+                ctx.lineTo(xCap + plateW / 2, cy + gap / 2);
+                ctx.stroke();
+
+                ctx.fillStyle = textCol;
+                ctx.font = 'bold 22px "Inter", sans-serif';
+                ctx.textAlign = 'right';
+                ctx.fillText('C', xCap - plateW / 2 - 12, cy - 4);
+                ctx.fillStyle = '#c084fc';
+                ctx.font = 'bold 18px "JetBrains Mono", monospace';
+                ctx.fillText(C_str, xCap - plateW / 2 - 12, cy + 20);
+            }
+
+            // Bobine (L ; r) horizontale sur yLoop2 autour de xInd
+            {
+                const coilW = 136;
+                const startX = xInd - coilW / 2;
+                const loops = 4;
+                const rLoop = coilW / (loops * 2);
+
+                ctx.fillStyle = bg;
+                ctx.fillRect(startX - 4, yLoop2 - rLoop - 6, coilW + 8, rLoop * 2 + 12);
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 4.5;
+                ctx.beginPath();
+                for (let i = 0; i < loops; i++) {
+                    const lx = startX + rLoop + i * 2 * rLoop;
+                    ctx.arc(lx, yLoop2, rLoop, Math.PI, 0, false);
+                }
+                ctx.stroke();
+
+                ctx.fillStyle = textCol;
+                ctx.font = 'bold 21px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`(L ; r)`, xInd, yLoop2 - rLoop - 14);
+                ctx.fillStyle = '#fbbf24';
+                ctx.font = '600 17px "JetBrains Mono", monospace';
+                ctx.fillText(`${L} mH ; ${rL} Ω`, xInd, yLoop2 + 34);
+            }
+
+            // Résistance variable R0 verticale sur xRes (entre yLoop2 et yBot)
+            {
+                const cy = (yLoop2 + yBot) / 2;
+                const rw = 42, rh = 112;
+                ctx.fillStyle = bg;
+                ctx.strokeStyle = '#10b981';
+                ctx.lineWidth = 4.5;
+                ctx.fillRect(xRes - rw / 2, cy - rh / 2, rw, rh);
+                ctx.strokeRect(xRes - rw / 2, cy - rh / 2, rw, rh);
+
+                // Flèche diagonale de résistance variable
+                ctx.strokeStyle = '#34d399';
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                ctx.moveTo(xRes - 32, cy + 34);
+                ctx.lineTo(xRes + 32, cy - 34);
+                ctx.stroke();
+                ctx.fillStyle = '#34d399';
+                ctx.beginPath();
+                ctx.moveTo(xRes + 35, cy - 37);
+                ctx.lineTo(xRes + 21, cy - 32);
+                ctx.lineTo(xRes + 30, cy - 23);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = textCol;
+                ctx.font = 'bold 22px "Inter", sans-serif';
+                ctx.textAlign = 'left';
+                ctx.fillText('R₀', xRes + rw / 2 + 12, cy - 6);
+                ctx.fillStyle = '#34d399';
+                ctx.font = 'bold 18px "JetBrains Mono", monospace';
+                ctx.fillText(`${R0} Ω`, xRes + rw / 2 + 12, cy + 20);
+            }
+
+            // Flèche du courant i(t) sur la branche de décharge
+            {
+                const ax = xNodeA - 28;
+                ctx.strokeStyle = '#34d399';
+                ctx.fillStyle = '#34d399';
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                ctx.moveTo(ax - 16, yLoop2);
+                ctx.lineTo(ax + 16, yLoop2);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(ax + 18, yLoop2);
+                ctx.lineTo(ax + 4, yLoop2 - 8);
+                ctx.lineTo(ax + 4, yLoop2 + 8);
+                ctx.closePath();
+                ctx.fill();
+                ctx.font = 'italic bold 20px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('i(t)', ax, yLoop2 - 14);
+            }
+
+            // Entrées Oscilloscope Y1 (uC), Y2 (Point A : uR0 ou uC) et Masse M
+            // Voie Y1 reliée en haut de C (xCap, yTop)
+            ctx.strokeStyle = y1Col;
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.moveTo(xCap, yTop);
+            ctx.lineTo(xCap, yTop - 44);
+            ctx.lineTo(xCap + 56, yTop - 44);
+            ctx.stroke();
+            ctx.fillStyle = y1Col;
+            ctx.beginPath();
+            ctx.arc(xCap, yTop, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.font = 'bold 20px "JetBrains Mono", monospace';
+            ctx.textAlign = 'left';
+            const y1Lbl = state.rlc.ch1Target === 'E' ? 'Y1 (E)' : 'Y1 (uC)';
+            ctx.fillText(y1Lbl, xCap + 64, yTop - 37);
+
+            // Voie Y2 reliée au point A (entre bobine et R0) ou sur C selon le choix
+            const y2TargetX = state.rlc.ch2Target === 'uC' ? xCap : xNodeA;
+            const y2TargetY = state.rlc.ch2Target === 'uC' ? yTop : yLoop2;
+            ctx.strokeStyle = y2Col;
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.moveTo(y2TargetX, y2TargetY);
+            ctx.lineTo(xNodeA, yLoop2 - 48);
+            ctx.lineTo(xNodeA + 58, yLoop2 - 48);
+            ctx.stroke();
+            ctx.fillStyle = y2Col;
+            ctx.beginPath();
+            ctx.arc(y2TargetX, y2TargetY, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.font = 'bold 20px "JetBrains Mono", monospace';
+            ctx.textAlign = 'left';
+            const y2Lbl = state.rlc.ch2Target === 'uC' ? 'Y2 (uC)' : 'Y2 (A : uR0)';
+            ctx.fillText(y2Lbl, xNodeA + 66, yLoop2 - 41);
+
+            // Masse commune M en bas (xCap, yBot)
+            ctx.strokeStyle = wireCol;
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.moveTo(xCap, yBot);
+            ctx.lineTo(xCap, yBot + 22);
+            ctx.moveTo(xCap - 22, yBot + 22);
+            ctx.lineTo(xCap + 22, yBot + 22);
+            ctx.moveTo(xCap - 13, yBot + 31);
+            ctx.lineTo(xCap + 13, yBot + 31);
+            ctx.moveTo(xCap - 6, yBot + 40);
+            ctx.lineTo(xCap + 6, yBot + 40);
+            ctx.stroke();
+            ctx.fillStyle = textCol;
+            ctx.font = 'bold 20px "JetBrains Mono", monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('M (Masse)', xCap + 30, yBot + 34);
+
+            // Bandeau récapitulatif en bas du schéma
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+            ctx.fillRect(28, H - 92, W - 74, 62);
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(28, H - 92, W - 74, 62);
+
+            ctx.fillStyle = textCol;
+            ctx.font = 'bold 19px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            const bandCenterX = 28 + (W - 74) / 2;
+            const posText = isPos1 ? 'K en POS 1 (Charge uC = E)' : `K en POS 2 (${reg.label})`;
+            ctx.fillText(
+                `${posText}  •  R_tot = R₀ + r = ${Rtot} Ω  •  Rc = 2√(L/C) = ${Rc_str} Ω`,
+                bandCenterX,
+                H - 53
+            );
+
+            benchSchematicTex.needsUpdate = true;
+        }
 
         const interactiveButtons = [];
         const interactiveKnobs = [];
@@ -749,7 +1157,7 @@
 
         function createStabilizedPowerSupply() {
             const psuGroup = new THREE.Group();
-            psuGroup.position.set(-5.85, 0.04, -0.35);
+            psuGroup.position.set(-5.85, 0.04, -1.70);
             psuGroup.rotation.y = 0.22;
 
             const width = 2.85;
@@ -902,12 +1310,13 @@
             if (switchMeshes.redrawSwitchPlate) {
                 switchMeshes.redrawSwitchPlate();
             }
+            drawCircuitSchematicOnContext(benchSchematicCtx, benchSchematicCanvas.width, benchSchematicCanvas.height);
             syncMobileDockUI();
         }
 
         function createCommutatorK() {
             const group = new THREE.Group();
-            group.position.set(-4.35, 0.04, 1.45);
+            group.position.set(-4.35, 0.04, 0.10);
             group.rotation.y = 0.14;
 
             const base = new THREE.Mesh(
@@ -1421,14 +1830,14 @@
         }
 
         const scopeObject = createOscilloscope();
-        scopeObject.position.set(5.65, 0.04, -0.05);
+        scopeObject.position.set(5.65, 0.04, -1.40);
         scopeObject.rotation.y = -0.20;
 
         const rlcMeshes = {};
 
         function createCapacitorBox() {
             const group = new THREE.Group();
-            group.position.set(-2.05, 0.04, -0.55);
+            group.position.set(-2.05, 0.04, -1.90);
             group.rotation.y = 0.04;
 
             const box = new THREE.Mesh(
@@ -1513,6 +1922,7 @@
                         redrawCapacitorFace();
                         if (rlcMeshes.redrawInductorLabel) rlcMeshes.redrawInductorLabel();
                         if (rlcMeshes.redrawResistorFace) rlcMeshes.redrawResistorFace();
+                        drawCircuitSchematicOnContext(benchSchematicCtx, benchSchematicCanvas.width, benchSchematicCanvas.height);
                     }
                 });
                 knob.parent.rotation.x = -Math.PI / 2;
@@ -1538,7 +1948,7 @@
 
         function createInductorCoil() {
             const group = new THREE.Group();
-            group.position.set(0.0, 0.04, -0.60);
+            group.position.set(0.0, 0.04, -1.95);
 
             const base = new THREE.Mesh(
                 new THREE.BoxGeometry(1.45, 0.22, 1.25),
@@ -1636,6 +2046,7 @@
                     redrawInductorLabel();
                     if (rlcMeshes.redrawCapacitorFace) rlcMeshes.redrawCapacitorFace();
                     if (rlcMeshes.redrawResistorFace) rlcMeshes.redrawResistorFace();
+                    drawCircuitSchematicOnContext(benchSchematicCtx, benchSchematicCanvas.width, benchSchematicCanvas.height);
                 }
             });
             knobL.parent.position.set(0, 0.12, 0.63);
@@ -1659,7 +2070,7 @@
 
         function createResistorR0Box() {
             const group = new THREE.Group();
-            group.position.set(2.05, 0.04, -0.55);
+            group.position.set(2.05, 0.04, -1.90);
             group.rotation.y = -0.04;
 
             const box = new THREE.Mesh(
@@ -1746,6 +2157,7 @@
                     onChange: (dir) => {
                         state.rlc[dec.key] = Math.max(0, Math.min(9, state.rlc[dec.key] + dir));
                         redrawResistorFace();
+                        drawCircuitSchematicOnContext(benchSchematicCtx, benchSchematicCanvas.width, benchSchematicCanvas.height);
                     }
                 });
                 knob.parent.rotation.x = -Math.PI / 2;
@@ -1771,7 +2183,7 @@
 
         function createSwitchboardModule() {
             const group = new THREE.Group();
-            group.position.set(0.15, 0.04, 1.38);
+            group.position.set(0.15, 0.04, 0.03);
 
             const box = new THREE.Mesh(
                 new THREE.BoxGeometry(3.75, 0.42, 1.12),
@@ -1828,6 +2240,7 @@
                     state.rlc.active = true;
                     state.rlc.ch1Target = state.rlc.ch1Target === 'uC' ? 'E' : 'uC';
                     state.scope.ch1Enabled = true;
+                    drawCircuitSchematicOnContext(benchSchematicCtx, benchSchematicCanvas.width, benchSchematicCanvas.height);
                     showToast(state.rlc.ch1Target === 'uC'
                         ? 'Voie Y1 (CH1) : uC(t)'
                         : 'Voie Y1 (CH1) : E');
@@ -1851,6 +2264,7 @@
                     state.scope.ch2VDivIndex = 3;
                     state.scope.ch2VPos = 0.0;
                     updateCableVisibility();
+                    drawCircuitSchematicOnContext(benchSchematicCtx, benchSchematicCanvas.width, benchSchematicCanvas.height);
                 }
             });
             btnProbeUr0.rotation.x = -Math.PI / 2;
@@ -1871,6 +2285,7 @@
                     state.scope.ch2VDivIndex = 4;
                     state.scope.ch2VPos = 0.0;
                     updateCableVisibility();
+                    drawCircuitSchematicOnContext(benchSchematicCtx, benchSchematicCanvas.width, benchSchematicCanvas.height);
                 }
             });
             btnProbeUc2.rotation.x = -Math.PI / 2;
@@ -1998,7 +2413,7 @@
             rlcCableGroup.add(buildCableTube([
                 pPsuPos,
                 pPsuPos.clone().addScaledVector(psuDir, 0.35).add(new THREE.Vector3(0, -0.15, 0)),
-                new THREE.Vector3(-5.55, 0.08, 1.05),
+                new THREE.Vector3(-5.55, 0.08, -0.30),
                 pKPos1.clone().add(new THREE.Vector3(-0.35, 0, 0)),
                 pKPos1
             ], 0xef4444));
@@ -2006,9 +2421,9 @@
             rlcCableGroup.add(buildCableTube([
                 pPsuCom,
                 pPsuCom.clone().addScaledVector(psuDir, 0.45).add(new THREE.Vector3(0, -0.18, 0)),
-                new THREE.Vector3(-5.55, 0.07, 1.85),
-                new THREE.Vector3(-4.85, 0.07, 2.32),
-                new THREE.Vector3(-1.25, 0.07, 2.42),
+                new THREE.Vector3(-5.55, 0.07, 0.50),
+                new THREE.Vector3(-4.85, 0.07, 0.63),
+                new THREE.Vector3(-1.75, 0.07, 0.60),
                 pHubGnd.clone().add(new THREE.Vector3(-0.15, -0.05, 0.45)),
                 pHubGnd
             ], 0x0f172a));
@@ -2016,7 +2431,7 @@
             rlcCableGroup.add(buildCableTube([
                 pKCom,
                 pKCom.clone().add(new THREE.Vector3(0.35, -0.06, 0.15)),
-                new THREE.Vector3(-2.35, 0.08, 2.08),
+                new THREE.Vector3(-2.35, 0.08, 0.73),
                 pHubKIn.clone().add(new THREE.Vector3(-0.1, -0.04, 0.35)),
                 pHubKIn
             ], 0xa855f7));
@@ -2024,7 +2439,7 @@
             rlcCableGroup.add(buildCableTube([
                 pHubKIn,
                 pHubKIn.clone().add(new THREE.Vector3(-0.3, 0.02, 0.35)),
-                new THREE.Vector3(-2.45, 0.08, 0.65),
+                new THREE.Vector3(-2.45, 0.08, -0.70),
                 pCIn.clone().add(new THREE.Vector3(0, 0, 0.25)),
                 pCIn
             ], 0xa855f7));
@@ -2032,15 +2447,15 @@
             rlcCableGroup.add(buildCableTube([
                 pHubCh1,
                 pHubCh1.clone().add(new THREE.Vector3(0, -0.05, 0.45)),
-                new THREE.Vector3(1.6, 0.08, 2.25),
+                new THREE.Vector3(1.95, 0.08, 0.57),
                 pScopeCh1.clone().addScaledVector(scopeDir, 0.75).add(new THREE.Vector3(0, -0.15, 0)),
                 pScopeCh1.clone().addScaledVector(scopeDir, 0.22)
             ], 0xfacc15));
 
             rlcCableGroup.add(buildCableTube([
                 pKPos2,
-                new THREE.Vector3(-3.85, 0.08, 1.85),
-                new THREE.Vector3(-1.15, 0.08, 0.55),
+                new THREE.Vector3(-3.85, 0.08, 0.50),
+                new THREE.Vector3(-1.15, 0.08, -0.80),
                 pLIn.clone().add(new THREE.Vector3(-0.05, 0, 0.32)),
                 pLIn
             ], 0x38bdf8));
@@ -2048,7 +2463,7 @@
             rlcCableGroup.add(buildCableTube([
                 pLOut,
                 pLOut.clone().add(new THREE.Vector3(0.1, 0, 0.32)),
-                new THREE.Vector3(1.18, 0.08, 0.48),
+                new THREE.Vector3(1.18, 0.08, -0.87),
                 pRIn.clone().add(new THREE.Vector3(-0.05, -0.12, 0.35)),
                 pRIn
             ], 0x10b981));
@@ -2056,14 +2471,14 @@
             rlcCableGroup.add(buildCableTube([
                 pCGnd,
                 pCGnd.clone().add(new THREE.Vector3(0, -0.08, 0.45)),
-                new THREE.Vector3(-1.45, 0.07, 2.22),
+                new THREE.Vector3(-1.45, 0.07, 0.57),
                 pHubGnd
             ], 0x0f172a));
 
             rlcCableGroup.add(buildCableTube([
                 pRGnd,
                 pRGnd.clone().add(new THREE.Vector3(0.15, -0.15, 0.40)),
-                new THREE.Vector3(2.35, 0.07, 1.85),
+                new THREE.Vector3(2.35, 0.07, 0.50),
                 pHubGnd.clone().add(new THREE.Vector3(0.15, -0.05, 0.35)),
                 pHubGnd
             ], 0x0f172a));
@@ -2071,21 +2486,21 @@
             rlcCableGroup.add(buildCableTube([
                 pHubCh2,
                 pHubCh2.clone().add(new THREE.Vector3(0.15, -0.05, 0.42)),
-                new THREE.Vector3(2.65, 0.08, 2.05),
+                new THREE.Vector3(2.65, 0.08, 0.53),
                 pScopeCh2.clone().addScaledVector(scopeDir, 0.75).add(new THREE.Vector3(0, -0.15, 0)),
                 pScopeCh2.clone().addScaledVector(scopeDir, 0.22)
             ], 0x22d3ee));
 
             const cableUr0 = buildCableTube([
                 pHubCh2,
-                new THREE.Vector3(1.35, 0.14, 0.95),
+                new THREE.Vector3(1.35, 0.14, -0.40),
                 pRIn.clone().add(new THREE.Vector3(0.05, 0.05, 0.28)),
                 pRIn
             ], 0x22d3ee, 0.022);
 
             const cableUc2 = buildCableTube([
                 pHubCh2,
-                new THREE.Vector3(-0.35, 0.16, 0.95),
+                new THREE.Vector3(-0.35, 0.16, -0.40),
                 pCIn.clone().add(new THREE.Vector3(0.05, 0.06, 0.32)),
                 pCIn
             ], 0x22d3ee, 0.022);
@@ -2835,24 +3250,28 @@
 
             const baseViews = {
                 overview: {
-                    pos: new THREE.Vector3(0.0, 5.4 * (isPortrait ? 1.15 : 1.0), 11.8 * portraitScale),
-                    target: new THREE.Vector3(0.0, isPortrait ? 0.85 : 1.0, 0.25)
+                    pos: new THREE.Vector3(0.0, 5.5 * (isPortrait ? 1.15 : 1.0), 11.2 * portraitScale),
+                    target: new THREE.Vector3(0.0, isPortrait ? 0.85 : 1.0, -0.35)
                 },
                 psu: {
-                    pos: new THREE.Vector3(-4.55, 2.35 * (isPortrait ? 1.12 : 1.0), 4.45 * portraitScale),
-                    target: new THREE.Vector3(-5.15, 0.65, 0.55)
+                    pos: new THREE.Vector3(-4.55, 2.35 * (isPortrait ? 1.12 : 1.0), 3.10 * portraitScale),
+                    target: new THREE.Vector3(-5.15, 0.65, -0.80)
                 },
                 rlc: {
-                    pos: new THREE.Vector3(0.0, 3.65 * (isPortrait ? 1.12 : 1.0), 4.35 * portraitScale),
-                    target: new THREE.Vector3(0.0, 0.45, 0.15)
+                    pos: new THREE.Vector3(0.0, 3.65 * (isPortrait ? 1.12 : 1.0), 3.00 * portraitScale),
+                    target: new THREE.Vector3(0.0, 0.45, -1.20)
+                },
+                schema: {
+                    pos: new THREE.Vector3(0.15, 3.15 * (isPortrait ? 1.25 : 1.0), 3.67 * portraitScale),
+                    target: new THREE.Vector3(0.15, 0.05, 1.92)
                 },
                 scope: {
                     pos: new THREE.Vector3(
                         isPortrait ? 5.45 : 4.75,
                         isPortrait ? 1.75 : 1.95,
-                        4.45 * (isPortrait ? Math.min(1.55, 1.0 / Math.sqrt(aspect)) : 1.0)
+                        3.10 * (isPortrait ? Math.min(1.55, 1.0 / Math.sqrt(aspect)) : 1.0)
                     ),
-                    target: new THREE.Vector3(5.65, isPortrait ? 1.22 : 1.30, -0.05)
+                    target: new THREE.Vector3(5.65, isPortrait ? 1.22 : 1.30, -1.40)
                 }
             };
             return baseViews[view] || baseViews.overview;
@@ -2924,10 +3343,10 @@
             const initPose = computeResponsiveCameraPose('overview');
             camera.position.copy(initPose.pos);
             controls.target.copy(initPose.target);
+            drawCircuitSchematicOnContext(benchSchematicCtx, benchSchematicCanvas.width, benchSchematicCanvas.height);
             syncMobileDockUI();
             requestAnimationFrame(animate);
         };
     </script>
 </body>
 </html>
-```[cite: 2]

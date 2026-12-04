@@ -43,13 +43,17 @@
                 <span class="text-xs sm:text-sm font-bold text-slate-100 tracking-tight">TP 3D : Circuit RLC Série • Multimètres & Oscilloscope</span>
             </div>
 
-            <!-- Sélecteur de vues caméra -->
+            <!-- Sélecteur de vues caméra + Bouton Impression Schéma -->
             <div class="pointer-events-auto flex items-center gap-1.5 bg-slate-900/85 backdrop-blur-md border border-slate-700/70 p-1 rounded-xl shadow-lg overflow-x-auto no-scrollbar max-w-full">
                 <button id="cam-overview" onclick="setCameraView('overview')" class="cam-btn shrink-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-sky-600/40 text-sky-200 border border-sky-500/50 hover:bg-sky-600/60 active:scale-95 transition">Vue Paillasse</button>
                 <button id="cam-gbf" onclick="setCameraView('gbf')" class="cam-btn shrink-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">GBF</button>
                 <button id="cam-rlc" onclick="setCameraView('rlc')" class="cam-btn shrink-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">Dipôles R-L-C</button>
+                <button id="cam-schema" onclick="setCameraView('schema')" class="cam-btn shrink-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">Schéma Paillasse</button>
                 <button id="cam-meters" onclick="setCameraView('meters')" class="cam-btn shrink-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">Multimètres & Sonde</button>
                 <button id="cam-scope" onclick="setCameraView('scope')" class="cam-btn shrink-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">Oscilloscope</button>
+               <button onclick="openResonanceModal()" class="shrink-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold bg-emerald-600/85 text-white border border-emerald-400/60 hover:bg-emerald-500 active:scale-95 transition flex items-center gap-1" title="Afficher et imprimer les courbes de résonance I(N) et Uc(N)">
+    <span>📈 Courbes I(N) & Uc(N)</span>
+</button>
             </div>
         </div>
 
@@ -73,7 +77,37 @@
             </div>
         </div>
     </div>
+<!-- Fenêtre Modale des Courbes de Résonance I(N) et Uc(N) -->
+<div id="resonance-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 backdrop-blur-md p-2 sm:p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl w-full max-w-5xl max-h-[94vh] flex flex-col overflow-hidden">
+        <!-- En-tête -->
+        <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-slate-800/90 border-b border-slate-700">
+            <div>
+                <h2 class="text-sm sm:text-base font-bold text-slate-100">Courbes de Résonance : Intensité efficace I(N) et Tension Uc(N)</h2>
+                <p id="res-modal-subtitle" class="text-[11px] sm:text-xs text-sky-400 font-mono mt-0.5"></p>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="printResonanceCurves()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5">
+                    <span>🖨️ Imprimer</span>
+                </button>
+                <button onclick="closeResonanceModal()" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-700 hover:bg-rose-600 text-slate-200 hover:text-white transition">
+                    ✕ Fermer
+                </button>
+            </div>
+        </div>
 
+        <!-- Zone Canvas interactive -->
+        <div class="relative flex-1 bg-slate-950 p-2 sm:p-4 flex items-center justify-center overflow-auto">
+            <canvas id="resonance-curves-canvas" width="1160" height="620" class="w-full h-auto max-h-[68vh] rounded-xl border border-slate-800 cursor-crosshair"></canvas>
+        </div>
+
+        <!-- Barre d'informations théoriques & curseur -->
+        <div id="res-modal-footer" class="px-4 py-2.5 bg-slate-800/80 border-t border-slate-700 text-[11px] sm:text-xs font-mono text-slate-300 flex flex-wrap items-center justify-between gap-2">
+            <span>Déplacez le curseur sur les courbes pour lire I(N) et Uc(N) • Point blanc = fréquence actuelle N du GBF</span>
+            <span class="text-slate-400">© simphysique.tn - chrif.md@gmail.com-</span>
+        </div>
+    </div>
+</div>
     <script>
         // ============================================================================
         // 1. INITIALISATION SCÈNE THREE.JS, CAMÉRA & LUMIÈRES
@@ -138,8 +172,14 @@
         scene.add(fillLight);
 
         // ============================================================================
-        // 2. PAILLASSE DE LABORATOIRE
+        // 2. PAILLASSE DE LABORATOIRE + PLAQUE SCHÉMATIQUE SANS SCINTILLEMENT
         // ============================================================================
+        const benchSchematicCanvas = document.createElement('canvas');
+        benchSchematicCanvas.width = 1280;
+        benchSchematicCanvas.height = 680;
+        const benchSchematicCtx = benchSchematicCanvas.getContext('2d');
+        const benchSchematicTex = new THREE.CanvasTexture(benchSchematicCanvas);
+
         function createLabBench() {
             const benchGroup = new THREE.Group();
 
@@ -164,6 +204,7 @@
             benchTex.wrapT = THREE.RepeatWrapping;
             benchTex.repeat.set(3, 2);
 
+            // Plateau de la paillasse : face supérieure exactement à y = 0.04
             const topSlab = new THREE.Mesh(
                 new THREE.BoxGeometry(21.5, 0.36, 7.6),
                 new THREE.MeshStandardMaterial({ map: benchTex, roughness: 0.65, metalness: 0.15 })
@@ -186,6 +227,37 @@
                 leg.position.set(lx, -2.55, lz);
                 benchGroup.add(leg);
             });
+
+            // Socle support de la fiche schématique (face supérieure à y = 0.052, bien au-dessus de y = 0.04)
+            const frameBorder = new THREE.Mesh(
+                new THREE.BoxGeometry(3.56, 0.012, 1.94),
+                new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.4, metalness: 0.5 })
+            );
+            frameBorder.position.set(-0.55, 0.046, 3.12);
+            benchGroup.add(frameBorder);
+
+            // Plaque schématique sérigraphiée surélevée à y = 0.056 (zéro Z-fighting)
+            benchSchematicTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            benchSchematicTex.minFilter = THREE.LinearMipmapLinearFilter;
+            benchSchematicTex.magFilter = THREE.LinearFilter;
+            benchSchematicTex.generateMipmaps = true;
+
+            const schematicMat = new THREE.MeshStandardMaterial({
+                map: benchSchematicTex,
+                roughness: 0.42,
+                metalness: 0.05,
+                polygonOffset: true,
+                polygonOffsetFactor: -2,
+                polygonOffsetUnits: -2
+            });
+            const schematicDecal = new THREE.Mesh(
+                new THREE.PlaneGeometry(3.46, 1.84),
+                schematicMat
+            );
+            schematicDecal.rotation.x = -Math.PI / 2;
+            schematicDecal.position.set(-0.55, 0.056, 3.12);
+            schematicDecal.receiveShadow = true;
+            benchGroup.add(schematicDecal);
 
             scene.add(benchGroup);
         }
@@ -283,15 +355,778 @@
             return 2.0 * Math.sqrt(getLHenrys() / getCFarads());
         }
 
-        let toastTimeout = null;
-        function showToast(msg) {
-            const box = document.getElementById('toast-box');
-            const txt = document.getElementById('toast-text');
-            txt.textContent = msg;
-            box.style.opacity = '1';
-            clearTimeout(toastTimeout);
-            toastTimeout = setTimeout(() => { box.style.opacity = '0'; }, 2400);
+        // ============================================================================
+        // DESSIN DU SCHÉMA ÉLECTRIQUE NORMALISÉ (SUR LA PAILLASSE 3D & POUR IMPRESSION)
+        // ============================================================================
+        function drawCircuitSchematicOnContext(ctx, W, H, isPrintMode = false) {
+            const R = getRBox();
+            const rL = state.rlc.rL;
+            const L = getLHenrys();
+            const C = getCFarads();
+            const L_str = L.toFixed(2).replace('.', ',') + ' H';
+            const C_str = getCUF().toFixed(1).replace('.', ',') + ' µF';
+            const n0 = getResonanceFreq();
+            const N0_str = n0.toFixed(1).replace('.', ',');
+            const Rtot = getRTot();
+            const Q = (1.0 / Rtot) * Math.sqrt(L / C);
+            const target = state.rlc.v2Target;
+
+            const bg = isPrintMode ? '#ffffff' : '#0b1628';
+            const borderCol = isPrintMode ? '#0f172a' : '#38bdf8';
+            const titleCol = isPrintMode ? '#0f172a' : '#38bdf8';
+            const wireCol = isPrintMode ? '#0f172a' : '#e2e8f0';
+            const compCol = isPrintMode ? '#0369a1' : '#38bdf8';
+            const textCol = isPrintMode ? '#1e293b' : '#f8fafc';
+            const subTextCol = isPrintMode ? '#475569' : '#94a3b8';
+            const v1Col = isPrintMode ? '#b45309' : '#facc15';
+            const v2Col = isPrintMode ? '#0e7490' : '#22d3ee';
+            const ampCol = isPrintMode ? '#047857' : '#34d399';
+
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.strokeStyle = borderCol;
+            ctx.lineWidth = isPrintMode ? 4 : 6;
+            ctx.strokeRect(12, 12, W - 24, H - 24);
+
+            // En-tête du schéma
+            ctx.fillStyle = titleCol;
+            ctx.font = 'bold 28px "Inter", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('SCHÉMA DU MONTAGE : CIRCUIT RLC SÉRIE EN RÉGIME FORCÉ', 34, 54);
+
+            ctx.fillStyle = subTextCol;
+            ctx.font = 'bold 21px "JetBrains Mono", monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText(`N₀ = ${N0_str} Hz`, W - 46, 54);
+
+            ctx.strokeStyle = isPrintMode ? '#cbd5e1' : 'rgba(148,163,184,0.28)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(32, 72);
+            ctx.lineTo(W - 44, 72);
+            ctx.stroke();
+
+            // Inscription sur le bord à droite : "© simphysique.tn - chrif.md@gmail.com-"
+            ctx.save();
+            ctx.translate(W - 22, H / 2);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillStyle = isPrintMode ? '#334155' : '#94a3b8';
+            ctx.font = 'bold 17px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('© simphysique.tn - chrif.md@gmail.com-', 0, 0);
+            ctx.restore();
+
+            // Coordonnées de la boucle principale
+            const xGbf = 135;
+            const yTop = 225;
+            const yBot = 465;
+            const xNodeA = 250; // Entrée R (et V1+ / CH1)
+            const xNodeB = 470; // Entre R et L
+            const xNodeC = 710; // Entre L et C
+            const xNodeD = 920; // Sortie C (et V1- / Masse oscilloscope)
+            const xAmp   = 1055; // Ampèremètre sur la branche droite
+
+            // Tracé des conducteurs principaux
+            ctx.strokeStyle = wireCol;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            // Branche gauche (GBF -> Node A)
+            ctx.moveTo(xGbf, yTop);
+            ctx.lineTo(xNodeD, yTop);
+            // Branche droite (Node D -> Ampèremètre -> retour bas)
+            ctx.lineTo(xAmp, yTop);
+            ctx.lineTo(xAmp, yBot);
+            // Branche inférieure (retour vers GBF)
+            ctx.lineTo(xGbf, yBot);
+            ctx.lineTo(xGbf, yTop);
+            ctx.stroke();
+
+            // Symbole GBF à gauche
+            ctx.save();
+            ctx.fillStyle = bg;
+            ctx.strokeStyle = compCol;
+            ctx.lineWidth = 4.5;
+            ctx.beginPath();
+            ctx.arc(xGbf, (yTop + yBot) / 2, 34, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // Onde sinusoïdale à l'intérieur du GBF
+            ctx.beginPath();
+            for (let dx = -18; dx <= 18; dx++) {
+                const sy = (yTop + yBot) / 2 - Math.sin((dx / 18) * Math.PI) * 12;
+                if (dx === -18) ctx.moveTo(xGbf + dx, sy);
+                else ctx.lineTo(xGbf + dx, sy);
+            }
+            ctx.stroke();
+
+            ctx.fillStyle = textCol;
+            ctx.font = 'bold 22px "Inter", sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText('GBF', xGbf - 44, (yTop + yBot) / 2 - 4);
+            ctx.fillStyle = subTextCol;
+            ctx.font = '600 17px "JetBrains Mono", monospace';
+            ctx.fillText('r₀=50Ω', xGbf - 44, (yTop + yBot) / 2 + 20);
+            ctx.restore();
+
+            // Résistor R (entre xNodeA et xNodeB)
+            {
+                const cx = (xNodeA + xNodeB) / 2;
+                const w = 128, h = 44;
+                ctx.save();
+                ctx.fillStyle = bg;
+                ctx.strokeStyle = isPrintMode ? '#dc2626' : '#ef4444';
+                ctx.lineWidth = 4.5;
+                ctx.fillRect(cx - w / 2, yTop - h / 2, w, h);
+                ctx.strokeRect(cx - w / 2, yTop - h / 2, w, h);
+
+                ctx.fillStyle = textCol;
+                ctx.font = 'bold 23px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('R', cx, yTop - h / 2 - 12);
+                ctx.fillStyle = subTextCol;
+                ctx.font = '600 19px "JetBrains Mono", monospace';
+                ctx.fillText(`${R} Ω`, cx, yTop + h / 2 + 25);
+                ctx.restore();
+            }
+
+            // Bobine (L, rL) (entre xNodeB et xNodeC)
+            {
+                const cx = (xNodeB + xNodeC) / 2;
+                const coilW = 136;
+                const startX = cx - coilW / 2;
+                const loops = 4;
+                const rLoop = coilW / (loops * 2);
+
+                ctx.save();
+                ctx.fillStyle = bg;
+                ctx.fillRect(startX - 4, yTop - rLoop - 6, coilW + 8, rLoop * 2 + 12);
+                ctx.strokeStyle = isPrintMode ? '#d97706' : '#f59e0b';
+                ctx.lineWidth = 4.5;
+                ctx.beginPath();
+                for (let i = 0; i < loops; i++) {
+                    const lx = startX + rLoop + i * 2 * rLoop;
+                    ctx.arc(lx, yTop, rLoop, Math.PI, 0, false);
+                }
+                ctx.stroke();
+
+                ctx.fillStyle = textCol;
+                ctx.font = 'bold 23px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('(L, rL)', cx, yTop - rLoop - 14);
+                ctx.fillStyle = subTextCol;
+                ctx.font = '600 18px "JetBrains Mono", monospace';
+                ctx.fillText(`${L_str} • ${rL}Ω`, cx, yTop + 38);
+                ctx.restore();
+            }
+
+            // Condensateur C (entre xNodeC et xNodeD)
+            {
+                const cx = (xNodeC + xNodeD) / 2;
+                const plateH = 68, gap = 22;
+                ctx.save();
+                ctx.fillStyle = bg;
+                ctx.fillRect(cx - gap / 2 - 4, yTop - plateH / 2, gap + 8, plateH);
+                ctx.strokeStyle = compCol;
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.moveTo(cx - gap / 2, yTop - plateH / 2);
+                ctx.lineTo(cx - gap / 2, yTop + plateH / 2);
+                ctx.moveTo(cx + gap / 2, yTop - plateH / 2);
+                ctx.lineTo(cx + gap / 2, yTop + plateH / 2);
+                ctx.stroke();
+
+                ctx.fillStyle = textCol;
+                ctx.font = 'bold 23px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('C', cx, yTop - plateH / 2 - 12);
+                ctx.fillStyle = subTextCol;
+                ctx.font = '600 19px "JetBrains Mono", monospace';
+                ctx.fillText(C_str, cx, yTop + plateH / 2 + 25);
+                ctx.restore();
+            }
+
+            // Ampèremètre (A) sur la branche verticale droite
+            {
+                const cy = (yTop + yBot) / 2;
+                ctx.save();
+                ctx.fillStyle = bg;
+                ctx.strokeStyle = ampCol;
+                ctx.lineWidth = 4.5;
+                ctx.beginPath();
+                ctx.arc(xAmp, cy, 30, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = ampCol;
+                ctx.font = 'bold 28px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('A', xAmp, cy + 1);
+                ctx.restore();
+            }
+
+            // Flèche du courant i(t) sur la branche supérieure
+            {
+                const ax = 192;
+                ctx.save();
+                ctx.strokeStyle = ampCol;
+                ctx.fillStyle = ampCol;
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                ctx.moveTo(ax - 16, yTop);
+                ctx.lineTo(ax + 16, yTop);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(ax + 18, yTop);
+                ctx.lineTo(ax + 4, yTop - 8);
+                ctx.lineTo(ax + 4, yTop + 8);
+                ctx.closePath();
+                ctx.fill();
+                ctx.font = 'italic bold 21px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('i(t)', ax, yTop - 16);
+                ctx.restore();
+            }
+
+            // Masse de référence au nœud D (sortie C)
+            {
+                ctx.save();
+                ctx.strokeStyle = wireCol;
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                ctx.moveTo(xNodeD, yBot);
+                ctx.lineTo(xNodeD, yBot + 20);
+                ctx.moveTo(xNodeD - 20, yBot + 20);
+                ctx.lineTo(xNodeD + 20, yBot + 20);
+                ctx.moveTo(xNodeD - 12, yBot + 29);
+                ctx.lineTo(xNodeD + 12, yBot + 29);
+                ctx.moveTo(xNodeD - 5, yBot + 38);
+                ctx.lineTo(xNodeD + 5, yBot + 38);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Nœuds de connexion
+            [xNodeA, xNodeB, xNodeC, xNodeD].forEach(nx => {
+                ctx.save();
+                ctx.fillStyle = wireCol;
+                ctx.beginPath();
+                ctx.arc(nx, yTop, 6, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // Fonction utilitaire pour dessiner un voltmètre en dérivation
+            function drawVoltmeterBranch(x1, x2, yMeter, color, title, subLabel) {
+                const xm = (x1 + x2) / 2;
+                ctx.save();
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 3;
+                ctx.setLineDash([7, 5]);
+                ctx.beginPath();
+                ctx.moveTo(x1, yTop);
+                ctx.lineTo(x1, yMeter);
+                ctx.lineTo(x2, yMeter);
+                ctx.lineTo(x2, yTop);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = bg;
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(xm, yMeter, 26, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = color;
+                ctx.font = 'bold 21px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(title, xm, yMeter + 1);
+
+                if (subLabel) {
+                    ctx.font = 'bold 17px "JetBrains Mono", monospace';
+                    ctx.textBaseline = 'alphabetic';
+                    ctx.fillText(subLabel, xm, yMeter + 44);
+                }
+                ctx.restore();
+            }
+
+            // Voltmètre V2 + Voie CH2 (déplaçable selon state.rlc.v2Target)
+            const targetMap = {
+                R:  { x1: xNodeA, x2: xNodeB, lbl: 'V2 / CH2 (uR)' },
+                L:  { x1: xNodeB, x2: xNodeC, lbl: 'V2 / CH2 (uL)' },
+                C:  { x1: xNodeC, x2: xNodeD, lbl: 'V2 / CH2 (uC)' },
+                LC: { x1: xNodeB, x2: xNodeD, lbl: 'V2 / CH2 (uLC)' }
+            };
+            const selV2 = targetMap[target] || targetMap.R;
+            drawVoltmeterBranch(selV2.x1, selV2.x2, 322, v2Col, 'V2', selV2.lbl);
+
+            // Voltmètre V1 + Voie CH1 (aux bornes du dipôle complet R-L-C : de xNodeA à xNodeD)
+            drawVoltmeterBranch(xNodeA, xNodeD, 412, v1Col, 'V1', 'V1 / CH1 (uRLC)');
+
+            // Bandeau récapitulatif des relations théoriques en bas du schéma
+            ctx.fillStyle = isPrintMode ? '#f1f5f9' : 'rgba(15, 23, 42, 0.92)';
+            ctx.fillRect(28, H - 96, W - 74, 66);
+            ctx.strokeStyle = isPrintMode ? '#94a3b8' : 'rgba(56, 189, 248, 0.35)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(28, H - 96, W - 74, 66);
+
+            ctx.fillStyle = textCol;
+            ctx.font = 'bold 20px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            const bandCenterX = 28 + (W - 74) / 2;
+            ctx.fillText(
+                `Résonance : N₀ = 1 / (2π√(L·C)) = ${N0_str} Hz  •  R_dipôle = R + rL = ${Rtot} Ω  •  Q = ${Q.toFixed(2).replace('.', ',')}`,
+                bandCenterX,
+                H - 55
+            );
         }
+
+        function refreshBenchSchematic() {
+            drawCircuitSchematicOnContext(benchSchematicCtx, benchSchematicCanvas.width, benchSchematicCanvas.height, false);
+            benchSchematicTex.needsUpdate = true;
+        }
+
+        // Fonction d'impression directe du schéma normalisé du montage
+      // ============================================================================
+        // COURBES DE RÉSONANCE I(N) ET Uc(N) + IMPRESSION
+        // ============================================================================
+        let resHoverFreq = null;
+
+        function computeResonanceCurveMetrics() {
+            const Rbox = getRBox();
+            const rL = state.rlc.rL;
+            const r0 = state.gbf.r0;
+            const R_loop = r0 + Rbox + rL;     // Résistance totale de la maille (GBF + R + rL)
+            const R_dipole = Rbox + rL;        // Résistance du dipôle RLC seul
+            const L = getLHenrys();
+            const C = getCFarads();
+
+            let U_eff = state.gbf.amp / (2 * Math.SQRT2);
+            if (state.gbf.waveform === 'square') U_eff = state.gbf.amp / 2.0;
+            else if (state.gbf.waveform === 'triangle' || state.gbf.waveform === 'sawtooth') {
+                U_eff = state.gbf.amp / (2 * Math.sqrt(3));
+            }
+
+            const n0 = 1.0 / (2.0 * Math.PI * Math.sqrt(L * C));
+            const Q_loop = (1.0 / R_loop) * Math.sqrt(L / C);
+            const Q_dipole = (1.0 / R_dipole) * Math.sqrt(L / C);
+
+            const I_max = U_eff / R_loop;
+            const dN_loop = R_loop / (2.0 * Math.PI * L);
+            const N1 = Math.max(1, -dN_loop / 2 + Math.sqrt((dN_loop * dN_loop) / 4 + n0 * n0));
+            const N2 = dN_loop / 2 + Math.sqrt((dN_loop * dN_loop) / 4 + n0 * n0);
+
+            // Résonance de charge / tension Uc(N) si Q_loop > 1/√2
+            const discr = 1.0 - (R_loop * R_loop * C) / (2.0 * L);
+            const hasChargeRes = discr > 0;
+            const Nr = hasChargeRes ? n0 * Math.sqrt(discr) : 0;
+
+            function evalAtFreq(N) {
+                const w = 2.0 * Math.PI * Math.max(1, N);
+                const XL = L * w;
+                const XC = 1.0 / (C * w);
+                const X = XL - XC;
+                const Z = Math.sqrt(R_loop * R_loop + X * X);
+                const I = U_eff / Z;
+                const Uc = XC * I;
+                return { I, Uc };
+            }
+
+            const Uc_max = hasChargeRes ? evalAtFreq(Nr).Uc : U_eff;
+
+            // Plage de fréquences N affichée sur l'axe horizontal
+            const nMaxPlot = Math.max(600, Math.ceil((Math.max(n0 * 2.2, state.gbf.freq * 1.25)) / 50) * 50);
+
+            return {
+                Rbox, rL, r0, R_loop, R_dipole, L, C, U_eff,
+                n0, Q_loop, Q_dipole, I_max, dN_loop, N1, N2,
+                hasChargeRes, Nr, Uc_max, nMaxPlot, evalAtFreq
+            };
+        }
+
+        function drawResonanceCurvesOnContext(ctx, W, H, isPrintMode = false, hoverN = null) {
+            const m = computeResonanceCurveMetrics();
+
+            const bg = isPrintMode ? '#ffffff' : '#06101c';
+            const panelBg = isPrintMode ? '#f8fafc' : '#0b1628';
+            const borderCol = isPrintMode ? '#0f172a' : '#334155';
+            const gridCol = isPrintMode ? '#e2e8f0' : 'rgba(148, 163, 184, 0.16)';
+            const axisCol = isPrintMode ? '#1e293b' : '#94a3b8';
+            const textCol = isPrintMode ? '#0f172a' : '#f8fafc';
+            const subCol = isPrintMode ? '#475569' : '#94a3b8';
+            const colI = isPrintMode ? '#047857' : '#34d399';
+            const colUc = isPrintMode ? '#0369a1' : '#38bdf8';
+            const colRes = isPrintMode ? '#d97706' : '#fbbf24';
+
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, W, H);
+
+            // Titre & paramètres du circuit
+            ctx.fillStyle = textCol;
+            ctx.font = 'bold 21px "Inter", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('RÉSONANCE D’INTENSITÉ I(N) ET RÉSONANCE DE TENSION Uc(N)', 36, 36);
+
+            ctx.fillStyle = subCol;
+            ctx.font = '600 15px "JetBrains Mono", monospace';
+            ctx.fillText(
+                `R = ${m.Rbox} Ω • rL = ${m.rL} Ω • r₀(GBF) = ${m.r0} Ω • L = ${m.L.toFixed(2).replace('.', ',')} H • C = ${getCUF().toFixed(1).replace('.', ',')} µF • U_GBF = ${m.U_eff.toFixed(2).replace('.', ',')} V`,
+                36, 60
+            );
+
+            // Signature en haut à droite
+            ctx.fillStyle = isPrintMode ? '#334155' : '#64748b';
+            ctx.font = 'bold 14px "JetBrains Mono", monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText('© simphysique.tn - chrif.md@gmail.com-', W - 36, 36);
+
+            const padL = 88;
+            const padR = 42;
+            const top1 = 82;
+            const hPlot = 205;
+            const gapPlots = 56;
+            const top2 = top1 + hPlot + gapPlots;
+            const wPlot = W - padL - padR;
+
+            function drawSinglePlot(yTop, yMax, curveColor, yLabel, unitStr, getValFn, highlightFreq, highlightLabel, showBandwidth) {
+                ctx.fillStyle = panelBg;
+                ctx.fillRect(padL, yTop, wPlot, hPlot);
+                ctx.strokeStyle = borderCol;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(padL, yTop, wPlot, hPlot);
+
+                // Grille horizontale (5 graduations)
+                ctx.font = '13px "JetBrains Mono", monospace';
+                ctx.textAlign = 'right';
+                for (let i = 0; i <= 5; i++) {
+                    const frac = i / 5;
+                    const y = yTop + hPlot - frac * hPlot;
+                    ctx.strokeStyle = gridCol;
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(padL, y);
+                    ctx.lineTo(padL + wPlot, y);
+                    ctx.stroke();
+
+                    ctx.fillStyle = axisCol;
+                    const valTick = frac * yMax;
+                    ctx.fillText(valTick.toFixed(1).replace('.', ','), padL - 10, y + 4);
+                }
+
+                // Grille verticale (10 graduations de fréquence N)
+                ctx.textAlign = 'center';
+                for (let j = 0; j <= 10; j++) {
+                    const frac = j / 10;
+                    const x = padL + frac * wPlot;
+                    ctx.strokeStyle = gridCol;
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(x, yTop);
+                    ctx.lineTo(x, yTop + hPlot);
+                    ctx.stroke();
+
+                    const fTick = Math.round(frac * m.nMaxPlot);
+                    ctx.fillStyle = axisCol;
+                    ctx.fillText(`${fTick}`, x, yTop + hPlot + 19);
+                }
+
+                // Titre axe Y et axe X
+                ctx.save();
+                ctx.translate(26, yTop + hPlot / 2);
+                ctx.rotate(-Math.PI / 2);
+                ctx.fillStyle = curveColor;
+                ctx.font = 'bold 15px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(`${yLabel} (${unitStr})`, 0, 0);
+                ctx.restore();
+
+                ctx.fillStyle = axisCol;
+                ctx.font = 'bold 13px "Inter", sans-serif';
+                ctx.textAlign = 'right';
+                ctx.fillText('Fréquence N (Hz)', padL + wPlot, yTop + hPlot + 36);
+
+                // Bande passante à -3 dB sur la courbe I(N)
+                if (showBandwidth && m.N2 <= m.nMaxPlot) {
+                    const x1 = padL + (m.N1 / m.nMaxPlot) * wPlot;
+                    const x2 = padL + (m.N2 / m.nMaxPlot) * wPlot;
+                    const yHalf = yTop + hPlot - ((m.I_max / Math.SQRT2) * 1000 / yMax) * hPlot;
+
+                    ctx.save();
+                    ctx.fillStyle = isPrintMode ? 'rgba(16, 185, 129, 0.12)' : 'rgba(52, 211, 153, 0.12)';
+                    ctx.fillRect(x1, yHalf, x2 - x1, yTop + hPlot - yHalf);
+
+                    ctx.strokeStyle = colRes;
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([5, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(x1, yHalf);
+                    ctx.lineTo(x2, yHalf);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    ctx.fillStyle = colRes;
+                    ctx.font = 'bold 12px "JetBrains Mono", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(`ΔN = ${m.dN_loop.toFixed(1)} Hz`, (x1 + x2) / 2, yHalf - 6);
+                    ctx.restore();
+                }
+
+                // Ligne verticale de résonance (N0 ou Nr)
+                if (highlightFreq > 0 && highlightFreq <= m.nMaxPlot) {
+                    const xRes = padL + (highlightFreq / m.nMaxPlot) * wPlot;
+                    ctx.save();
+                    ctx.strokeStyle = colRes;
+                    ctx.lineWidth = 1.8;
+                    ctx.setLineDash([6, 5]);
+                    ctx.beginPath();
+                    ctx.moveTo(xRes, yTop);
+                    ctx.lineTo(xRes, yTop + hPlot);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    ctx.fillStyle = colRes;
+                    ctx.font = 'bold 13px "JetBrains Mono", monospace';
+                    ctx.textAlign = xRes > padL + wPlot - 130 ? 'right' : 'left';
+                    ctx.fillText(highlightLabel, xRes + (xRes > padL + wPlot - 130 ? -6 : 6), yTop + 18);
+                    ctx.restore();
+                }
+
+                // Tracé de la courbe théorique
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(padL, yTop, wPlot, hPlot);
+                ctx.clip();
+
+                ctx.strokeStyle = curveColor;
+                ctx.lineWidth = 3.2;
+                ctx.beginPath();
+                const steps = 500;
+                for (let s = 0; s <= steps; s++) {
+                    const N = Math.max(1, (s / steps) * m.nMaxPlot);
+                    const val = getValFn(N);
+                    const px = padL + (N / m.nMaxPlot) * wPlot;
+                    const py = yTop + hPlot - (val / yMax) * hPlot;
+                    if (s === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+                ctx.restore();
+
+                // Point de fonctionnement actuel du GBF (N = state.gbf.freq)
+                if (state.gbf.freq <= m.nMaxPlot) {
+                    const curN = state.gbf.freq;
+                    const curVal = getValFn(curN);
+                    const cx = padL + (curN / m.nMaxPlot) * wPlot;
+                    const cy = Math.max(yTop + 4, Math.min(yTop + hPlot - 4, yTop + hPlot - (curVal / yMax) * hPlot));
+
+                    ctx.save();
+                    ctx.fillStyle = isPrintMode ? '#dc2626' : '#ffffff';
+                    ctx.strokeStyle = curveColor;
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // Curseur interactif au survol de la souris
+                if (!isPrintMode && hoverN !== null && hoverN >= 1 && hoverN <= m.nMaxPlot) {
+                    const hx = padL + (hoverN / m.nMaxPlot) * wPlot;
+                    const hVal = getValFn(hoverN);
+                    const hy = Math.max(yTop + 4, Math.min(yTop + hPlot - 4, yTop + hPlot - (hVal / yMax) * hPlot));
+
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(248, 250, 252, 0.45)';
+                    ctx.lineWidth = 1.2;
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(hx, yTop);
+                    ctx.lineTo(hx, yTop + hPlot);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    ctx.fillStyle = '#facc15';
+                    ctx.beginPath();
+                    ctx.arc(hx, hy, 5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    const boxTxt = `N=${Math.round(hoverN)} Hz → ${hVal.toFixed(2).replace('.', ',')} ${unitStr}`;
+                    ctx.font = 'bold 13px "JetBrains Mono", monospace';
+                    const tw = ctx.measureText(boxTxt).width + 16;
+                    const bx = hx + tw + 12 > padL + wPlot ? hx - tw - 8 : hx + 8;
+                    const by = Math.max(yTop + 6, Math.min(yTop + hPlot - 30, hy - 14));
+
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+                    ctx.fillRect(bx, by, tw, 24);
+                    ctx.strokeStyle = curveColor;
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeRect(bx, by, tw, 24);
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.textAlign = 'left';
+                    ctx.fillText(boxTxt, bx + 8, by + 16);
+                    ctx.restore();
+                }
+            }
+
+            // 1. Courbe supérieure : Intensité efficace I(N) en mA
+            const iMax_mA = Math.max(10, Math.ceil((m.I_max * 1000 * 1.15) / 10) * 10);
+            drawSinglePlot(
+                top1,
+                iMax_mA,
+                colI,
+                'Intensité I',
+                'mA',
+                (N) => m.evalAtFreq(N).I * 1000,
+                m.n0,
+                `N₀ = ${m.n0.toFixed(1)} Hz (Imax = ${(m.I_max * 1000).toFixed(1)} mA)`,
+                true
+            );
+
+            // 2. Courbe inférieure : Tension efficace Uc(N) en V
+            const ucMaxPlot = Math.max(2, Math.ceil(m.Uc_max * 1.18));
+            const ucResLabel = m.hasChargeRes
+                ? `Nr = ${m.Nr.toFixed(1)} Hz (Uc,max = ${m.Uc_max.toFixed(2)} V)`
+                : `Pas de pic (Q ≤ 0,707)`;
+            drawSinglePlot(
+                top2,
+                ucMaxPlot,
+                colUc,
+                'Tension Uc',
+                'V',
+                (N) => m.evalAtFreq(N).Uc,
+                m.hasChargeRes ? m.Nr : m.n0,
+                ucResLabel,
+                false
+            );
+
+            // Bandeau de synthèse en bas
+            const yBand = H - 36;
+            ctx.fillStyle = isPrintMode ? '#f1f5f9' : '#0f172a';
+            ctx.fillRect(padL, yBand, wPlot, 28);
+            ctx.strokeStyle = borderCol;
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(padL, yBand, wPlot, 28);
+
+            ctx.fillStyle = textCol;
+            ctx.font = 'bold 13px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(
+                `N₀ = ${m.n0.toFixed(1)} Hz • Q_dipôle = ${m.Q_dipole.toFixed(2)} • Q_circuit = ${m.Q_loop.toFixed(2)} • ΔN = ${m.dN_loop.toFixed(1)} Hz • GBF actuel : N = ${state.gbf.freq} Hz`,
+                padL + wPlot / 2,
+                yBand + 19
+            );
+
+            return { padL, wPlot, nMaxPlot: m.nMaxPlot };
+        }
+
+        function refreshResonanceModal() {
+            const modal = document.getElementById('resonance-modal');
+            if (!modal || modal.classList.contains('hidden')) return;
+            const canvas = document.getElementById('resonance-curves-canvas');
+            const ctx = canvas.getContext('2d');
+            const m = computeResonanceCurveMetrics();
+
+            const sub = document.getElementById('res-modal-subtitle');
+            if (sub) {
+                sub.textContent = `R = ${m.Rbox} Ω | rL = ${m.rL} Ω | L = ${m.L.toFixed(2)} H | C = ${getCUF().toFixed(1)} µF | N₀ = ${m.n0.toFixed(1)} Hz | Q_circuit = ${m.Q_loop.toFixed(2)}`;
+            }
+            drawResonanceCurvesOnContext(ctx, canvas.width, canvas.height, false, resHoverFreq);
+        }
+
+        function openResonanceModal() {
+            const modal = document.getElementById('resonance-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            resHoverFreq = null;
+            refreshResonanceModal();
+        }
+
+        function closeResonanceModal() {
+            const modal = document.getElementById('resonance-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function printResonanceCurves() {
+            const printCanvas = document.createElement('canvas');
+            printCanvas.width = 1160;
+            printCanvas.height = 620;
+            const pCtx = printCanvas.getContext('2d');
+            drawResonanceCurvesOnContext(pCtx, printCanvas.width, printCanvas.height, true, null);
+            const dataUrl = printCanvas.toDataURL('image/png');
+
+            const m = computeResonanceCurveMetrics();
+            const win = window.open('', '_blank', 'width=1050,height=760');
+            if (!win) {
+                showToast('Autorisez les fenêtres pop-up pour imprimer les courbes.');
+                return;
+            }
+            win.document.write(`
+                <!DOCTYPE html>
+                <html lang="fr">
+                <head>
+                    <meta charset="UTF-8">
+                    <title>Impression Courbes de Résonance I(N) et Uc(N)</title>
+                    <style>
+                        body { font-family: 'Segoe UI', Arial, sans-serif; margin: 20px; color: #0f172a; text-align: center; }
+                        h2 { margin-bottom: 4px; font-size: 19px; }
+                        p { margin-top: 0; color: #475569; font-size: 13px; }
+                        img { max-width: 100%; height: auto; border: 1px solid #cbd5e1; margin-top: 10px; }
+                        @media print { body { margin: 8mm; } }
+                    </style>
+                </head>
+                <body>
+                    <h2>Étude de la Résonance d'un Circuit RLC Série : Courbes I(N) et Uc(N)</h2>
+                    <p>N₀ = ${m.n0.toFixed(1).replace('.', ',')} Hz • Imax = ${(m.I_max * 1000).toFixed(1).replace('.', ',')} mA • Q_circuit = ${m.Q_loop.toFixed(2).replace('.', ',')} • Bande passante ΔN = ${m.dN_loop.toFixed(1).replace('.', ',')} Hz</p>
+                    <img src="${dataUrl}" onload="setTimeout(function(){ window.print(); }, 150);" />
+                </body>
+                </html>
+            `);
+            win.document.close();
+        }
+
+        // Gestion du survol interactif et du clic sur les courbes pour régler la fréquence N du GBF
+        (function initResonanceCanvasEvents() {
+            const canvas = document.getElementById('resonance-curves-canvas');
+            if (!canvas) return;
+
+            function getFreqFromClientX(clientX) {
+                const rect = canvas.getBoundingClientRect();
+                const scaleX = canvas.width / rect.width;
+                const cx = (clientX - rect.left) * scaleX;
+                const padL = 88;
+                const wPlot = canvas.width - 88 - 42;
+                const m = computeResonanceCurveMetrics();
+                const frac = Math.max(0, Math.min(1, (cx - padL) / wPlot));
+                return Math.max(10, Math.min(2000, Math.round(frac * m.nMaxPlot)));
+            }
+
+            canvas.addEventListener('pointermove', (e) => {
+                resHoverFreq = getFreqFromClientX(e.clientX);
+                refreshResonanceModal();
+            });
+
+            canvas.addEventListener('pointerleave', () => {
+                resHoverFreq = null;
+                refreshResonanceModal();
+            });
+
+            canvas.addEventListener('click', (e) => {
+                const clickedN = getFreqFromClientX(e.clientX);
+                state.gbf.power = true;
+                state.gbf.output = true;
+                state.gbf.freq = clickedN;
+                syncAudio();
+                refreshResonanceModal();
+                showToast(`Fréquence GBF réglée sur N = ${clickedN} Hz`);
+            });
+        })();
 
         // Synthétiseur audio optionnel pour le GBF
         let audioCtx = null;
@@ -705,6 +1540,7 @@
             return gbfGroup;
         }
         const gbfObject = createGBF();
+
         // ============================================================================
         // 6. OSCILLOSCOPE NUMÉRIQUE 2 VOIES DSO-2050 (À DROITE DE LA PAILLASSE)
         // ============================================================================
@@ -1190,7 +2026,7 @@
                     getValueText: () => `R = ${getRBox()} Ω (R dipôle = ${getRTot()} Ω)`,
                     onChange: (dir) => {
                         state.rlc[dec.key] = Math.max(0, Math.min(9, state.rlc[dec.key] + dir));
-                        redrawResistorFace();
+                        refreshAllComponentFaces();
                     }
                 });
                 knob.parent.rotation.x = -Math.PI / 2;
@@ -1311,8 +2147,7 @@
                 onChange: (dir) => {
                     const nextL = Math.round((state.rlc.L_H + dir * 0.05) * 100) / 100;
                     state.rlc.L_H = Math.max(0.05, Math.min(1.00, nextL));
-                    redrawInductorLabel();
-                    if (rlcMeshes.redrawCapacitorFace) rlcMeshes.redrawCapacitorFace();
+                    refreshAllComponentFaces();
                 }
             });
             knobL.parent.position.set(0, 0.12, 0.63);
@@ -1413,8 +2248,7 @@
                 getValueText: () => `C = ${getCUF().toFixed(1).replace('.', ',')} µF (N₀ = ${getResonanceFreq().toFixed(1)} Hz)`,
                 onChange: (dir) => {
                     state.rlc.capIndex = Math.max(0, Math.min(capOptions_uF.length - 1, state.rlc.capIndex + dir));
-                    redrawCapacitorFace();
-                    if (rlcMeshes.redrawInductorLabel) rlcMeshes.redrawInductorLabel();
+                    refreshAllComponentFaces();
                 }
             });
             knobC.parent.rotation.x = -Math.PI / 2;
@@ -1436,6 +2270,15 @@
             return group;
         }
         createCapacitorBox();
+
+        function refreshAllComponentFaces() {
+            if (rlcMeshes.redrawResistorFace) rlcMeshes.redrawResistorFace();
+            if (rlcMeshes.redrawInductorLabel) rlcMeshes.redrawInductorLabel();
+            if (rlcMeshes.redrawCapacitorFace) rlcMeshes.redrawCapacitorFace();
+            refreshBenchSchematic();
+            refreshResonanceModal();
+        }
+        refreshBenchSchematic();
 
         // ============================================================================
         // 8. MULTIMÈTRES NUMÉRIQUES 3D : AMPÈREMÈTRE (A), VOLTMÈTRE V1 (RLC), VOLTMÈTRE V2
@@ -1606,7 +2449,7 @@
         // ============================================================================
         function createProbeSelectorBox() {
             const group = new THREE.Group();
-            group.position.set(-0.55, 0.04, 1.65);
+            group.position.set(-0.55, 0.04, 1.48);
 
             const box = new THREE.Mesh(
                 new THREE.BoxGeometry(4.35, 0.44, 1.15),
@@ -1665,6 +2508,7 @@
                         state.rlc.v2Target = item.id;
                         state.scope.ch2Enabled = true;
                         updateV2CableVisibility();
+                        refreshBenchSchematic();
                         showToast(`V2 & CH2 branchés aux bornes de : ${item.sub}`);
                     }
                 });
@@ -1697,7 +2541,7 @@
         createProbeSelectorBox();
 
         // ============================================================================
-        // 10. CÂBLAGE 3D DYNAMIQUE (BOUCLE R-L-C-A + V1 + V2 DÉPLAÇABLE + OSCILLOSCOPE)
+        // 10. CÂBLAGE 3D DYNAMIQUE (CONTOURNANT PROPREMENT LE SCHÉMA DE LA PAILLASSE)
         // ============================================================================
         const mainCircuitCables = new THREE.Group();
         const v2ProbeCableSets = {};
@@ -1804,21 +2648,22 @@
                 pRIn
             ], 0xfacc15, 0.021));
 
+            // Retour V1 COM contournant proprement le schéma de la paillasse (via z = 0.65)
             mainCircuitCables.add(buildCableTube([
                 pV1Com,
-                pV1Com.clone().add(new THREE.Vector3(0, -0.08, 0.45)),
-                new THREE.Vector3(-0.85, 0.08, 2.48),
-                new THREE.Vector3(2.15, 0.08, 2.25),
+                pV1Com.clone().add(new THREE.Vector3(0, -0.08, 0.32)),
+                new THREE.Vector3(-3.0, 0.07, 0.65),
+                new THREE.Vector3(2.15, 0.07, 0.65),
                 pCGnd.clone().add(new THREE.Vector3(0.05, -0.05, 0.32)),
                 pCGnd
             ], 0x1e293b, 0.021));
 
-            // 7. Liaison Oscilloscope CH1 (Jaune) : visualise la tension u(t) aux bornes du dipôle RLC
+            // 7. Liaison Oscilloscope CH1 (Jaune) : visualise la tension u(t) aux bornes du dipôle RLC (contourne le schéma)
             mainCircuitCables.add(buildCableTube([
                 pV1Pos,
-                pV1Pos.clone().add(new THREE.Vector3(-0.1, -0.08, 0.48)),
-                new THREE.Vector3(-0.4, 0.07, 2.65),
-                new THREE.Vector3(4.8, 0.07, 2.35),
+                pV1Pos.clone().add(new THREE.Vector3(-0.15, -0.08, 0.35)),
+                new THREE.Vector3(-3.3, 0.07, 0.72),
+                new THREE.Vector3(4.3, 0.07, 0.72),
                 pScopeCh1.clone().addScaledVector(scopeDir, 0.85).add(new THREE.Vector3(0, -0.15, 0)),
                 pScopeCh1.clone().addScaledVector(scopeDir, 0.22)
             ], 0xfacc15, 0.022));
@@ -2852,6 +3697,7 @@
                 overview: { pos: new THREE.Vector3(0.0, mobile ? 7.4 : 5.8, mobile ? 16.8 : 12.6), target: new THREE.Vector3(0.0, 0.9, 0.35) },
                 gbf:      { pos: new THREE.Vector3(-6.15, 1.55, 3.65 * zScale), target: new THREE.Vector3(-7.15, 0.85, -0.35) },
                 rlc:      { pos: new THREE.Vector3(-0.65, mobile ? 4.8 : 3.9, 4.15 * zScale), target: new THREE.Vector3(-0.65, 0.45, -0.65) },
+                schema:   { pos: new THREE.Vector3(-0.55, mobile ? 4.1 : 3.1, 4.75 * zScale), target: new THREE.Vector3(-0.55, 0.05, 3.10) },
                 meters:   { pos: new THREE.Vector3(-0.15, mobile ? 3.2 : 2.35, 5.75 * zScale), target: new THREE.Vector3(-0.15, 0.65, 1.15) },
                 scope:    { pos: new THREE.Vector3(6.15, 2.05, 4.35 * zScale), target: new THREE.Vector3(7.15, 1.30, -0.45) }
             };
