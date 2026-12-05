@@ -59,7 +59,7 @@
                     Banc d'Essai 3D — RL + Diode D <span class="text-sky-400 font-mono-tech text-[10px] sm:text-xs ml-1">Y1 (B) • Y2 (A) • M</span>
                 </h1>
                 <p class="text-[11px] text-slate-400 hidden md:block">
-                    Appareils éteints au démarrage (boutons PWR) • K fermé : établissement • K ouvert : rupture via diode D • Clic sur K ou Espace
+                    PWR pour allumer • K (Espace) : basculer • Enlever D (D) : étincelle • Curseurs X1/X2 & CURS Y (Flèches) : mesurer τ
                 </p>
             </div>
         </div>
@@ -94,6 +94,9 @@
     <script>
         const isMobileViewport = () => window.innerWidth < 640 || window.innerHeight > window.innerWidth;
 
+        // Décalage Z pour reculer l'ensemble du montage vers le fond de la paillasse
+        const Z_SHIFT = -1.15;
+
         // =========================================================================
         // 1. ÉTAT GLOBAL DU BANC D'ESSAI (APPAREILS INITIALEMENT ÉTEINTS)
         // =========================================================================
@@ -105,7 +108,9 @@
             switchK: {
                 closed: true,
                 switchTime: 0.0,
-                iStart: 0.0
+                iStart: 0.0,
+                sparkVisualTimer: 0.0,
+                sparkIntensity: 0.0
             },
             circuit: {
                 active: true,
@@ -118,7 +123,7 @@
                 L_mH: 100,
                 rL: 10,
                 diodeEnabled: true,
-                vDiode: 0.7
+                vDiode: 0.0 // Diode idéale (U_D = 0 V) pour une décroissance exponentielle pure i(t) = i0·exp(-t/τ) sans cassure
             },
             scope: {
                 power: false,
@@ -138,8 +143,10 @@
                 ch2Enabled: true,
                 ch2Invert: false,
                 cursorsOn: true,
-                cursorX1: 0.25,
-                cursorX2: 0.75
+                cursorX1: 0.18,
+                cursorX2: 0.38,
+                cursorY: 0.30, // Position normalisée verticale du curseur horizontal (0 = haut, 1 = bas)
+                refMemory: null
             }
         };
 
@@ -163,7 +170,7 @@
         ];
 
         // =========================================================================
-        // 2. MODÈLE PHYSIQUE : ÉTABLISSEMENT (K FERMÉ) & RUPTURE (K OUVERT + D)
+        // 2. MODÈLE PHYSIQUE : ÉTABLISSEMENT (K FERMÉ) & RUPTURE (AVEC OU SANS DIODE)
         // =========================================================================
         function getR0() {
             return state.circuit.r1000 * 1000 + state.circuit.r100 * 100 + state.circuit.r10 * 10 + state.circuit.r1;
@@ -180,6 +187,19 @@
         }
         function getSourceE() {
             return state.psu.power ? state.psu.voltage : 0.0;
+        }
+
+        // Conversion de la position normalisée cursorY (0..1) en tensions mesurées sur Y1 et Y2
+        function getHorizontalCursorVoltages() {
+            const vDiv1 = vDivOptions[state.scope.vDivIndex].value;
+            const vDiv2 = vDivOptions[state.scope.ch2VDivIndex].value;
+            // centerY_norm = 0.5 - vPos / 8 ; y_norm = centerY_norm - (V / vDiv) / 8
+            const vY1 = (4.0 - state.scope.vPos - 8.0 * state.scope.cursorY) * vDiv1;
+            const vY2 = (4.0 - state.scope.ch2VPos - 8.0 * state.scope.cursorY) * vDiv2;
+            const iPerm = getSourceE() / Math.max(0.01, getRTot());
+            const uBmMax = getR0() * iPerm;
+            const pctMax = uBmMax > 0.01 ? (vY1 / uBmMax) * 100.0 : 0.0;
+            return { vY1, vY2, uBmMax, pctMax };
         }
 
         function evaluateRLCircuitAtTime(t) {
@@ -215,7 +235,7 @@
                     const vD = state.circuit.vDiode;
                     const iEquiv = -vD / rTot;
                     const iRaw = iEquiv + (iInit - iEquiv) * Math.exp(-dtPhase / tau);
-                    if (iRaw > 0) {
+                    if (iRaw > 1e-7) {
                         iInst = iRaw;
                         uAM = -vD;
                         diodeConducting = true;
@@ -225,8 +245,17 @@
                         diodeConducting = false;
                     }
                 } else {
-                    iInst = 0.0;
-                    uAM = 0.0;
+                    const arcDuration = Math.min(220e-6, Math.max(80e-6, (L * iInit) / 28.0));
+                    if (iInit > 0.002 && dtPhase < arcDuration) {
+                        const frac = 1.0 - (dtPhase / arcDuration);
+                        iInst = iInit * frac;
+                        const vArc = 26.0 + 18.0 * frac;
+                        uAM = -vArc;
+                    } else {
+                        iInst = 0.0;
+                        uAM = 0.0;
+                    }
+                    diodeConducting = false;
                 }
             }
 
@@ -273,9 +302,90 @@
             if (switchMeshes.redrawSwitchPlate) {
                 switchMeshes.redrawSwitchPlate();
             }
-            showToast(state.switchK.closed
-                ? `Interrupteur K FERMÉ : établissement du courant (τ = ${(getTimeConstantTau() * 1000).toFixed(2)} ms)`
-                : `Interrupteur K OUVERT : rupture & roue libre via diode D (i₀ = ${(state.switchK.iStart * 1000).toFixed(1)} mA)`);
+
+            if (state.switchK.closed) {
+                showToast(`Interrupteur K FERMÉ : établissement du courant (τ = ${(getTimeConstantTau() * 1000).toFixed(2)} ms)`);
+            } else if (state.circuit.diodeEnabled) {
+                showToast(`Interrupteur K OUVERT : rupture protégée par diode D (i₀ = ${(state.switchK.iStart * 1000).toFixed(1)} mA)`);
+            } else {
+                const i0 = state.switchK.iStart;
+                if (i0 > 0.005) {
+                    const eMagJ = 0.5 * getLHenrys() * i0 * i0;
+                    state.switchK.sparkVisualTimer = 0.48;
+                    state.switchK.sparkIntensity = Math.min(2.2, Math.max(0.7, (i0 * 1000) / 45.0));
+                    showToast(`⚡ ÉTINCELLE DE RUPTURE sur K ! (Diode D absente • W_L = ${(eMagJ * 1000).toFixed(2)} mJ • Pic u_AM ≈ −40 V)`);
+                } else {
+                    showToast('Interrupteur K OUVERT sans diode D (courant nul : pas d\'étincelle)');
+                }
+            }
+        }
+
+        function toggleDiodePresence() {
+            state.circuit.diodeEnabled = !state.circuit.diodeEnabled;
+            if (circuitMeshes.diodeGroup) {
+                circuitMeshes.diodeGroup.visible = state.circuit.diodeEnabled;
+            }
+            if (circuitMeshes.diodeCables) {
+                circuitMeshes.diodeCables.forEach(c => { c.visible = state.circuit.diodeEnabled; });
+            }
+            if (circuitMeshes.redrawDiodePlate) {
+                circuitMeshes.redrawDiodePlate();
+            }
+            redrawBenchTexture();
+            showToast(state.circuit.diodeEnabled
+                ? 'Diode de roue libre D remise en place (protection active)'
+                : 'Diode D ENLEVÉE du montage — Ouvrez K sous tension pour observer l\'étincelle de rupture !');
+        }
+
+        function toggleRefMemory() {
+            if (!state.scope.power) {
+                showToast("Allumez d'abord l'oscilloscope (bouton PWR)");
+                return;
+            }
+            if (state.scope.refMemory) {
+                state.scope.refMemory = null;
+                showToast('Mémoire REF effacée');
+                return;
+            }
+
+            const cols = 10;
+            const tDiv = tDivOptions[state.scope.tDivIndex].value;
+            const totalTime = tDiv * cols;
+            const vDiv = vDivOptions[state.scope.vDivIndex].value;
+            const ch2VDiv = vDivOptions[state.scope.ch2VDivIndex].value;
+            const tSw = state.switchK.switchTime;
+            const tAnchor = (tSw > 0) ? tSw : simTime;
+            const tCenter = tAnchor - state.scope.hPos * tDiv;
+            const samples = 720;
+
+            const ch1NormY = [];
+            const ch2NormY = [];
+
+            for (let i = 0; i <= samples; i++) {
+                const frac = i / samples;
+                const t = tCenter + (frac - 0.5) * totalTime;
+                const evalRes = evaluateRLCircuitAtTime(t);
+                const v1 = (state.scope.coupling === 'GND') ? 0 : evalRes.vY1;
+                const v2 = (state.scope.coupling === 'GND') ? 0 : evalRes.vY2;
+
+                const y1Norm = (4 - state.scope.vPos - (v1 / vDiv)) / 8;
+                const y2Norm = (4 - state.scope.ch2VPos - (v2 / ch2VDiv)) / 8;
+                ch1NormY.push({ frac, yNorm: y1Norm });
+                ch2NormY.push({ frac, yNorm: y2Norm });
+            }
+
+            const phaseLabel = state.switchK.closed ? 'Établissement' : 'Rupture';
+            state.scope.refMemory = {
+                phaseLabel,
+                ch1Enabled: state.scope.ch1Enabled,
+                ch2Enabled: state.scope.ch2Enabled,
+                ch2Invert: state.scope.ch2Invert,
+                ch1Target: state.circuit.ch1Target,
+                ch2Target: state.circuit.ch2Target,
+                ch1Points: ch1NormY,
+                ch2Points: ch2NormY
+            };
+            showToast(`Courbes mémorisées (MÉM REF : ${phaseLabel}) — Basculez K pour superposer`);
         }
 
         function showToast(msg) {
@@ -285,11 +395,11 @@
             clearTimeout(showToast._timer);
             showToast._timer = setTimeout(() => {
                 toast.style.opacity = '0';
-            }, 3000);
+            }, 3500);
         }
 
         // =========================================================================
-        // 3. INITIALISATION THREE.JS & DÉCOR DE PAILLASSE ESD
+        // 3. INITIALISATION THREE.JS & DÉCOR DE PAILLASSE ESD + SCHÉMA ÉLECTRIQUE
         // =========================================================================
         const container = document.getElementById('canvas-container');
         const scene = new THREE.Scene();
@@ -297,8 +407,8 @@
         scene.fog = new THREE.FogExp2(0x0b0f19, 0.022);
 
         const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.3, 100);
-        const initDist = isMobileViewport() ? 16.5 : 11.4;
-        camera.position.set(0.0, isMobileViewport() ? 6.8 : 5.2, initDist);
+        const initDist = isMobileViewport() ? 16.5 : 11.8;
+        camera.position.set(0.0, isMobileViewport() ? 7.2 : 5.8, initDist);
 
         const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
         renderer.setSize(window.innerWidth, window.innerHeight);
@@ -312,7 +422,7 @@
         const controls = new THREE.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.07;
-        controls.target.set(0.0, 1.0, 0.25);
+        controls.target.set(0.0, 0.85, 0.35);
         controls.minDistance = 2.0;
         controls.maxDistance = 22;
         controls.maxPolarAngle = Math.PI / 2 - 0.02;
@@ -340,41 +450,315 @@
         rimLight.position.set(-5.5, 3.2, 4.5);
         scene.add(rimLight);
 
-        function createBench() {
-            const benchGroup = new THREE.Group();
-            const matCanvas = document.createElement('canvas');
-            matCanvas.width = 1024;
-            matCanvas.height = 512;
-            const mCtx = matCanvas.getContext('2d');
+        function drawSchematicOnBench(ctx) {
+            const boxX = 330, boxY = 580, boxW = 1388, boxH = 355;
+            ctx.save();
+            ctx.fillStyle = 'rgba(10, 17, 30, 0.88)';
+            ctx.fillRect(boxX, boxY, boxW, boxH);
+            ctx.strokeStyle = state.circuit.diodeEnabled ? 'rgba(56, 189, 248, 0.55)' : 'rgba(245, 158, 11, 0.75)';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+            ctx.fillStyle = state.circuit.diodeEnabled ? '#38bdf8' : '#fbbf24';
+            ctx.font = 'bold 20px "Inter", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(
+                state.circuit.diodeEnabled
+                    ? 'SCHÉMA ÉLECTRIQUE DU MONTAGE (ÉTABLISSEMENT & RUPTURE DU COURANT)'
+                    : 'SCHÉMA ÉLECTRIQUE DU MONTAGE — ⚠️ DIODE D ENLEVÉE (ÉTINCELLE DE RUPTURE SUR K)',
+                boxX + 24, boxY + 32
+            );
+
+            const xGen = 480;
+            const yTop = 665;
+            const yBot = 885;
+            const xK1 = 560, xK2 = 650;
+            const xNodeA = 780;
+            const xNodeD = 1040;
+            const xEnd = 1340;
+            const yMid = 775;
+
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(xGen, yTop);
+            ctx.lineTo(xGen, 742);
+            ctx.moveTo(xGen, 808);
+            ctx.lineTo(xGen, yBot);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(xGen, yMid, 33, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(xGen, 742);
+            ctx.lineTo(xGen, 808);
+            ctx.stroke();
+
+            ctx.fillStyle = '#ef4444';
+            ctx.font = 'bold 24px "JetBrains Mono", monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText('E', xGen - 48, yMid + 8);
+            ctx.fillText('+', xGen - 20, 725);
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(xGen - 38, 815);
+            ctx.lineTo(xGen - 38, 735);
+            ctx.moveTo(xGen - 45, 747);
+            ctx.lineTo(xGen - 38, 735);
+            ctx.lineTo(xGen - 31, 747);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(xGen, yTop);
+            ctx.lineTo(xK1, yTop);
+            ctx.stroke();
+
+            ctx.fillStyle = '#10b981';
+            ctx.beginPath(); ctx.arc(xK1, yTop, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(xK2, yTop, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#10b981';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(xK1, yTop);
+            ctx.lineTo(xK2 - 6, yTop - 26);
+            ctx.stroke();
+            ctx.fillStyle = '#34d399';
+            ctx.font = 'bold 22px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('K', (xK1 + xK2) / 2, yTop - 32);
+
+            ctx.strokeStyle = '#22d3ee';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(xK2, yTop);
+            ctx.lineTo(xNodeA, yTop);
+            ctx.stroke();
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.moveTo(725, yTop);
+            ctx.lineTo(711, yTop - 7);
+            ctx.lineTo(711, yTop + 7);
+            ctx.closePath();
+            ctx.fill();
+            ctx.font = 'italic bold 22px "JetBrains Mono", monospace';
+            ctx.fillText('i', 718, yTop - 14);
+
+            ctx.fillStyle = '#22d3ee';
+            ctx.beginPath(); ctx.arc(xNodeA, yTop, 6, 0, Math.PI * 2); ctx.fill();
+            ctx.font = 'bold 22px "JetBrains Mono", monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText('A', xNodeA - 14, yTop - 8);
+
+            ctx.strokeStyle = '#22d3ee';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(xNodeA, yTop);
+            ctx.lineTo(xNodeA, 690);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 4;
+            const coilStart = 690;
+            const rArc = 10;
+            for (let k = 0; k < 4; k++) {
+                const yc = coilStart + rArc + k * (2 * rArc);
+                ctx.beginPath();
+                ctx.arc(xNodeA, yc, rArc, -Math.PI / 2, Math.PI / 2, false);
+                ctx.stroke();
+            }
+            ctx.fillStyle = '#fbbf24';
+            ctx.font = 'bold 20px "JetBrains Mono", monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText('(L, r)', xNodeA - 16, 738);
+
+            const yNodeB = 785;
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(xNodeA, 770);
+            ctx.lineTo(xNodeA, yNodeB);
+            ctx.stroke();
+
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath(); ctx.arc(xNodeA, yNodeB, 6, 0, Math.PI * 2); ctx.fill();
+            ctx.textAlign = 'right';
+            ctx.fillText('B', xNodeA - 14, yNodeB + 7);
+
+            ctx.beginPath();
+            ctx.moveTo(xNodeA, yNodeB);
+            ctx.lineTo(xNodeA, 805);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#10b981';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(xNodeA - 13, 805, 26, 56);
+            ctx.fillStyle = '#34d399';
+            ctx.textAlign = 'right';
+            ctx.fillText('R₀', xNodeA - 20, 840);
+
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(xNodeA, 861);
+            ctx.lineTo(xNodeA, yBot);
+            ctx.stroke();
+
+            if (state.circuit.diodeEnabled) {
+                ctx.strokeStyle = '#22d3ee';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(xNodeA, yTop);
+                ctx.lineTo(xNodeD, yTop);
+                ctx.lineTo(xNodeD, 755);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(xNodeD - 18, 755);
+                ctx.lineTo(xNodeD + 18, 755);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(xNodeD - 18, 792);
+                ctx.lineTo(xNodeD + 18, 792);
+                ctx.lineTo(xNodeD, 755);
+                ctx.closePath();
+                ctx.stroke();
+
+                ctx.fillStyle = '#38bdf8';
+                ctx.font = 'bold 22px "JetBrains Mono", monospace';
+                ctx.textAlign = 'left';
+                ctx.fillText('D', xNodeD + 26, 782);
+
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(xNodeD, 792);
+                ctx.lineTo(xNodeD, yBot);
+                ctx.stroke();
+            } else {
+                ctx.fillStyle = '#f59e0b';
+                ctx.font = 'bold 18px "JetBrains Mono", monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText('[ Branche D ouverte ]', xNodeD, 778);
+            }
+
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(xGen, yBot);
+            ctx.lineTo(xEnd, yBot);
+            ctx.stroke();
+
+            ctx.fillStyle = '#cbd5e1';
+            ctx.beginPath(); ctx.arc(xNodeA, yBot, 6, 0, Math.PI * 2); ctx.fill();
+            ctx.font = 'bold 22px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('M', xNodeA, yBot + 28);
+
+            ctx.beginPath();
+            ctx.moveTo(xEnd, yBot);
+            ctx.lineTo(xEnd, yBot + 14);
+            ctx.moveTo(xEnd - 18, yBot + 14);
+            ctx.lineTo(xEnd + 18, yBot + 14);
+            ctx.moveTo(xEnd - 11, yBot + 21);
+            ctx.lineTo(xEnd + 11, yBot + 21);
+            ctx.moveTo(xEnd - 5, yBot + 28);
+            ctx.lineTo(xEnd + 5, yBot + 28);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#22d3ee';
+            ctx.setLineDash([7, 5]);
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(xNodeA, yTop);
+            ctx.lineTo(xEnd, yTop);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#22d3ee';
+            ctx.beginPath(); ctx.arc(xEnd, yTop, 6, 0, Math.PI * 2); ctx.fill();
+            ctx.textAlign = 'left';
+            ctx.font = 'bold 20px "JetBrains Mono", monospace';
+            ctx.fillText('Voie Y₂ (u_AM)', xEnd + 14, yTop + 7);
+
+            ctx.strokeStyle = '#facc15';
+            ctx.setLineDash([7, 5]);
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(xNodeA, yNodeB);
+            ctx.lineTo(xEnd, yNodeB);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath(); ctx.arc(xEnd, yNodeB, 6, 0, Math.PI * 2); ctx.fill();
+            ctx.textAlign = 'left';
+            ctx.fillText('Voie Y₁ (u_BM = R₀·i)', xEnd + 14, yNodeB + 7);
+
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillText('Masse (M)', xEnd + 24, yBot + 7);
+
+            ctx.restore();
+        }
+
+        const matCanvas = document.createElement('canvas');
+        matCanvas.width = 2048;
+        matCanvas.height = 1024;
+        const mCtx = matCanvas.getContext('2d');
+        const benchTex = new THREE.CanvasTexture(matCanvas);
+
+        function redrawBenchTexture() {
             mCtx.fillStyle = '#162032';
-            mCtx.fillRect(0, 0, 1024, 512);
+            mCtx.fillRect(0, 0, 2048, 1024);
 
-            mCtx.strokeStyle = 'rgba(148, 163, 184, 0.11)';
-            mCtx.lineWidth = 1;
-            for (let x = 0; x <= 1024; x += 32) {
-                mCtx.beginPath(); mCtx.moveTo(x, 0); mCtx.lineTo(x, 512); mCtx.stroke();
+            mCtx.strokeStyle = 'rgba(148, 163, 184, 0.10)';
+            mCtx.lineWidth = 2;
+            for (let x = 0; x <= 2048; x += 64) {
+                mCtx.beginPath(); mCtx.moveTo(x, 0); mCtx.lineTo(x, 1024); mCtx.stroke();
             }
-            for (let y = 0; y <= 512; y += 32) {
-                mCtx.beginPath(); mCtx.moveTo(0, y); mCtx.lineTo(1024, y); mCtx.stroke();
+            for (let y = 0; y <= 1024; y += 64) {
+                mCtx.beginPath(); mCtx.moveTo(0, y); mCtx.lineTo(2048, y); mCtx.stroke();
             }
-            mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
-            mCtx.lineWidth = 3;
-            mCtx.strokeRect(18, 18, 988, 476);
 
-            mCtx.fillStyle = 'rgba(148, 163, 184, 0.35)';
-            mCtx.font = '600 15px "JetBrains Mono", monospace';
+            mCtx.strokeStyle = 'rgba(56, 189, 248, 0.30)';
+            mCtx.lineWidth = 5;
+            mCtx.strokeRect(28, 28, 1992, 968);
+
+            drawSchematicOnBench(mCtx);
+
+            mCtx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+            mCtx.fillRect(32, 948, 1984, 44);
+
+            mCtx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+            mCtx.font = '600 18px "JetBrains Mono", monospace';
             mCtx.textAlign = 'left';
-            mCtx.fillText('ALIM E & INTERRUPTEUR K • BOBINE (L, r) (A–B) • RÉSISTOR R0 (B–M) • DIODE D (A–M) • Y1 (B) • Y2 (A)', 36, 480);
+            mCtx.fillText(
+                state.circuit.diodeEnabled
+                    ? 'ALIM E & K • BOBINE (L, r) (A–B) • RÉSISTOR R₀ (B–M) • DIODE D (A–M) • Y₁ (B) • Y₂ (A)'
+                    : 'ALIM E & K • BOBINE (L, r) (A–B) • RÉSISTOR R₀ (B–M) • DIODE D ENLEVÉE • Y₁ (B) • Y₂ (A)',
+                52, 976
+            );
 
             mCtx.textAlign = 'right';
-            mCtx.fillStyle = 'rgba(148, 163, 184, 0.45)';
-            mCtx.fillText('© simphysique.tn - chrif.md@gmail.com', 988, 480);
+            mCtx.fillStyle = 'rgba(56, 189, 248, 0.85)';
+            mCtx.fillText('© simphysique.tn - chrif.md@gmail.com', 1996, 976);
 
-            const benchTex = new THREE.CanvasTexture(matCanvas);
+            benchTex.needsUpdate = true;
+        }
+
+        function createBench() {
+            const benchGroup = new THREE.Group();
             benchTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+            redrawBenchTexture();
 
             const topMesh = new THREE.Mesh(
-                new THREE.BoxGeometry(22, 0.4, 9.0),
+                new THREE.BoxGeometry(22, 0.4, 9.4),
                 new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, metalness: 0.1 })
             );
             topMesh.position.y = -0.2;
@@ -382,10 +766,10 @@
             benchGroup.add(topMesh);
 
             const esdMat = new THREE.Mesh(
-                new THREE.BoxGeometry(19.2, 0.04, 6.2),
+                new THREE.BoxGeometry(19.4, 0.04, 6.8),
                 new THREE.MeshStandardMaterial({ map: benchTex, roughness: 0.75, metalness: 0.05 })
             );
-            esdMat.position.set(0, 0.02, 0.2);
+            esdMat.position.set(0, 0.02, 0.25);
             esdMat.receiveShadow = true;
             benchGroup.add(esdMat);
 
@@ -393,7 +777,7 @@
                 new THREE.BoxGeometry(22, 3.6, 0.3),
                 new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 })
             );
-            backWall.position.set(0, 1.8, -4.35);
+            backWall.position.set(0, 1.8, -4.55);
             backWall.receiveShadow = true;
             benchGroup.add(backWall);
 
@@ -401,12 +785,12 @@
                 new THREE.BoxGeometry(21.6, 0.35, 0.25),
                 new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.7, roughness: 0.3 })
             );
-            rail.position.set(0, 2.6, -4.15);
+            rail.position.set(0, 2.6, -4.35);
             benchGroup.add(rail);
 
             const legGeo = new THREE.BoxGeometry(0.3, 6, 0.3);
             const legMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.4 });
-            [[-10.4, -3, -4.0], [10.4, -3, -4.0], [-10.4, -3, 4.0], [10.4, -3, 4.0]].forEach(pos => {
+            [[-10.4, -3, -4.2], [10.4, -3, -4.2], [-10.4, -3, 4.2], [10.4, -3, 4.2]].forEach(pos => {
                 const leg = new THREE.Mesh(legGeo, legMat);
                 leg.position.set(...pos);
                 benchGroup.add(leg);
@@ -666,7 +1050,7 @@
         }
 
         // =========================================================================
-        // 5. ALIMENTATION STABILISÉE E & INTERRUPTEUR K 3D
+        // 5. ALIMENTATION STABILISÉE E & INTERRUPTEUR K (AVEC ÉTINCELLE DE RUPTURE)
         // =========================================================================
         const psuMeshes = {};
         const switchMeshes = {};
@@ -679,7 +1063,7 @@
 
         function createStabilizedPowerSupply() {
             const psuGroup = new THREE.Group();
-            psuGroup.position.set(-5.85, 0.04, -0.35);
+            psuGroup.position.set(-5.85, 0.04, -0.35 + Z_SHIFT);
             psuGroup.rotation.y = 0.22;
 
             const width = 2.85;
@@ -820,7 +1204,7 @@
 
         function createSwitchKModule() {
             const group = new THREE.Group();
-            group.position.set(-4.35, 0.04, 1.45);
+            group.position.set(-4.35, 0.04, 1.45 + Z_SHIFT);
             group.rotation.y = 0.14;
 
             const base = new THREE.Mesh(
@@ -853,8 +1237,13 @@
 
                 const isClosed = state.switchK.closed;
                 pCtx.fillStyle = isClosed ? '#34d399' : '#fbbf24';
-                pCtx.font = 'bold 19px "JetBrains Mono", monospace';
-                pCtx.fillText(isClosed ? 'K FERMÉ : ÉTABLISSEMENT DU COURANT' : 'K OUVERT : RUPTURE (DIODE D)', 256, 76);
+                pCtx.font = 'bold 18px "JetBrains Mono", monospace';
+                pCtx.fillText(
+                    isClosed
+                        ? 'K FERMÉ : ÉTABLISSEMENT DU COURANT'
+                        : (state.circuit.diodeEnabled ? 'K OUVERT : RUPTURE (DIODE D)' : 'K OUVERT : SANS DIODE (ÉTINCELLE)'),
+                    256, 76
+                );
 
                 pCtx.textAlign = 'left';
                 pCtx.fillStyle = '#f87171';
@@ -938,6 +1327,44 @@
             switchMeshes.leverPivot = leverPivot;
             switchMeshes.handleMat = handle.material;
 
+            const sparkGroup = new THREE.Group();
+            sparkGroup.position.set(0.32, 0.45, 0.0);
+            sparkGroup.visible = false;
+            group.add(sparkGroup);
+            switchMeshes.sparkGroup = sparkGroup;
+
+            const sparkLight = new THREE.PointLight(0x7dd3fc, 0, 5.5);
+            sparkLight.position.set(0, 0.14, 0);
+            sparkGroup.add(sparkLight);
+            switchMeshes.sparkLight = sparkLight;
+
+            const sparkCore = new THREE.Mesh(
+                new THREE.SphereGeometry(0.075, 16, 16),
+                new THREE.MeshBasicMaterial({ color: 0xffffff })
+            );
+            sparkCore.position.set(0, 0.06, 0);
+            sparkGroup.add(sparkCore);
+            switchMeshes.sparkCore = sparkCore;
+
+            const sparkHalo = new THREE.Mesh(
+                new THREE.SphereGeometry(0.18, 16, 16),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 })
+            );
+            sparkHalo.position.set(0, 0.06, 0);
+            sparkGroup.add(sparkHalo);
+            switchMeshes.sparkHalo = sparkHalo;
+
+            const boltMat = new THREE.LineBasicMaterial({ color: 0xe0f2fe });
+            const bolts = [];
+            for (let b = 0; b < 5; b++) {
+                const pts = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+                const geom = new THREE.BufferGeometry().setFromPoints(pts);
+                const line = new THREE.Line(geom, boltMat);
+                sparkGroup.add(line);
+                bolts.push(line);
+            }
+            switchMeshes.sparkBolts = bolts;
+
             const hitMesh = new THREE.Mesh(
                 new THREE.BoxGeometry(1.85, 0.65, 1.42),
                 new THREE.MeshBasicMaterial({ visible: false })
@@ -950,7 +1377,7 @@
                 label: 'Interrupteur K (Fermé : établissement / Ouvert : rupture)',
                 getValueText: () => state.switchK.closed
                     ? `K FERMÉ : Établissement du courant (τ = ${(getTimeConstantTau() * 1000).toFixed(2)} ms)`
-                    : 'K OUVERT : Rupture du courant via diode D',
+                    : (state.circuit.diodeEnabled ? 'K OUVERT : Rupture protégée par diode D' : 'K OUVERT : Rupture SANS diode D'),
                 trigger: () => toggleSwitchK()
             };
             interactiveButtons.push({
@@ -982,7 +1409,7 @@
         createSwitchKModule();
 
         // =========================================================================
-        // 6. OSCILLOSCOPE NUMÉRIQUE 3D DSO-2050
+        // 6. OSCILLOSCOPE NUMÉRIQUE 3D DSO-2050 (AVEC CURSEUR HORIZONTAL CURS Y)
         // =========================================================================
         const scopeMeshes = {};
         const scopeCanvas = document.createElement('canvas');
@@ -1035,7 +1462,7 @@
 
             sCtx.strokeRect(645, 182, 352, 114);
             sCtx.fillStyle = '#38bdf8';
-            sCtx.fillText('HORIZONTAL (BASE DE TEMPS)', 658, 202);
+            sCtx.fillText('HORIZONTAL & CURSEURS (t, U)', 658, 202);
 
             sCtx.strokeRect(645, 306, 352, 114);
             sCtx.fillStyle = '#fb923c';
@@ -1059,13 +1486,17 @@
             sCtx.fillStyle = '#cbd5e1';
             sCtx.font = 'bold 13px "JetBrains Mono", monospace';
             sCtx.fillText('LEVEL', 705, 410);
+            sCtx.fillStyle = '#e879f9';
+            sCtx.fillText('CURS Y (U)', 795, 410);
 
             sCtx.fillStyle = '#facc15';
-            sCtx.fillText('CH1 ON/OFF', 785, 492);
+            sCtx.fillText('CH1', 775, 492);
             sCtx.fillStyle = '#22d3ee';
-            sCtx.fillText('CH2 ON/OFF', 882, 492);
+            sCtx.fillText('CH2', 845, 492);
             sCtx.fillStyle = '#f472b6';
-            sCtx.fillText('INV CH2', 966, 492);
+            sCtx.fillText('INV', 912, 492);
+            sCtx.fillStyle = '#a855f7';
+            sCtx.fillText('MÉM', 978, 492);
 
             const silkTex = new THREE.CanvasTexture(silkCanvas);
             silkTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -1095,7 +1526,7 @@
             const zFront = depth / 2 + 0.062;
 
             scopeGroup.add(createInteractiveButton({
-                width: 0.26, height: 0.26, depth: 0.06,
+                width: 0.25, height: 0.25, depth: 0.06,
                 text: 'PWR', subText: 'I/O',
                 baseColor: 0x334155, activeColor: 0x10b981,
                 label: 'Oscilloscope : Alimentation',
@@ -1105,19 +1536,19 @@
                     state.scope.power = !state.scope.power;
                     showToast(state.scope.power ? 'Oscilloscope DSO-2050 allumé' : 'Oscilloscope DSO-2050 éteint');
                 }
-            }).translateX(-1.86).translateY(0.34).translateZ(zFront));
+            }).translateX(-1.88).translateY(0.34).translateZ(zFront));
 
             scopeGroup.add(createInteractiveButton({
-                width: 0.36, height: 0.22, depth: 0.055,
+                width: 0.34, height: 0.21, depth: 0.055,
                 text: 'AUTO-SET',
                 baseColor: 0x0284c7, activeColor: 0x38bdf8,
                 label: 'Oscilloscope : Auto-Set (Calibrage Y1 & Y2)',
                 getValueText: () => 'Ajustement automatique',
                 onClick: () => { if (state.scope.power) autoSetScope(); }
-            }).translateX(-1.32).translateY(0.34).translateZ(zFront));
+            }).translateX(-1.42).translateY(0.34).translateZ(zFront));
 
             scopeGroup.add(createInteractiveButton({
-                width: 0.34, height: 0.22, depth: 0.055,
+                width: 0.32, height: 0.21, depth: 0.055,
                 text: 'RUN/STOP',
                 baseColor: 0x334155, activeColor: 0x10b981,
                 label: 'Oscilloscope : Acquisition RUN / STOP',
@@ -1128,10 +1559,10 @@
                     state.scope.running = !state.scope.running;
                     state.scope.singleWaiting = false;
                 }
-            }).translateX(-0.90).translateY(0.34).translateZ(zFront));
+            }).translateX(-1.02).translateY(0.34).translateZ(zFront));
 
             scopeGroup.add(createInteractiveButton({
-                width: 0.28, height: 0.22, depth: 0.055,
+                width: 0.27, height: 0.21, depth: 0.055,
                 text: 'SINGLE',
                 baseColor: 0x334155, activeColor: 0xf59e0b,
                 label: 'Oscilloscope : Acquisition Coup par Coup',
@@ -1143,7 +1574,7 @@
                     state.scope.singleWaiting = true;
                     state.scope.running = true;
                 }
-            }).translateX(-0.52).translateY(0.34).translateZ(zFront));
+            }).translateX(-0.66).translateY(0.34).translateZ(zFront));
 
             ['DC', 'AC', 'GND'].forEach((coup, idx) => {
                 scopeGroup.add(createInteractiveButton({
@@ -1158,34 +1589,46 @@
             });
 
             scopeGroup.add(createInteractiveButton({
-                width: 0.28, height: 0.17, depth: 0.05,
+                width: 0.25, height: 0.18, depth: 0.05,
                 text: 'CH1',
                 baseColor: 0x334155, activeColor: 0xfacc15,
                 label: 'Voie CH1 / Y1 (Activation / Désactivation)',
                 getValueText: () => state.scope.ch1Enabled ? 'ACTIVÉE (ON)' : 'DÉSACTIVÉE (OFF)',
                 isActiveFn: () => state.scope.power && state.scope.ch1Enabled,
                 onClick: () => { if (state.scope.power) state.scope.ch1Enabled = !state.scope.ch1Enabled; }
-            }).translateX(-0.22).translateY(0.34).translateZ(zFront));
+            }).translateX(-0.32).translateY(0.34).translateZ(zFront));
 
             scopeGroup.add(createInteractiveButton({
-                width: 0.28, height: 0.17, depth: 0.05,
+                width: 0.25, height: 0.18, depth: 0.05,
                 text: 'CH2',
                 baseColor: 0x334155, activeColor: 0x22d3ee,
                 label: 'Voie CH2 / Y2 (Activation / Désactivation)',
                 getValueText: () => state.scope.ch2Enabled ? 'ACTIVÉE (ON)' : 'DÉSACTIVÉE (OFF)',
                 isActiveFn: () => state.scope.power && state.scope.ch2Enabled,
                 onClick: () => { if (state.scope.power) state.scope.ch2Enabled = !state.scope.ch2Enabled; }
-            }).translateX(0.08).translateY(0.34).translateZ(zFront));
+            }).translateX(-0.04).translateY(0.34).translateZ(zFront));
 
             scopeGroup.add(createInteractiveButton({
-                width: 0.30, height: 0.17, depth: 0.05,
-                text: 'INV CH2',
+                width: 0.25, height: 0.18, depth: 0.05,
+                text: 'INV', subText: 'CH2',
                 baseColor: 0x334155, activeColor: 0xf472b6,
                 label: 'Inversion Voie CH2 / Y2 (−Y2)',
                 getValueText: () => state.scope.ch2Invert ? 'INVERSÉE (−Y2)' : 'NORMALE (+Y2)',
                 isActiveFn: () => state.scope.power && state.scope.ch2Invert,
                 onClick: () => { if (state.scope.power) state.scope.ch2Invert = !state.scope.ch2Invert; }
-            }).translateX(0.40).translateY(0.34).translateZ(zFront));
+            }).translateX(0.24).translateY(0.34).translateZ(zFront));
+
+            scopeGroup.add(createInteractiveButton({
+                width: 0.30, height: 0.18, depth: 0.055,
+                text: 'MÉM', subText: 'REF',
+                baseColor: 0x334155, activeColor: 0xa855f7,
+                label: 'Mémoire de référence MÉM (REF) — Superposer courbes (Touche M)',
+                getValueText: () => state.scope.refMemory
+                    ? `MÉM ACTIVE (${state.scope.refMemory.phaseLabel}) — Cliquer pour effacer`
+                    : 'MÉM VIDE — Cliquer pour figer la courbe en référence',
+                isActiveFn: () => state.scope.power && Boolean(state.scope.refMemory),
+                onClick: () => toggleRefMemory()
+            }).translateX(0.54).translateY(0.34).translateZ(zFront));
 
             ['AUTO', 'NORM'].forEach((tm, idx) => {
                 const modeVal = tm === 'NORM' ? 'NORMAL' : 'AUTO';
@@ -1250,12 +1693,13 @@
             scopeMeshes.knobCh2VDiv.parent.position.set(1.78, 1.92, zFront);
             scopeGroup.add(scopeMeshes.knobCh2VDiv.parent);
 
-            function formatCursorDelta() {
+            function formatCursorSummary() {
                 const dtSec = Math.abs(state.scope.cursorX2 - state.scope.cursorX1) * tDivOptions[state.scope.tDivIndex].value * 10;
                 const dtMs = dtSec * 1000;
                 const dtStr = dtMs < 1 ? (dtMs * 1000).toFixed(0) + ' µs' : dtMs.toFixed(2) + ' ms';
                 const tauMs = getTimeConstantTau() * 1000;
-                return `Δt = ${dtStr} (τ = ${tauMs.toFixed(2)} ms)`;
+                const { vY1, pctMax } = getHorizontalCursorVoltages();
+                return `Δt = ${dtStr} (τ = ${tauMs.toFixed(2)} ms) | U_Y1 = ${vY1.toFixed(2)} V (${pctMax.toFixed(0)}% U_max)`;
             }
 
             scopeMeshes.knobHPos = createInteractiveKnob({
@@ -1283,8 +1727,8 @@
 
             scopeMeshes.knobCurs1 = createInteractiveKnob({
                 radius: 0.105, height: 0.11, accentColor: 0x10b981,
-                label: 'Curseur Vertical CURS X1',
-                getValueText: () => `X1 = ${(state.scope.cursorX1 * 10).toFixed(2)} div | ${formatCursorDelta()}`,
+                label: 'Curseur Vertical CURS X1 (Origine t₀)',
+                getValueText: () => `X1 = ${(state.scope.cursorX1 * 10).toFixed(2)} div | ${formatCursorSummary()}`,
                 onChange: (delta) => {
                     if (!state.scope.power) return;
                     state.scope.cursorsOn = true;
@@ -1296,8 +1740,8 @@
 
             scopeMeshes.knobCurs2 = createInteractiveKnob({
                 radius: 0.105, height: 0.11, accentColor: 0x10b981,
-                label: 'Curseur Vertical CURS X2',
-                getValueText: () => `X2 = ${(state.scope.cursorX2 * 10).toFixed(2)} div | ${formatCursorDelta()}`,
+                label: 'Curseur Vertical CURS X2 (Instant t)',
+                getValueText: () => `X2 = ${(state.scope.cursorX2 * 10).toFixed(2)} div | ${formatCursorSummary()}`,
                 onChange: (delta) => {
                     if (!state.scope.power) return;
                     state.scope.cursorsOn = true;
@@ -1308,15 +1752,34 @@
             scopeGroup.add(scopeMeshes.knobCurs2.parent);
 
             scopeMeshes.knobTrig = createInteractiveKnob({
-                radius: 0.135, height: 0.13, accentColor: 0xfb923c,
+                radius: 0.125, height: 0.12, accentColor: 0xfb923c,
                 label: 'Niveau Trigger (LEVEL)',
                 getValueText: () => `${state.scope.trigLevel >= 0 ? '+' : ''}${state.scope.trigLevel.toFixed(2)} V`,
                 onChange: (delta) => {
                     if (state.scope.power) state.scope.trigLevel = Math.max(-5.0, Math.min(12.0, state.scope.trigLevel + delta * 0.15));
                 }
             });
-            scopeMeshes.knobTrig.parent.position.set(0.84, 0.72, zFront);
+            scopeMeshes.knobTrig.parent.position.set(0.82, 0.72, zFront);
             scopeGroup.add(scopeMeshes.knobTrig.parent);
+
+            // Potentiomètre Curseur Horizontal CURS Y (pour mesurer U à un instant t et vérifier τ)
+            scopeMeshes.knobCursY = createInteractiveKnob({
+                radius: 0.125, height: 0.12, accentColor: 0xe879f9,
+                label: 'Curseur Horizontal CURS Y (Mesure de U • Vérification de τ à 63% / 37%)',
+                getValueText: () => {
+                    const { vY1, vY2, pctMax } = getHorizontalCursorVoltages();
+                    const dtSec = Math.abs(state.scope.cursorX2 - state.scope.cursorX1) * tDivOptions[state.scope.tDivIndex].value * 10;
+                    const dtMs = dtSec * 1000;
+                    return `U_Y1 = ${vY1.toFixed(2)} V (${pctMax.toFixed(0)}% U_max) | U_Y2 = ${vY2.toFixed(2)} V | Δt = ${dtMs.toFixed(2)} ms`;
+                },
+                onChange: (delta) => {
+                    if (!state.scope.power) return;
+                    state.scope.cursorsOn = true;
+                    state.scope.cursorY = Math.max(0.02, Math.min(0.98, state.scope.cursorY - delta * 0.015));
+                }
+            });
+            scopeMeshes.knobCursY.parent.position.set(1.20, 0.72, zFront);
+            scopeGroup.add(scopeMeshes.knobCursY.parent);
 
             const bncCh1 = createBncConnector();
             bncCh1.position.set(0.96, 0.34, zFront);
@@ -1333,11 +1796,11 @@
         }
 
         const scopeObject = createOscilloscope();
-        scopeObject.position.set(5.65, 0.04, -0.05);
+        scopeObject.position.set(5.65, 0.04, -0.05 + Z_SHIFT);
         scopeObject.rotation.y = -0.20;
 
         // =========================================================================
-        // 7. COMPOSANTS DU MONTAGE RL + DIODE D
+        // 7. COMPOSANTS DU MONTAGE RL + DIODE D (AVEC OPTION "ENLEVER DIODE")
         // =========================================================================
         let simTime = 0;
         let isTriggered = false;
@@ -1345,7 +1808,7 @@
 
         function createRealInductorModule() {
             const group = new THREE.Group();
-            group.position.set(-1.65, 0.04, -0.58);
+            group.position.set(-1.65, 0.04, -0.58 + Z_SHIFT);
 
             const base = new THREE.Mesh(
                 new THREE.BoxGeometry(1.75, 0.24, 1.30),
@@ -1480,7 +1943,7 @@
 
         function createResistorR0Box() {
             const group = new THREE.Group();
-            group.position.set(0.55, 0.04, -0.58);
+            group.position.set(0.55, 0.04, -0.58 + Z_SHIFT);
             group.rotation.y = -0.03;
 
             const box = new THREE.Mesh(
@@ -1595,9 +2058,63 @@
         createResistorR0Box();
 
         function createFreewheelDiodeModule() {
-            const group = new THREE.Group();
-            group.position.set(2.42, 0.04, -0.58);
-            group.rotation.y = -0.06;
+            const rootGroup = new THREE.Group();
+            rootGroup.position.set(2.42, 0.04, -0.58 + Z_SHIFT);
+            rootGroup.rotation.y = -0.06;
+
+            const slotCanvas = document.createElement('canvas');
+            slotCanvas.width = 512;
+            slotCanvas.height = 384;
+            const sCtx = slotCanvas.getContext('2d');
+            sCtx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+            sCtx.fillRect(0, 0, 512, 384);
+            sCtx.strokeStyle = '#f59e0b';
+            sCtx.setLineDash([14, 10]);
+            sCtx.lineWidth = 6;
+            sCtx.strokeRect(10, 10, 492, 364);
+            sCtx.setLineDash([]);
+
+            sCtx.fillStyle = '#fbbf24';
+            sCtx.font = 'bold 24px "Inter", sans-serif';
+            sCtx.textAlign = 'center';
+            sCtx.fillText('DIODE D ENLEVÉE', 256, 72);
+
+            sCtx.fillStyle = '#f87171';
+            sCtx.font = 'bold 18px "JetBrains Mono", monospace';
+            sCtx.fillText('⚠️ Sans protection :', 256, 128);
+            sCtx.fillText('Étincelle de rupture', 256, 158);
+            sCtx.fillText("à l'ouverture de K", 256, 188);
+
+            sCtx.fillStyle = '#38bdf8';
+            sCtx.font = '16px "JetBrains Mono", monospace';
+            sCtx.fillText('Touchez REMETTRE D (ou D)', 256, 336);
+
+            const slotTex = new THREE.CanvasTexture(slotCanvas);
+            const slotSign = new THREE.Mesh(
+                new THREE.PlaneGeometry(1.32, 1.30),
+                new THREE.MeshBasicMaterial({ map: slotTex })
+            );
+            slotSign.rotation.x = -Math.PI / 2;
+            slotSign.position.set(0, 0.008, 0);
+            rootGroup.add(slotSign);
+
+            const btnReinstall = createInteractiveButton({
+                width: 0.90, height: 0.34, depth: 0.06,
+                text: 'REMETTRE D', subText: 'Replacer la diode',
+                baseColor: 0x0284c7, activeColor: 0x38bdf8,
+                label: 'Remettre la diode de roue libre D dans le montage (Touche D)',
+                getValueText: () => 'Diode D retirée — Cliquer pour la remettre en place',
+                isActiveFn: () => !state.circuit.diodeEnabled,
+                onClick: () => toggleDiodePresence()
+            });
+            btnReinstall.rotation.x = -Math.PI / 2;
+            btnReinstall.position.set(0, 0.012, 0.24);
+            rootGroup.add(btnReinstall);
+            circuitMeshes.btnReinstallDiode = btnReinstall;
+
+            const diodeGroup = new THREE.Group();
+            rootGroup.add(diodeGroup);
+            circuitMeshes.diodeGroup = diodeGroup;
 
             const box = new THREE.Mesh(
                 new THREE.BoxGeometry(1.32, 0.92, 1.30),
@@ -1606,7 +2123,7 @@
             box.position.y = 0.46;
             box.castShadow = true;
             box.receiveShadow = true;
-            group.add(box);
+            diodeGroup.add(box);
 
             const plateCanvas = document.createElement('canvas');
             plateCanvas.width = 512;
@@ -1617,6 +2134,9 @@
 
             let lastDiodeState = null;
             function redrawDiodePlate() {
+                if (circuitMeshes.btnReinstallDiode) {
+                    circuitMeshes.btnReinstallDiode.visible = !state.circuit.diodeEnabled;
+                }
                 const activeNow = evaluateRLCircuitAtTime(simTime).diodeConducting;
                 const key = `${state.circuit.diodeEnabled}-${activeNow}`;
                 if (key === lastDiodeState) return;
@@ -1624,7 +2144,7 @@
 
                 dCtx.fillStyle = '#0f172a';
                 dCtx.fillRect(0, 0, 512, 384);
-                dCtx.strokeStyle = state.circuit.diodeEnabled ? '#38bdf8' : '#64748b';
+                dCtx.strokeStyle = '#38bdf8';
                 dCtx.lineWidth = 6;
                 dCtx.strokeRect(8, 8, 496, 368);
 
@@ -1657,9 +2177,9 @@
                 dCtx.fillStyle = '#94a3b8';
                 dCtx.fillText('Anode (Masse M)', 385, 215);
 
-                dCtx.fillStyle = !state.circuit.diodeEnabled ? '#94a3b8' : (activeNow ? '#10b981' : '#38bdf8');
+                dCtx.fillStyle = activeNow ? '#10b981' : '#38bdf8';
                 dCtx.font = 'bold 19px "JetBrains Mono", monospace';
-                dCtx.fillText(!state.circuit.diodeEnabled ? 'DIODE DÉSACTIVÉE' : (activeNow ? 'EN CONDUCTION (RUPTURE)' : 'EN ATTENTE (BLOQUÉE)'), 256, 268);
+                dCtx.fillText(activeNow ? 'EN CONDUCTION (RUPTURE)' : 'EN ATTENTE (BLOQUÉE)', 256, 266);
 
                 plateTex.needsUpdate = true;
             }
@@ -1672,7 +2192,7 @@
             );
             topPlate.rotation.x = -Math.PI / 2;
             topPlate.position.set(0, 0.922, 0);
-            group.add(topPlate);
+            diodeGroup.add(topPlate);
 
             const ledMat = new THREE.MeshStandardMaterial({
                 color: 0x10b981,
@@ -1681,45 +2201,41 @@
                 roughness: 0.2
             });
             const ledMesh = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 16), ledMat);
-            ledMesh.position.set(0, 0.98, 0.42);
-            group.add(ledMesh);
+            ledMesh.position.set(0, 0.98, 0.44);
+            diodeGroup.add(ledMesh);
             circuitMeshes.diodeLedMat = ledMat;
 
-            const btnDiode = createInteractiveButton({
-                width: 0.56, height: 0.28, depth: 0.055,
-                text: 'DIODE D', subText: 'Roue libre',
-                baseColor: 0x334155, activeColor: 0x38bdf8,
-                label: 'Diode de roue libre D (entre A et Masse M)',
-                getValueText: () => state.circuit.diodeEnabled ? 'ACTIVÉE (Roue libre en rupture)' : 'DÉSACTIVÉE (Coupure sans diode)',
-                isActiveFn: () => state.circuit.diodeEnabled,
-                onClick: () => {
-                    state.circuit.diodeEnabled = !state.circuit.diodeEnabled;
-                    redrawDiodePlate();
-                    showToast(state.circuit.diodeEnabled ? 'Diode de roue libre D activée' : 'Diode de roue libre D désactivée');
-                }
+            const btnRemoveDiode = createInteractiveButton({
+                width: 0.78, height: 0.28, depth: 0.055,
+                text: 'ENLEVER D', subText: 'Retirer du circuit',
+                baseColor: 0x991b1b, activeColor: 0xef4444,
+                label: 'Option : Enlever la diode D pour observer l\'étincelle de rupture (Touche D)',
+                getValueText: () => 'Diode D installée — Cliquer pour enlever la diode',
+                isActiveFn: () => false,
+                onClick: () => toggleDiodePresence()
             });
-            btnDiode.rotation.x = -Math.PI / 2;
-            btnDiode.position.set(0, 0.924, 0.08);
-            group.add(btnDiode);
+            btnRemoveDiode.rotation.x = -Math.PI / 2;
+            btnRemoveDiode.position.set(0, 0.924, 0.14);
+            diodeGroup.add(btnRemoveDiode);
 
             const sockCathodeA = createBananaSocket(0x22d3ee);
             sockCathodeA.position.set(-0.36, 0.30, 0.65);
-            group.add(sockCathodeA);
+            diodeGroup.add(sockCathodeA);
             sockets.diodeA = sockCathodeA;
 
             const sockAnodeM = createBananaSocket(0x0f172a);
             sockAnodeM.position.set(0.36, 0.30, 0.65);
-            group.add(sockAnodeM);
+            diodeGroup.add(sockAnodeM);
             sockets.diodeM = sockAnodeM;
 
-            scene.add(group);
-            return group;
+            scene.add(rootGroup);
+            return rootGroup;
         }
         createFreewheelDiodeModule();
 
         function createCentralConnectionBoard() {
             const group = new THREE.Group();
-            group.position.set(0.15, 0.04, 1.38);
+            group.position.set(0.15, 0.04, 1.38 + Z_SHIFT);
 
             const box = new THREE.Mesh(
                 new THREE.BoxGeometry(4.45, 0.42, 1.24),
@@ -1918,7 +2434,7 @@
             circuitCableGroup.add(buildCableTube([
                 pPsuPos,
                 pPsuPos.clone().addScaledVector(psuDir, 0.35).add(new THREE.Vector3(0, -0.15, 0)),
-                new THREE.Vector3(-5.55, 0.08, 1.05),
+                new THREE.Vector3(-5.55, 0.08, 1.05 + Z_SHIFT),
                 pKIn.clone().add(new THREE.Vector3(-0.35, 0, 0)),
                 pKIn
             ], 0xef4444));
@@ -1926,67 +2442,68 @@
             circuitCableGroup.add(buildCableTube([
                 pKOut,
                 pKOut.clone().add(new THREE.Vector3(0.25, -0.05, 0.15)),
-                new THREE.Vector3(-2.85, 0.08, 0.72),
+                new THREE.Vector3(-2.85, 0.08, 0.72 + Z_SHIFT),
                 pCoilA.clone().add(new THREE.Vector3(-0.15, -0.04, 0.30)),
                 pCoilA
             ], 0x22d3ee));
 
-            circuitCableGroup.add(buildCableTube([
+            const cableDiodeA = buildCableTube([
                 pCoilA,
-                new THREE.Vector3(-1.85, 0.12, 0.42),
-                new THREE.Vector3(0.45, 0.12, 0.42),
+                new THREE.Vector3(-1.85, 0.12, 0.42 + Z_SHIFT),
+                new THREE.Vector3(0.45, 0.12, 0.42 + Z_SHIFT),
                 pDiodeA.clone().add(new THREE.Vector3(-0.10, -0.04, 0.30)),
                 pDiodeA
-            ], 0x22d3ee));
+            ], 0x22d3ee);
+            circuitCableGroup.add(cableDiodeA);
 
             circuitCableGroup.add(buildCableTube([
                 pCoilB,
                 pCoilB.clone().add(new THREE.Vector3(0.05, -0.04, 0.25)),
-                new THREE.Vector3(-0.55, 0.08, 0.48),
+                new THREE.Vector3(-0.55, 0.08, 0.48 + Z_SHIFT),
                 pRB.clone().add(new THREE.Vector3(-0.08, -0.10, 0.28)),
                 pRB
             ], 0xfacc15));
 
             circuitCableGroup.add(buildCableTube([
                 pHubB,
-                new THREE.Vector3(-1.35, 0.08, 2.38),
-                new THREE.Vector3(2.25, 0.08, 2.35),
+                new THREE.Vector3(-1.35, 0.08, 2.38 + Z_SHIFT),
+                new THREE.Vector3(2.25, 0.08, 2.35 + Z_SHIFT),
                 pScopeCh1.clone().addScaledVector(scopeDir, 0.75).add(new THREE.Vector3(0, -0.15, 0)),
                 pScopeCh1.clone().addScaledVector(scopeDir, 0.22)
             ], 0xfacc15));
 
             circuitCableGroup.add(buildCableTube([
                 pHubA,
-                new THREE.Vector3(1.55, 0.08, 2.15),
-                new THREE.Vector3(3.35, 0.08, 2.08),
+                new THREE.Vector3(1.55, 0.08, 2.15 + Z_SHIFT),
+                new THREE.Vector3(3.35, 0.08, 2.08 + Z_SHIFT),
                 pScopeCh2.clone().addScaledVector(scopeDir, 0.75).add(new THREE.Vector3(0, -0.15, 0)),
                 pScopeCh2.clone().addScaledVector(scopeDir, 0.22)
             ], 0x22d3ee));
 
             const y1ToB = buildCableTube([
                 pRB,
-                new THREE.Vector3(-0.25, 0.08, 0.88),
+                new THREE.Vector3(-0.25, 0.08, 0.88 + Z_SHIFT),
                 pHubB.clone().add(new THREE.Vector3(-0.10, -0.04, 0.34)),
                 pHubB
             ], 0xfacc15, 0.023);
 
             const y1ToA = buildCableTube([
                 pCoilA,
-                new THREE.Vector3(-2.15, 0.11, 0.92),
+                new THREE.Vector3(-2.15, 0.11, 0.92 + Z_SHIFT),
                 pHubB.clone().add(new THREE.Vector3(-0.15, -0.02, 0.34)),
                 pHubB
             ], 0xfacc15, 0.023);
 
             const y2ToA = buildCableTube([
                 pCoilA,
-                new THREE.Vector3(-1.65, 0.12, 0.98),
+                new THREE.Vector3(-1.65, 0.12, 0.98 + Z_SHIFT),
                 pHubA.clone().add(new THREE.Vector3(-0.10, -0.02, 0.34)),
                 pHubA
             ], 0x22d3ee, 0.023);
 
             const y2ToB = buildCableTube([
                 pRB,
-                new THREE.Vector3(0.25, 0.12, 0.88),
+                new THREE.Vector3(0.25, 0.12, 0.88 + Z_SHIFT),
                 pHubA.clone().add(new THREE.Vector3(0.08, -0.02, 0.34)),
                 pHubA
             ], 0x22d3ee, 0.023);
@@ -1999,24 +2516,26 @@
 
             circuitCableGroup.add(buildCableTube([
                 pRM,
-                new THREE.Vector3(1.15, 0.07, 0.88),
+                new THREE.Vector3(1.15, 0.07, 0.88 + Z_SHIFT),
                 pHubM.clone().add(new THREE.Vector3(0.08, -0.04, 0.34)),
                 pHubM
             ], 0x0f172a));
 
-            circuitCableGroup.add(buildCableTube([
+            const cableDiodeM = buildCableTube([
                 pDiodeM,
-                new THREE.Vector3(2.75, 0.07, 0.85),
-                new THREE.Vector3(1.45, 0.07, 1.92),
+                new THREE.Vector3(2.75, 0.07, 0.85 + Z_SHIFT),
+                new THREE.Vector3(1.45, 0.07, 1.92 + Z_SHIFT),
                 pHubM
-            ], 0x0f172a));
+            ], 0x0f172a);
+            circuitCableGroup.add(cableDiodeM);
+            circuitMeshes.diodeCables = [cableDiodeA, cableDiodeM];
 
             circuitCableGroup.add(buildCableTube([
                 pPsuCom,
                 pPsuCom.clone().addScaledVector(psuDir, 0.45).add(new THREE.Vector3(0, -0.18, 0)),
-                new THREE.Vector3(-5.55, 0.07, 1.85),
-                new THREE.Vector3(-4.85, 0.07, 2.32),
-                new THREE.Vector3(-1.25, 0.07, 2.42),
+                new THREE.Vector3(-5.55, 0.07, 1.85 + Z_SHIFT),
+                new THREE.Vector3(-4.85, 0.07, 2.32 + Z_SHIFT),
+                new THREE.Vector3(-1.25, 0.07, 2.42 + Z_SHIFT),
                 pHubM
             ], 0x0f172a));
 
@@ -2225,7 +2744,63 @@
                 scopeCtx.restore();
             }
 
-            const samples = isMobileViewport() ? 480 : 720;
+            if (state.scope.refMemory) {
+                const mem = state.scope.refMemory;
+                scopeCtx.save();
+                scopeCtx.beginPath();
+                scopeCtx.rect(marginL, marginT, gridW, gridH);
+                scopeCtx.clip();
+
+                if (mem.ch1Enabled && mem.ch1Points.length > 0) {
+                    scopeCtx.strokeStyle = 'rgba(250, 204, 21, 0.58)';
+                    scopeCtx.lineWidth = 2.4;
+                    scopeCtx.setLineDash([8, 6]);
+                    scopeCtx.beginPath();
+                    mem.ch1Points.forEach((pt, i) => {
+                        const px = marginL + pt.frac * gridW;
+                        const py = marginT + pt.yNorm * gridH;
+                        if (i === 0) scopeCtx.moveTo(px, py);
+                        else scopeCtx.lineTo(px, py);
+                    });
+                    scopeCtx.stroke();
+                }
+
+                if (mem.ch2Enabled && mem.ch2Points.length > 0) {
+                    scopeCtx.strokeStyle = mem.ch2Invert ? 'rgba(244, 114, 182, 0.58)' : 'rgba(34, 211, 238, 0.58)';
+                    scopeCtx.lineWidth = 2.4;
+                    scopeCtx.setLineDash([8, 6]);
+                    scopeCtx.beginPath();
+                    mem.ch2Points.forEach((pt, i) => {
+                        const px = marginL + pt.frac * gridW;
+                        const py = marginT + pt.yNorm * gridH;
+                        if (i === 0) scopeCtx.moveTo(px, py);
+                        else scopeCtx.lineTo(px, py);
+                    });
+                    scopeCtx.stroke();
+                }
+
+                scopeCtx.setLineDash([]);
+                scopeCtx.fillStyle = 'rgba(88, 28, 135, 0.85)';
+                scopeCtx.fillRect(marginL + 10, marginT + 8, 220, 24);
+                scopeCtx.fillStyle = '#e9d5ff';
+                scopeCtx.font = 'bold 12px "JetBrains Mono", monospace';
+                scopeCtx.textAlign = 'left';
+                scopeCtx.fillText(`MÉM REF : ${mem.phaseLabel}`, marginL + 18, marginT + 24);
+                scopeCtx.restore();
+            }
+
+            if (!state.circuit.diodeEnabled) {
+                scopeCtx.save();
+                scopeCtx.fillStyle = 'rgba(153, 27, 27, 0.86)';
+                scopeCtx.fillRect(marginL + 10, marginT + (state.scope.refMemory ? 38 : 8), 275, 24);
+                scopeCtx.fillStyle = '#fecaca';
+                scopeCtx.font = 'bold 12px "JetBrains Mono", monospace';
+                scopeCtx.textAlign = 'left';
+                scopeCtx.fillText('⚠️ SANS DIODE D : SURTENSION K', marginL + 18, marginT + (state.scope.refMemory ? 54 : 24));
+                scopeCtx.restore();
+            }
+
+            const samples = isMobileViewport() ? 600 : 900;
 
             if (state.scope.ch1Enabled) {
                 scopeCtx.save();
@@ -2285,33 +2860,77 @@
                 scopeCtx.restore();
             }
 
+            // Curseurs verticaux X1, X2 et curseur horizontal Y pour vérifier τ (t, U)
             if (state.scope.cursorsOn) {
                 const cx1 = marginL + state.scope.cursorX1 * gridW;
                 const cx2 = marginL + state.scope.cursorX2 * gridW;
+                const cy = marginT + state.scope.cursorY * gridH;
+
                 scopeCtx.save();
+                // Lignes verticales X1 & X2
                 scopeCtx.strokeStyle = '#10b981';
-                scopeCtx.lineWidth = 1.5;
+                scopeCtx.lineWidth = 1.6;
                 scopeCtx.setLineDash([5, 4]);
                 scopeCtx.beginPath();
                 scopeCtx.moveTo(cx1, marginT); scopeCtx.lineTo(cx1, marginT + gridH);
                 scopeCtx.moveTo(cx2, marginT); scopeCtx.lineTo(cx2, marginT + gridH);
                 scopeCtx.stroke();
+
+                // Ligne horizontale CURS Y (magenta clair)
+                scopeCtx.strokeStyle = '#e879f9';
+                scopeCtx.lineWidth = 1.8;
+                scopeCtx.beginPath();
+                scopeCtx.moveTo(marginL, cy); scopeCtx.lineTo(marginL + gridW, cy);
+                scopeCtx.stroke();
                 scopeCtx.setLineDash([]);
 
+                // Point de visée à l'intersection (X2, Y)
+                scopeCtx.fillStyle = '#e879f9';
+                scopeCtx.beginPath();
+                scopeCtx.arc(cx2, cy, 4.5, 0, Math.PI * 2);
+                scopeCtx.fill();
+                scopeCtx.strokeStyle = '#ffffff';
+                scopeCtx.lineWidth = 1.2;
+                scopeCtx.stroke();
+
+                // Repères X1, X2 et Y sur les bords de la grille
                 scopeCtx.fillStyle = '#10b981';
                 scopeCtx.font = 'bold 13px "JetBrains Mono", monospace';
                 scopeCtx.textAlign = 'center';
                 scopeCtx.fillText('X1', cx1, marginT + 14);
                 scopeCtx.fillText('X2', cx2, marginT + 14);
 
+                scopeCtx.fillStyle = '#e879f9';
+                scopeCtx.textAlign = 'left';
+                scopeCtx.fillText('Y', marginL + 6, Math.max(marginT + 14, cy - 5));
+
+                // Encadré de lecture (Δt entre X1 et X2 + Tension U sur le curseur horizontal Y)
                 const dtSec = Math.abs(state.scope.cursorX2 - state.scope.cursorX1) * totalTime;
                 const dtMs = dtSec * 1000;
                 const dtStr = dtMs < 1 ? (dtMs * 1000).toFixed(0) + ' µs' : dtMs.toFixed(2) + ' ms';
-                scopeCtx.fillStyle = 'rgba(6, 20, 16, 0.88)';
-                scopeCtx.fillRect(marginL + gridW - 220, marginT + 8, 210, 24);
+                const { vY1, vY2, pctMax } = getHorizontalCursorVoltages();
+
+                const boxW = 335;
+                const boxH = 44;
+                const boxX = marginL + gridW - boxW - 8;
+                const boxY = marginT + 8;
+                scopeCtx.fillStyle = 'rgba(6, 16, 28, 0.90)';
+                scopeCtx.fillRect(boxX, boxY, boxW, boxH);
+                scopeCtx.strokeStyle = 'rgba(232, 121, 249, 0.45)';
+                scopeCtx.lineWidth = 1;
+                scopeCtx.strokeRect(boxX, boxY, boxW, boxH);
+
                 scopeCtx.fillStyle = '#34d399';
                 scopeCtx.textAlign = 'right';
-                scopeCtx.fillText('Δt (Curseurs) = ' + dtStr, marginL + gridW - 14, marginT + 25);
+                scopeCtx.font = 'bold 13px "JetBrains Mono", monospace';
+                scopeCtx.fillText(`Δt (X2−X1) = ${dtStr}`, boxX + boxW - 10, boxY + 17);
+
+                scopeCtx.fillStyle = '#f0abfc';
+                scopeCtx.fillText(
+                    `U(Y1) = ${vY1.toFixed(2)}V (${pctMax.toFixed(0)}% max) • U(Y2) = ${vY2.toFixed(2)}V`,
+                    boxX + boxW - 10,
+                    boxY + 36
+                );
                 scopeCtx.restore();
             }
 
@@ -2406,7 +3025,7 @@
         }
 
         // =========================================================================
-        // 10. ANIMATION DES BOUTONS, POTENTIOMÈTRES, INTERRUPTEUR K & DIODE D
+        // 10. ANIMATION DES BOUTONS, POTENTIOMÈTRES, INTERRUPTEUR K & ÉTINCELLE
         // =========================================================================
         function animateHardware(dt) {
             interactiveButtons.forEach(btn => {
@@ -2436,6 +3055,32 @@
                 }
             }
 
+            if (switchMeshes.sparkGroup) {
+                if (state.switchK.sparkVisualTimer > 0) {
+                    state.switchK.sparkVisualTimer = Math.max(0, state.switchK.sparkVisualTimer - dt);
+                    const fade = state.switchK.sparkVisualTimer / 0.48;
+                    const flicker = 0.55 + Math.random() * 0.85;
+                    const s = fade * flicker * state.switchK.sparkIntensity;
+
+                    switchMeshes.sparkGroup.visible = true;
+                    switchMeshes.sparkLight.intensity = 5.5 * s;
+                    switchMeshes.sparkCore.scale.setScalar(Math.max(0.1, s * 1.1));
+                    switchMeshes.sparkHalo.scale.setScalar(Math.max(0.1, s * 1.45));
+
+                    switchMeshes.sparkBolts.forEach(bolt => {
+                        const posAttr = bolt.geometry.attributes.position;
+                        posAttr.setXYZ(0, 0, -0.02, 0);
+                        posAttr.setXYZ(1, (Math.random() - 0.5) * 0.16, 0.06 + Math.random() * 0.05, (Math.random() - 0.5) * 0.16);
+                        posAttr.setXYZ(2, (Math.random() - 0.5) * 0.24, 0.14 + Math.random() * 0.08, (Math.random() - 0.5) * 0.24);
+                        posAttr.setXYZ(3, (Math.random() - 0.5) * 0.32, 0.24 + Math.random() * 0.12, (Math.random() - 0.5) * 0.32);
+                        posAttr.needsUpdate = true;
+                    });
+                } else {
+                    switchMeshes.sparkGroup.visible = false;
+                    switchMeshes.sparkLight.intensity = 0;
+                }
+            }
+
             if (circuitMeshes.diodeLedMat) {
                 const cond = evaluateRLCircuitAtTime(simTime).diodeConducting;
                 circuitMeshes.diodeLedMat.emissiveIntensity = cond ? 1.2 : 0.0;
@@ -2455,6 +3100,9 @@
                 scopeMeshes.knobHPos.rotation.z += (-((state.scope.hPos + 5.0) / 10.0) * Math.PI * 1.5 + 0.75 * Math.PI - scopeMeshes.knobHPos.rotation.z) * 0.18;
                 scopeMeshes.knobCurs1.rotation.z += (-(state.scope.cursorX1) * Math.PI * 1.5 + 0.75 * Math.PI - scopeMeshes.knobCurs1.rotation.z) * 0.18;
                 scopeMeshes.knobCurs2.rotation.z += (-(state.scope.cursorX2) * Math.PI * 1.5 + 0.75 * Math.PI - scopeMeshes.knobCurs2.rotation.z) * 0.18;
+            }
+            if (scopeMeshes.knobCursY) {
+                scopeMeshes.knobCursY.rotation.z += (-((1.0 - state.scope.cursorY)) * Math.PI * 1.5 + 0.75 * Math.PI - scopeMeshes.knobCursY.rotation.z) * 0.18;
             }
 
             if (circuitMeshes.knob_r1000 && circuitMeshes.knob_r100 && circuitMeshes.knob_r10 && circuitMeshes.knob_r1) {
@@ -2518,13 +3166,53 @@
             state.scope.trigLevel = Math.min(uBmMax * 0.5, eVal * 0.5);
             state.scope.coupling = 'DC';
             state.scope.running = true;
-            showToast('Auto-Set effectué : calibres ajustés sur Y1 (u_BM) et Y2 (u_AM)');
+
+            // Place automatiquement le curseur horizontal CURS Y sur 0,63 * U_BM,max (établissement) ou 0,37 * U_BM,max (rupture)
+            const vDiv1 = vDivOptions[state.scope.vDivIndex].value;
+            const factorTau = state.switchK.closed ? 0.6321 : 0.3679;
+            const uTauTarget = factorTau * uBmMax;
+            const yNormTau = (4.0 - state.scope.vPos - (uTauTarget / vDiv1)) / 8.0;
+            state.scope.cursorY = Math.max(0.05, Math.min(0.95, yNormTau));
+
+            // Place X1 sur le front de commutation et X2 à t1 + τ
+            const tDiv = tDivOptions[state.scope.tDivIndex].value;
+            const x1Frac = 0.5 + state.scope.hPos / 10.0;
+            state.scope.cursorX1 = Math.max(0.05, Math.min(0.90, x1Frac));
+            state.scope.cursorX2 = Math.max(0.05, Math.min(0.95, state.scope.cursorX1 + tau / (10.0 * tDiv)));
+
+            showToast(
+                state.switchK.closed
+                    ? 'Auto-Set : curseurs (X1, X2, Y) sur 0,63·U_max (t = τ)'
+                    : 'Auto-Set : curseurs (X1, X2, Y) sur 0,37·U_max (t = τ)'
+            );
         }
 
         window.addEventListener('keydown', (e) => {
             if (e.code === 'Space') {
                 e.preventDefault();
                 toggleSwitchK();
+            } else if (e.code === 'KeyM') {
+                e.preventDefault();
+                toggleRefMemory();
+            } else if (e.code === 'KeyD') {
+                e.preventDefault();
+                toggleDiodePresence();
+            } else if (e.code === 'ArrowUp' && state.scope.power) {
+                e.preventDefault();
+                state.scope.cursorsOn = true;
+                state.scope.cursorY = Math.max(0.02, state.scope.cursorY - 0.005);
+            } else if (e.code === 'ArrowDown' && state.scope.power) {
+                e.preventDefault();
+                state.scope.cursorsOn = true;
+                state.scope.cursorY = Math.min(0.98, state.scope.cursorY + 0.005);
+            } else if (e.code === 'ArrowLeft' && state.scope.power) {
+                e.preventDefault();
+                state.scope.cursorsOn = true;
+                state.scope.cursorX2 = Math.max(0.02, state.scope.cursorX2 - 0.005);
+            } else if (e.code === 'ArrowRight' && state.scope.power) {
+                e.preventDefault();
+                state.scope.cursorsOn = true;
+                state.scope.cursorX2 = Math.min(0.98, state.scope.cursorX2 + 0.005);
             }
         });
 
@@ -2543,7 +3231,12 @@
 
         function getHitTargets() {
             const targets = [];
-            interactiveButtons.forEach(b => b.group.traverse(o => { if (o.isMesh) targets.push(o); }));
+            interactiveButtons.forEach(b => {
+                if (!b.group.visible) return;
+                b.group.traverse(o => {
+                    if (o.isMesh) targets.push(o);
+                });
+            });
             interactiveKnobs.forEach(k => k.group.traverse(o => { if (o.isMesh) targets.push(o); }));
             return targets;
         }
@@ -2684,20 +3377,20 @@
             const mobile = isMobileViewport();
             const views = {
                 overview: {
-                    pos: mobile ? new THREE.Vector3(0.0, 7.2, 16.8) : new THREE.Vector3(0.0, 5.4, 11.8),
-                    target: new THREE.Vector3(0.0, 1.0, 0.25)
+                    pos: mobile ? new THREE.Vector3(0.0, 7.6, 16.8) : new THREE.Vector3(0.0, 5.9, 12.0),
+                    target: new THREE.Vector3(0.0, 0.85, 0.35)
                 },
                 psu: {
-                    pos: mobile ? new THREE.Vector3(-4.2, 2.8, 6.2) : new THREE.Vector3(-4.55, 2.35, 4.45),
-                    target: new THREE.Vector3(-5.15, 0.65, 0.55)
+                    pos: mobile ? new THREE.Vector3(-4.2, 2.8, 6.2 + Z_SHIFT) : new THREE.Vector3(-4.55, 2.35, 4.45 + Z_SHIFT),
+                    target: new THREE.Vector3(-5.15, 0.65, 0.55 + Z_SHIFT)
                 },
                 circuit: {
-                    pos: mobile ? new THREE.Vector3(0.0, 4.9, 6.4) : new THREE.Vector3(0.0, 3.65, 4.35),
-                    target: new THREE.Vector3(0.0, 0.45, 0.15)
+                    pos: mobile ? new THREE.Vector3(0.0, 4.9, 6.4 + Z_SHIFT) : new THREE.Vector3(0.0, 3.65, 4.35 + Z_SHIFT),
+                    target: new THREE.Vector3(0.0, 0.45, 0.15 + Z_SHIFT)
                 },
                 scope: {
-                    pos: mobile ? new THREE.Vector3(4.3, 2.3, 6.2) : new THREE.Vector3(4.75, 1.95, 4.45),
-                    target: new THREE.Vector3(5.65, 1.30, -0.05)
+                    pos: mobile ? new THREE.Vector3(4.3, 2.3, 6.2 + Z_SHIFT) : new THREE.Vector3(4.75, 1.95, 4.45 + Z_SHIFT),
+                    target: new THREE.Vector3(5.65, 1.30, -0.05 + Z_SHIFT)
                 }
             };
             if (!views[view]) return;

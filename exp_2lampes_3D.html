@@ -385,6 +385,20 @@
             for (let y = 0; y <= 512; y += 32) {
                 mCtx.beginPath(); mCtx.moveTo(0, y); mCtx.lineTo(1024, y); mCtx.stroke();
             }
+ mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+            mCtx.lineWidth = 3;
+            mCtx.strokeRect(18, 18, 988, 476);
+
+            mCtx.fillStyle = 'rgba(148, 163, 184, 0.35)';
+            mCtx.font = '600 14px "JetBrains Mono", monospace';
+            mCtx.textAlign = 'left';
+            mCtx.fillText('INDUCTION DE FARADAY • SOLÉNOÏDE (Y1: u_R0 ∝ i₁) & BOBINE INDUITE (Y2: e = −dΦ/dt)', 36, 480);
+
+            mCtx.textAlign = 'right';
+            mCtx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+            mCtx.fillText('© simphysique.tn - chrif.md@gmail.com', 988, 480);
+
+           
 
             mCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
             mCtx.lineWidth = 3;

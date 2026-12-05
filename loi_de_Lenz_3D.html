@@ -26,10 +26,36 @@ h1{font-size:17px;letter-spacing:.02em;margin:0 0 3px;color:#f8fafc}
 .metric strong.pos{color:#4ade80}
 .metric strong.neg{color:#f87171}
 
-.panel{position:absolute;top:calc(var(--header-height) + 14px);right:14px;width:305px;max-height:calc(100vh - var(--header-height) - 28px);overflow-y:auto;background:rgba(15,23,42,.92);border:1px solid rgba(148,163,184,.25);backdrop-filter:blur(12px);border-radius:14px;padding:14px;box-shadow:0 12px 32px #0007;z-index:4;font-size:12px;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+/* Bouton flottant pour réafficher le panneau sur ordinateur */
+.show-panel-fab{
+ position:absolute;
+ top:calc(var(--header-height) + 14px);
+ right:14px;
+ z-index:4;
+ display:none;
+ align-items:center;
+ gap:6px;
+ background:rgba(15,23,42,.92);
+ color:#38bdf8;
+ border:1px solid rgba(56,189,248,.5);
+ backdrop-filter:blur(12px);
+ border-radius:12px;
+ padding:9px 14px;
+ font-size:12px;
+ font-weight:700;
+ cursor:pointer;
+ box-shadow:0 8px 24px #0007;
+ transition:.2s;
+}
+.show-panel-fab:hover{background:#0284c7;color:#fff;border-color:#38bdf8}
+.show-panel-fab.visible{display:flex}
+
+.panel{position:absolute;top:calc(var(--header-height) + 14px);right:14px;width:305px;max-height:calc(100vh - var(--header-height) - 28px);overflow-y:auto;background:rgba(15,23,42,.92);border:1px solid rgba(148,163,184,.25);backdrop-filter:blur(12px);border-radius:14px;padding:14px;box-shadow:0 12px 32px #0007;z-index:4;font-size:12px;touch-action:pan-y;-webkit-overflow-scrolling:touch;transition:transform .28s cubic-bezier(.22,1,.36,1),opacity .22s ease}
+.panel.desktop-hidden{transform:translateX(calc(100% + 24px));opacity:0;pointer-events:none}
 .panel-header{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid #334155}
 .panel h2{font-size:13px;margin:0;color:#38bdf8;text-transform:uppercase;letter-spacing:.05em}
-.drawer-toggle{display:none;background:#0284c7;color:#fff;border:1px solid #38bdf8;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer}
+.drawer-toggle{display:inline-block;background:#1e293b;color:#7dd3fc;border:1px solid rgba(56,189,248,.4);border-radius:8px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer}
+.drawer-toggle:hover{background:#0284c7;color:#fff;border-color:#38bdf8}
 
 .section{margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid rgba(51,65,85,.6)}
 .section:last-child{border-bottom:none;margin-bottom:0;padding-bottom:0}
@@ -45,7 +71,8 @@ button.active{background:#0284c7;border-color:#38bdf8;color:#fff}
 button.full{grid-column:1 / -1}
 .legend{display:flex;gap:10px;font-size:11px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle}
-.hint{position:absolute;bottom:14px;left:16px;padding:8px 14px;border-radius:999px;background:rgba(15,23,42,.85);border:1px solid #334155;color:#94a3b8;font-size:11px;z-index:3;max-width:calc(100vw - 340px)}
+.hint{position:absolute;bottom:14px;left:16px;padding:8px 14px;border-radius:999px;background:rgba(15,23,42,.85);border:1px solid #334155;color:#94a3b8;font-size:11px;z-index:3;max-width:calc(100vw - 340px);transition:max-width .25s}
+.hint.expanded{max-width:calc(100vw - 32px)}
 
 /* Barre d'action rapide flottante visible uniquement sur mobile */
 .mobile-quickbar{display:none}
@@ -62,7 +89,7 @@ button.full{grid-column:1 / -1}
  .metric span{font-size:8.5px;letter-spacing:0}
  .metric strong{font-size:11.5px}
 
- .hint{display:none}
+ .hint,.show-panel-fab{display:none !important}
 
  .mobile-quickbar{
   position:absolute;
@@ -101,11 +128,14 @@ button.full{grid-column:1 / -1}
   border-right:none;
   border-bottom:none;
   padding:10px 14px 18px;
+  transform:none !important;
+  opacity:1 !important;
+  pointer-events:auto !important;
   transition:transform .28s cubic-bezier(.22,1,.36,1);
   z-index:6;
  }
  .panel.collapsed{
-  transform:translateY(calc(100% - 46px));
+  transform:translateY(calc(100% - 46px)) !important;
   overflow:hidden;
  }
  .panel-header{
@@ -113,7 +143,7 @@ button.full{grid-column:1 / -1}
   margin-bottom:10px;
   padding-bottom:8px;
  }
- .drawer-toggle{display:inline-block}
+ .drawer-toggle{background:#0284c7;color:#fff;border-color:#38bdf8;padding:5px 10px}
  button{padding:10px 8px;font-size:12px}
  input[type=range]{height:28px}
 }
@@ -135,6 +165,7 @@ button.full{grid-column:1 / -1}
 <div id="scene"></div>
 
 <header class="topbar">
+    
  <div class="brand">
   <h1>Loi de Lenz-Faraday — 3D</h1>
   <div class="sub">Aimant permanent • Bobine • Résistor R • Galvanomètre à zéro central</div>
@@ -149,16 +180,18 @@ button.full{grid-column:1 / -1}
  </div>
 </header>
 
+<button type="button" class="show-panel-fab" id="btn-show-panel" title="Afficher les commandes">⚙ Commandes</button>
+
 <div class="mobile-quickbar" id="mobile-quickbar">
  <button id="mob-auto-osc">Va-et-vient</button>
  <button id="mob-flip-mag">Inverser N/S</button>
  <button id="mob-reset">Réinitialiser</button>
 </div>
 
-<aside class="panel collapsed" id="ctrl-panel">
+<aside class="panel collapsed desktop-hidden" id="ctrl-panel">
  <div class="panel-header" id="drawer-header">
   <h2>Commandes du Montage</h2>
-  <button type="button" class="drawer-toggle" id="btn-drawer-toggle">▲ Réglages</button>
+  <button type="button" class="drawer-toggle" id="btn-drawer-toggle">✕ Masquer</button>
  </div>
 
  <div class="section">
@@ -218,7 +251,7 @@ button.full{grid-column:1 / -1}
  </div>
 </aside>
 
-<div class="hint">Glissez directement l'aimant ou la bobine sur la paillasse (Shift + glisser pour tourner) • Clic droit / molette : caméra</div>
+<div class="hint" id="hint-bar">Glissez directement l'aimant ou la bobine sur la paillasse (Shift + glisser pour tourner) • Clic droit / molette : caméra</div>
 
 <script>
 (() => {
@@ -247,7 +280,7 @@ button.full{grid-column:1 / -1}
  controls.maxDistance = 24;
  controls.maxPolarAngle = Math.PI / 2 - 0.02;
 
- // Ajustement dynamique de la caméra selon le format d'écran (portrait mobile vs paysage)
+ // Ajustement dynamique de la caméra selon le format d'écran
  function adaptCameraToViewport() {
   const w = container.clientWidth;
   const h = container.clientHeight;
@@ -255,25 +288,22 @@ button.full{grid-column:1 / -1}
   camera.aspect = aspect;
 
   if (aspect < 0.85) {
-   // Smartphone en portrait : élargir le champ et reculer légèrement la caméra
    camera.fov = 52;
    camera.position.set(-0.2, 7.6, 14.5);
    controls.target.set(-0.2, 0.9, 0.3);
   } else if (aspect < 1.2) {
-   // Tablette / petit écran carré
    camera.fov = 45;
    camera.position.set(0.0, 6.8, 12.6);
    controls.target.set(0.0, 1.0, 0.1);
   } else {
-   // Desktop / paysage
    camera.fov = 40;
    camera.position.set(0.2, 6.2, 11.4);
    controls.target.set(0.2, 1.1, 0.0);
   }
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
+  updatePanelToggleLabels();
  }
- adaptCameraToViewport();
 
  // Éclairage
  scene.add(new THREE.AmbientLight(0xdbeafe, 0.72));
@@ -312,8 +342,38 @@ button.full{grid-column:1 / -1}
  const benchTex = new THREE.CanvasTexture(matCanvas);
  benchTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
- const topMesh = new THREE.Mesh(new THREE.BoxGeometry(22, 0.4, 9),
-  new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, metalness: 0.1 }));
+ // Texture pour le bord avant de la paillasse avec l'inscription demandée
+ const edgeCanvas = document.createElement('canvas');
+ edgeCanvas.width = 2048; edgeCanvas.height = 96;
+ const ectx = edgeCanvas.getContext('2d');
+ ectx.fillStyle = '#293548';
+ ectx.fillRect(0, 0, 2048, 96);
+ ectx.fillStyle = '#475569';
+ ectx.fillRect(0, 0, 2048, 6);
+ ectx.fillStyle = '#0f172a';
+ ectx.fillRect(0, 90, 2048, 6);
+ ectx.font = '600 32px Inter, Arial, sans-serif';
+ ectx.fillStyle = '#e2e8f0';
+ ectx.textAlign = 'center';
+ ectx.textBaseline = 'middle';
+ ectx.fillText('© simphysique.tn  -  chrif.md@gmail.com', 1024, 49);
+
+ const edgeTex = new THREE.CanvasTexture(edgeCanvas);
+ edgeTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+ const benchSideMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, metalness: 0.1 });
+ const benchFrontEdgeMat = new THREE.MeshStandardMaterial({ map: edgeTex, roughness: 0.5, metalness: 0.15 });
+ // Ordre des faces BoxGeometry : [+X, -X, +Y, -Y, +Z (face avant), -Z]
+ const benchMaterials = [
+  benchSideMat,
+  benchSideMat,
+  benchSideMat,
+  benchSideMat,
+  benchFrontEdgeMat,
+  benchSideMat
+ ];
+
+ const topMesh = new THREE.Mesh(new THREE.BoxGeometry(22, 0.4, 9), benchMaterials);
  topMesh.position.y = -0.2; topMesh.receiveShadow = true; benchGroup.add(topMesh);
 
  const matMesh = new THREE.Mesh(new THREE.BoxGeometry(19.2, 0.04, 6.2),
@@ -417,7 +477,6 @@ button.full{grid-column:1 / -1}
  );
  magBase.position.set(0, 0.015, 0);
 
- // Zone de saisie élargie invisible pour faciliter le toucher au doigt sur téléphone
  const magHitBox = new THREE.Mesh(
   new THREE.BoxGeometry(magLen + 0.55, magH + 0.45, magW + 0.55),
   new THREE.MeshBasicMaterial({ visible: false })
@@ -474,7 +533,6 @@ button.full{grid-column:1 / -1}
  coilBase.position.y = 0.05; coilBase.castShadow = true; coilBase.receiveShadow = true;
  coilGroup.add(coilBase);
 
- // Zone de saisie tactile élargie pour la bobine
  const coilHitBox = new THREE.Mesh(
   new THREE.BoxGeometry(coilLen + 0.65, coilAxisY + coilRadius + 0.3, coilRadius * 2.6),
   new THREE.MeshBasicMaterial({ visible: false })
@@ -694,7 +752,7 @@ button.full{grid-column:1 / -1}
  }
 
  // =========================================================================
- // 3. ÉTAT PHYSIQUE, TIROIR MOBILE & INTERACTION TACTILE / SOURIS 3D
+ // 3. ÉTAT PHYSIQUE, PANNEAU AFFICHABLE AU BESOIN & INTERACTION 3D
  // =========================================================================
  const state = {
   magX: -2.60,
@@ -711,18 +769,50 @@ button.full{grid-column:1 / -1}
   showArrows: true
  };
 
- // Gestion du tiroir de commandes sur mobile
  const ctrlPanel = document.getElementById('ctrl-panel');
  const drawerHeader = document.getElementById('drawer-header');
  const btnDrawerToggle = document.getElementById('btn-drawer-toggle');
+ const btnShowPanel = document.getElementById('btn-show-panel');
+ const hintBar = document.getElementById('hint-bar');
+updatePanelToggleLabels();
 
- function toggleDrawer() {
-  const isCollapsed = ctrlPanel.classList.toggle('collapsed');
-  btnDrawerToggle.textContent = isCollapsed ? '▲ Réglages' : '▼ Masquer';
+function updatePanelToggleLabels() {
+  const isMobile = window.innerWidth <= 760;
+  if (isMobile) {
+   const isCollapsed = ctrlPanel.classList.contains('collapsed');
+   btnDrawerToggle.textContent = isCollapsed ? '▲ Réglages' : '▼ Masquer';
+   btnShowPanel.classList.remove('visible');
+  } else {
+   const isHidden = ctrlPanel.classList.contains('desktop-hidden');
+   btnDrawerToggle.textContent = '✕ Masquer';
+   btnShowPanel.classList.toggle('visible', isHidden);
+   hintBar.classList.toggle('expanded', isHidden);
+  }
  }
- drawerHeader.addEventListener('click', () => {
-  if (window.innerWidth <= 760) toggleDrawer();
+
+ function togglePanel() {
+  const isMobile = window.innerWidth <= 760;
+  if (isMobile) {
+   ctrlPanel.classList.toggle('collapsed');
+  } else {
+   ctrlPanel.classList.toggle('desktop-hidden');
+  }
+  updatePanelToggleLabels();
+ }
+
+ btnDrawerToggle.addEventListener('click', e => {
+  e.stopPropagation();
+  togglePanel();
  });
+ drawerHeader.addEventListener('click', () => {
+  if (window.innerWidth <= 760) togglePanel();
+ });
+ btnShowPanel.addEventListener('click', () => {
+  ctrlPanel.classList.remove('desktop-hidden');
+  updatePanelToggleLabels();
+ });
+
+ adaptCameraToViewport();
 
  const elMagX = document.getElementById('mag-x');
  const elMagZ = document.getElementById('mag-z');
