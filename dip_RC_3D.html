@@ -95,7 +95,7 @@
                 Câblage
             </button>
             <button onclick="setCameraView('schema')" id="cam-schema" class="cam-btn shrink-0 px-2.5 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
-                Schéma
+                Maquette
             </button>
             <button onclick="setCameraView('psu')" id="cam-psu" class="cam-btn shrink-0 px-2.5 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
                 Alim & K
@@ -131,6 +131,7 @@
             </div>
             <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 <button onclick="autoWireCircuit()" class="shrink-0 px-2 py-1 rounded-lg text-[11px] font-medium bg-sky-600/30 text-sky-200 hover:bg-sky-600/50 active:scale-95 transition border border-sky-500/40">Câbler le circuit</button>
+                <button onclick="autoWireMaquette()" class="shrink-0 px-2 py-1 rounded-lg text-[11px] font-medium bg-emerald-600/30 text-emerald-200 hover:bg-emerald-600/50 active:scale-95 transition border border-emerald-500/40">Câbler via maquette</button>
                 <span class="shrink-0 text-[10px] text-slate-400 px-0.5">Mesurer</span>
                 <button onclick="quickMeasure('R')" class="shrink-0 px-2 py-1 rounded-lg text-[11px] font-mono-tech bg-slate-800/80 text-amber-300 hover:bg-slate-700 active:scale-95 transition border border-slate-700">uR</button>
                 <button onclick="quickMeasure('C')" class="shrink-0 px-2 py-1 rounded-lg text-[11px] font-mono-tech bg-slate-800/80 text-cyan-300 hover:bg-slate-700 active:scale-95 transition border border-slate-700">uC</button>
@@ -152,6 +153,9 @@
     </div>
 
     <script>
+        window.addEventListener('error', (ev) => {
+            console.error(ev.error || ev.message);
+        });
         const capOptions_uF = [0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 10.0];
 
         const state = {
@@ -419,8 +423,47 @@
 
         function createBenchCircuitDiagram() {
             const group = new THREE.Group();
-            group.position.set(0.0, 0.043, 1.85);
+            group.position.set(0.0, 0.042, 1.92);
 
+            const boardW = 3.55;
+            const boardD = 2.66;
+            const boardH = 0.095;
+
+            // Socle épais de la maquette didactique posée sur la paillasse
+            const baseMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.42, metalness: 0.35 });
+            const boardMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(boardW, boardH, boardD),
+                baseMat
+            );
+            boardMesh.position.y = boardH / 2;
+            boardMesh.receiveShadow = true;
+            boardMesh.castShadow = true;
+            group.add(boardMesh);
+
+            // Cadre chanfreiné en aluminium brossé autour de la maquette
+            const frameMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35, metalness: 0.65 });
+            const rimT = 0.04;
+            const rimH = boardH + 0.014;
+            const frontRim = new THREE.Mesh(new THREE.BoxGeometry(boardW + rimT * 2, rimH, rimT), frameMat);
+            frontRim.position.set(0, rimH / 2, boardD / 2 + rimT / 2);
+            const backRim = new THREE.Mesh(new THREE.BoxGeometry(boardW + rimT * 2, rimH, rimT), frameMat);
+            backRim.position.set(0, rimH / 2, -boardD / 2 - rimT / 2);
+            const leftRim = new THREE.Mesh(new THREE.BoxGeometry(rimT, rimH, boardD), frameMat);
+            leftRim.position.set(-boardW / 2 - rimT / 2, rimH / 2, 0);
+            const rightRim = new THREE.Mesh(new THREE.BoxGeometry(rimT, rimH, boardD), frameMat);
+            rightRim.position.set(boardW / 2 + rimT / 2, rimH / 2, 0);
+            group.add(frontRim, backRim, leftRim, rightRim);
+
+            // Pieds antidérapants sous la maquette
+            const footGeo = new THREE.CylinderGeometry(0.07, 0.08, 0.02, 16);
+            const footMat = new THREE.MeshStandardMaterial({ color: 0x020617, roughness: 0.8 });
+            [[-1.62, -1.18], [1.62, -1.18], [-1.62, 1.18], [1.62, 1.18]].forEach(([fx, fz]) => {
+                const foot = new THREE.Mesh(footGeo, footMat);
+                foot.position.set(fx, 0.01, fz);
+                group.add(foot);
+            });
+
+            // Sérigraphie haute définition de la platine de la maquette
             const canvas = document.createElement('canvas');
             canvas.width = 1024;
             canvas.height = 768;
@@ -428,65 +471,74 @@
             const tex = new THREE.CanvasTexture(canvas);
             tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
+            // Conversion coordonnées canvas (1024x768) -> coordonnées locales 3D sur la face supérieure
+            const toLocalX = (cx) => ((cx / 1024) - 0.5) * boardW;
+            const toLocalZ = (cy) => ((cy / 768) - 0.5) * boardD;
+
+            // Coordonnées géométriques du circuit sur la platine
+            const xLeft = 215;    // Branche générateur E (borne 1)
+            const xMid = 512;     // Branche centrale K - D - R - A - C - B
+            const xRight = 810;   // Branche décharge (borne 2)
+
+            const yTop = 148;     // Ligne supérieure bornes 1 et 2
+            const yD = 212;       // Point D (pivot de K)
+            const yY1 = 212;      // Ligne borne Y1
+            const yRTop = 262;    // Haut résistance R
+            const yRBot = 372;    // Bas résistance R
+            const yA = 430;       // Nœud A (Masse)
+            const yCTop = 488;    // Armature supérieure de C
+            const yCBot = 510;    // Armature inférieure de C
+            const yB = 640;       // Nœud B (ligne inférieure)
+
             function redrawCircuitDiagram() {
-                // Fond noir profond
-                ctx.fillStyle = '#050811';
+                ctx.fillStyle = '#070c18';
                 ctx.fillRect(0, 0, 1024, 768);
 
-                // Bordure lumineuse
-                ctx.strokeStyle = '#38bdf8';
-                ctx.lineWidth = 6;
-                ctx.strokeRect(10, 10, 1004, 748);
+                // Grille technique discrète de circuit imprimé
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.07)';
+                ctx.lineWidth = 1;
+                for (let gx = 32; gx < 1024; gx += 32) {
+                    ctx.beginPath(); ctx.moveTo(gx, 58); ctx.lineTo(gx, 768); ctx.stroke();
+                }
+                for (let gy = 64; gy < 768; gy += 32) {
+                    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(1024, gy); ctx.stroke();
+                }
 
-                // Bandeau titre sombre en haut
+                // Bandeau titre de la maquette
                 ctx.fillStyle = '#0f172a';
-                ctx.fillRect(14, 14, 996, 44);
-                ctx.strokeStyle = '#1e293b';
-                ctx.lineWidth = 2;
+                ctx.fillRect(0, 0, 1024, 56);
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 3;
                 ctx.beginPath();
-                ctx.moveTo(14, 58);
-                ctx.lineTo(1010, 58);
+                ctx.moveTo(0, 56);
+                ctx.lineTo(1024, 56);
                 ctx.stroke();
 
                 ctx.fillStyle = '#f8fafc';
                 ctx.font = 'bold 21px "Inter", sans-serif';
                 ctx.textAlign = 'center';
-                ctx.fillText('SCHÉMA DU MONTAGE EXPÉRIMENTAL — DIPÔLE RC', 512, 43);
+                ctx.fillText('MAQUETTE 3D DU SCHÉMA EXPÉRIMENTAL — BORNES CONNECTABLES', 512, 36);
 
-                // Coordonnées géométriques du schéma
-                const xLeft = 240;    // Branche générateur E (borne 1)
-                const xMid = 510;     // Branche centrale K - D - R - A - C - B
-                const xRight = 780;   // Branche décharge (borne 2)
-
-                const yTop = 145;     // Ligne supérieure bornes 1 et 2
-                const yD = 205;       // Point D (pivot de K)
-                const yRTop = 250;    // Haut résistance R
-                const yRBot = 370;    // Bas résistance R
-                const yA = 425;       // Nœud A (Masse)
-                const yCTop = 485;    // Armature supérieure de C
-                const yCBot = 505;    // Armature inférieure de C
-                const yB = 640;       // Nœud B (ligne inférieure)
-
-                // Conducteurs principaux en blanc/gris clair haute visibilité
-                ctx.strokeStyle = '#e2e8f0';
-                ctx.lineWidth = 4;
+                // Pistes sérigraphiées du circuit
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 4.5;
                 ctx.lineCap = 'round';
                 ctx.lineJoin = 'round';
 
-                // 1. Fil gauche (borne 1 -> générateur -> bas -> B)
+                // 1. Branche générateur E (borne 1)
                 ctx.beginPath();
                 ctx.moveTo(xLeft, yTop);
-                ctx.lineTo(410, yTop);
+                ctx.lineTo(412, yTop);
                 ctx.moveTo(xLeft, yTop);
-                ctx.lineTo(xLeft, 335);
-                ctx.moveTo(xLeft, 435);
+                ctx.lineTo(xLeft, 332);
+                ctx.moveTo(xLeft, 438);
                 ctx.lineTo(xLeft, yB);
                 ctx.lineTo(xRight, yB);
                 ctx.stroke();
 
-                // 2. Fil droit (borne 2 -> bas -> B)
+                // 2. Branche décharge (borne 2)
                 ctx.beginPath();
-                ctx.moveTo(610, yTop);
+                ctx.moveTo(612, yTop);
                 ctx.lineTo(xRight, yTop);
                 ctx.lineTo(xRight, yB);
                 ctx.stroke();
@@ -501,169 +553,160 @@
                 ctx.lineTo(xMid, yB);
                 ctx.stroke();
 
-                // 4. Générateur idéal de tension E (cercle + flèche E à gauche)
+                // 4. Symbole Générateur idéal E
                 ctx.fillStyle = '#0f172a';
                 ctx.strokeStyle = '#fbbf24';
                 ctx.lineWidth = 4.5;
                 ctx.beginPath();
-                ctx.arc(xLeft, 385, 50, 0, Math.PI * 2);
+                ctx.arc(xLeft, 385, 48, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.stroke();
 
-                // Flèche tension E à gauche du cercle
-                drawArrow(ctx, xLeft - 72, 435, xLeft - 72, 335, '#fbbf24', 4.5, 14);
+                drawArrow(ctx, xLeft - 68, 435, xLeft - 68, 335, '#fbbf24', 4.5, 13);
                 ctx.fillStyle = '#fbbf24';
-                ctx.font = 'bold 30px "Inter", sans-serif';
+                ctx.font = 'bold 28px "Inter", sans-serif';
                 ctx.textAlign = 'right';
-                ctx.fillText('E', xLeft - 86, 395);
+                ctx.fillText('E', xLeft - 80, 395);
 
-                // 5. Commutateur K (plots 1, 2 et lame mobile depuis D)
+                // Pastilles + et - autour du générateur E
+                ctx.fillStyle = '#ef4444';
+                ctx.font = 'bold 22px "JetBrains Mono", monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText('+E', xLeft, 240);
+                ctx.fillStyle = '#94a3b8';
+                ctx.fillText('−', xLeft, 535);
+
+                // 5. Commutateur K (indication de position)
                 const isPos1 = state.switchK.position === 1;
                 ctx.fillStyle = '#f8fafc';
-                ctx.beginPath(); ctx.arc(410, yTop, 8, 0, Math.PI * 2); ctx.fill();
-                ctx.beginPath(); ctx.arc(610, yTop, 8, 0, Math.PI * 2); ctx.fill();
-                ctx.beginPath(); ctx.arc(xMid, yD, 7, 0, Math.PI * 2); ctx.fill();
+                ctx.font = 'bold 26px "Inter", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('K', xMid, 98);
 
-                // Lame de K
-                ctx.strokeStyle = isPos1 ? '#f87171' : '#38bdf8';
-                ctx.lineWidth = 6;
+                ctx.font = 'bold 22px "JetBrains Mono", monospace';
+                ctx.fillStyle = isPos1 ? '#f87171' : '#94a3b8';
+                ctx.fillText('1', 376, 130);
+                ctx.fillStyle = !isPos1 ? '#38bdf8' : '#94a3b8';
+                ctx.fillText('2', 648, 130);
+
+                // Liaison visuelle de commutation sur la sérigraphie
+                ctx.strokeStyle = isPos1 ? 'rgba(248, 113, 113, 0.55)' : 'rgba(56, 189, 248, 0.55)';
+                ctx.lineWidth = 5;
+                ctx.setLineDash([8, 6]);
                 ctx.beginPath();
                 ctx.moveTo(xMid, yD);
-                ctx.lineTo(isPos1 ? 410 : 610, yTop);
+                ctx.lineTo(isPos1 ? 412 : 612, yTop);
                 ctx.stroke();
-
-                ctx.fillStyle = '#f8fafc';
-                ctx.font = 'bold 28px "Inter", sans-serif';
-                ctx.textAlign = 'center';
-                ctx.fillText('K', xMid, 102);
-
-                ctx.font = 'bold 24px "JetBrains Mono", monospace';
-                ctx.fillStyle = isPos1 ? '#f87171' : '#94a3b8';
-                ctx.fillText('1', 385, 132);
-                ctx.fillStyle = !isPos1 ? '#38bdf8' : '#94a3b8';
-                ctx.fillText('2', 635, 132);
+                ctx.setLineDash([]);
 
                 // Label point D
-                ctx.fillStyle = '#f8fafc';
-                ctx.font = 'bold 28px "Inter", sans-serif';
+                ctx.fillStyle = '#facc15';
+                ctx.font = 'bold 26px "Inter", sans-serif';
                 ctx.textAlign = 'right';
-                ctx.fillText('D', xMid - 18, yD + 8);
+                ctx.fillText('D', xMid - 34, yD + 8);
 
-                // 6. Résistance R (rectangle sombre à contour cyan lumineux)
-                ctx.fillStyle = '#0c192c';
-                ctx.strokeStyle = '#38bdf8';
+                // 6. Symbole normalisé Résistance R (rectangle CEI)
+                ctx.fillStyle = '#0f172a';
+                ctx.strokeStyle = '#c084fc';
                 ctx.lineWidth = 4.5;
-                ctx.fillRect(xMid - 34, yRTop, 68, yRBot - yRTop);
-                ctx.strokeRect(xMid - 34, yRTop, 68, yRBot - yRTop);
+                ctx.fillRect(xMid - 24, yRTop, 48, yRBot - yRTop);
+                ctx.strokeRect(xMid - 24, yRTop, 48, yRBot - yRTop);
 
                 ctx.fillStyle = '#c084fc';
-                ctx.font = 'bold 34px "Inter", sans-serif';
+                ctx.font = 'bold 32px "Inter", sans-serif';
                 ctx.textAlign = 'left';
-                ctx.fillText('R', xMid + 52, (yRTop + yRBot) / 2 + 12);
+                ctx.fillText('R', xMid + 44, (yRTop + yRBot) / 2 + 10);
 
-                // Flèche tension u_DA (vers le haut, à gauche de R)
-                drawArrow(ctx, xMid - 64, yRBot - 5, xMid - 64, yRTop + 5, '#38bdf8', 4.5, 14);
+                drawArrow(ctx, xMid - 64, yRBot - 4, xMid - 64, yRTop + 4, '#38bdf8', 4, 13);
                 ctx.fillStyle = '#f8fafc';
-                ctx.font = 'bold 25px "Inter", sans-serif';
+                ctx.font = 'bold 23px "Inter", sans-serif';
                 ctx.textAlign = 'right';
-                ctx.fillText('u', xMid - 110, (yRTop + yRBot) / 2 + 6);
-                ctx.font = 'bold 18px "Inter", sans-serif';
-                ctx.fillText('DA', xMid - 82, (yRTop + yRBot) / 2 + 14);
+                ctx.fillText('uDA', xMid - 76, (yRTop + yRBot) / 2 + 8);
 
-                // 7. Flèche courant i et Nœud A + Masse
-                drawArrow(ctx, xMid, yRBot + 4, xMid, yA - 12, '#facc15', 4, 11);
+                // 7. Courant i et Nœud A (Masse)
+                drawArrow(ctx, xMid, yRBot + 4, xMid, yA - 24, '#facc15', 4, 10);
                 ctx.fillStyle = '#facc15';
-                ctx.font = 'bold 24px "Inter", sans-serif';
+                ctx.font = 'bold 22px "Inter", sans-serif';
                 ctx.textAlign = 'left';
-                ctx.fillText('i', xMid + 16, yRBot + 26);
+                ctx.fillText('i', xMid + 16, yRBot + 24);
 
-                // Point A et symbole de masse
-                ctx.fillStyle = '#f8fafc';
-                ctx.beginPath(); ctx.arc(xMid, yA, 7, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#34d399';
                 ctx.textAlign = 'right';
-                ctx.font = 'bold 28px "Inter", sans-serif';
-                ctx.fillText('A', xMid - 18, yA + 10);
+                ctx.font = 'bold 26px "Inter", sans-serif';
+                ctx.fillText('A', xMid - 34, yA + 10);
 
                 // Symbole masse à droite de A
-                ctx.strokeStyle = '#cbd5e1';
+                ctx.strokeStyle = '#4ade80';
                 ctx.lineWidth = 4;
                 ctx.beginPath();
                 ctx.moveTo(xMid, yA);
-                ctx.lineTo(xMid + 115, yA);
-                ctx.moveTo(xMid + 115, yA - 22);
-                ctx.lineTo(xMid + 115, yA + 22);
-                ctx.moveTo(xMid + 127, yA - 14);
-                ctx.lineTo(xMid + 127, yA + 14);
-                ctx.moveTo(xMid + 139, yA - 6);
-                ctx.lineTo(xMid + 139, yA + 6);
+                ctx.lineTo(xMid + 110, yA);
+                ctx.moveTo(xMid + 110, yA - 20);
+                ctx.lineTo(xMid + 110, yA + 20);
+                ctx.moveTo(xMid + 122, yA - 13);
+                ctx.lineTo(xMid + 122, yA + 13);
+                ctx.moveTo(xMid + 134, yA - 6);
+                ctx.lineTo(xMid + 134, yA + 6);
                 ctx.stroke();
 
-                // 8. Condensateur C (deux armatures parallèles émeraude lumineux)
+                // 8. Symbole normalisé Condensateur C (deux armatures parallèles)
                 ctx.strokeStyle = '#34d399';
-                ctx.lineWidth = 6;
+                ctx.lineWidth = 5;
                 ctx.beginPath();
-                ctx.moveTo(xMid - 44, yCTop);
-                ctx.lineTo(xMid + 44, yCTop);
-                ctx.moveTo(xMid - 44, yCBot);
-                ctx.lineTo(xMid + 44, yCBot);
+                ctx.moveTo(xMid - 42, yCTop);
+                ctx.lineTo(xMid + 42, yCTop);
+                ctx.moveTo(xMid - 42, yCBot);
+                ctx.lineTo(xMid + 42, yCBot);
                 ctx.stroke();
 
                 ctx.fillStyle = '#34d399';
-                ctx.font = 'bold 34px "Inter", sans-serif';
+                ctx.font = 'bold 32px "Inter", sans-serif';
                 ctx.textAlign = 'left';
-                ctx.fillText('C', xMid + 60, (yCTop + yCBot) / 2 + 12);
+                ctx.fillText('C', xMid + 54, (yCTop + yCBot) / 2 + 12);
 
-                // Flèche tension u_AB (vers le haut, de B vers A, à gauche de C)
-                drawArrow(ctx, xMid - 64, yB - 18, xMid - 64, yA + 18, '#38bdf8', 4.5, 14);
+                drawArrow(ctx, xMid - 64, yB - 22, xMid - 64, yA + 22, '#38bdf8', 4, 13);
                 ctx.fillStyle = '#f8fafc';
-                ctx.font = 'bold 25px "Inter", sans-serif';
+                ctx.font = 'bold 23px "Inter", sans-serif';
                 ctx.textAlign = 'right';
-                ctx.fillText('u', xMid - 110, 565);
-                ctx.font = 'bold 18px "Inter", sans-serif';
-                ctx.fillText('AB', xMid - 82, 573);
+                ctx.fillText('uAB', xMid - 76, 568);
 
                 // 9. Point B en bas
-                ctx.fillStyle = '#f8fafc';
-                ctx.beginPath(); ctx.arc(xMid, yB, 7, 0, Math.PI * 2); ctx.fill();
-                ctx.font = 'bold 28px "Inter", sans-serif';
+                ctx.fillStyle = '#60a5fa';
+                ctx.font = 'bold 26px "Inter", sans-serif';
                 ctx.textAlign = 'center';
-                ctx.fillText('B', xMid, yB + 36);
+                ctx.fillText('B', xMid, yB + 48);
 
                 // 10. Entrées oscilloscope Y1 (en D) et Y2 (en B)
-                const yY1 = 225;
-                ctx.strokeStyle = '#cbd5e1';
+                ctx.strokeStyle = '#facc15';
                 ctx.lineWidth = 3.5;
                 ctx.beginPath();
-                ctx.moveTo(xMid, yY1);
+                ctx.moveTo(xMid + 26, yY1);
                 ctx.lineTo(845, yY1);
                 ctx.stroke();
-                drawArrow(ctx, 815, yY1, 855, yY1, '#4ade80', 3.5, 13);
+                drawArrow(ctx, 815, yY1, 855, yY1, '#facc15', 3.5, 12);
 
-                ctx.fillStyle = '#c084fc';
-                ctx.font = 'bold 30px "Inter", sans-serif';
+                ctx.fillStyle = '#facc15';
+                ctx.font = 'bold 28px "Inter", sans-serif';
                 ctx.textAlign = 'left';
-                ctx.fillText('Y', 868, yY1 + 10);
-                ctx.font = 'bold 20px "Inter", sans-serif';
-                ctx.fillText('1', 888, yY1 + 18);
+                ctx.fillText('Y1', 908, yY1 + 10);
 
-                ctx.strokeStyle = '#cbd5e1';
+                ctx.strokeStyle = '#22d3ee';
+                ctx.lineWidth = 3.5;
                 ctx.beginPath();
                 ctx.moveTo(xRight, yB);
-                ctx.lineTo(885, yB);
+                ctx.lineTo(860, yB);
                 ctx.stroke();
-                drawArrow(ctx, 855, yB, 895, yB, '#4ade80', 3.5, 13);
+                drawArrow(ctx, 830, yB, 870, yB, '#22d3ee', 3.5, 12);
 
-                ctx.fillStyle = '#34d399';
-                ctx.font = 'bold 30px "Inter", sans-serif';
-                ctx.fillText('Y', 908, yB + 10);
-                ctx.font = 'bold 20px "Inter", sans-serif';
-                ctx.fillText('2', 928, yB + 18);
+                ctx.fillStyle = '#22d3ee';
+                ctx.font = 'bold 28px "Inter", sans-serif';
+                ctx.fillText('Y2', 918, yB + 10);
 
-                // Légende synthétique en bas de la fiche
+                // Légende en bas de la maquette
                 ctx.fillStyle = '#94a3b8';
-                ctx.font = '600 18px "JetBrains Mono", monospace';
+                ctx.font = '600 17px "JetBrains Mono", monospace';
                 ctx.textAlign = 'center';
-                ctx.fillText('Masse en A  •  Voie Y1 : uDA = uR  •  Voie Y2 (inversée) : -uBA = uAB = uC', 512, 725);
+                ctx.fillText('Reliez les bornes 3D de la maquette aux dipôles E, K, R, C et à l’oscilloscope', 512, 738);
 
                 tex.needsUpdate = true;
             }
@@ -671,29 +714,62 @@
             redrawCircuitDiagram();
             schemaMeshes.redraw = redrawCircuitDiagram;
 
-            // Plaquette sombre posée sur la paillasse
-            const boardMesh = new THREE.Mesh(
-                new THREE.BoxGeometry(3.45, 0.016, 2.58),
-                new THREE.MeshStandardMaterial({ color: 0x050811, roughness: 0.35 })
-            );
-            boardMesh.position.y = 0.008;
-            boardMesh.receiveShadow = true;
-            boardMesh.castShadow = true;
-            group.add(boardMesh);
-
             const facePlane = new THREE.Mesh(
-                new THREE.PlaneGeometry(3.40, 2.54),
-                new THREE.MeshStandardMaterial({ map: tex, roughness: 0.32, metalness: 0.05 })
+                new THREE.PlaneGeometry(boardW, boardD),
+                new THREE.MeshStandardMaterial({ map: tex, roughness: 0.34, metalness: 0.08 })
             );
             facePlane.rotation.x = -Math.PI / 2;
-            facePlane.position.y = 0.017;
+            facePlane.position.y = boardH + 0.001;
             facePlane.receiveShadow = true;
             group.add(facePlane);
+
+            // --- COMPOSANTS 3D EN RELIEF SUR LA MAQUETTE ---
+            const reliefY = boardH + 0.002;
+
+            // Symboles normalisés R et C dessinés directement sur la sérigraphie de la maquette
+
+            // 3. Mini-commutateur 3D K synchronisé sur la maquette
+            const miniKGroup = new THREE.Group();
+            miniKGroup.position.set(toLocalX(xMid), reliefY + 0.025, toLocalZ(yD));
+            const miniBlade = new THREE.Mesh(
+                new THREE.BoxGeometry(0.032, 0.026, 0.36),
+                new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.85, roughness: 0.2 })
+            );
+            miniBlade.position.set(0, 0.015, -0.17);
+            miniBlade.castShadow = true;
+            miniKGroup.add(miniBlade);
+            group.add(miniKGroup);
+            schemaMeshes.miniBladePivot = miniKGroup;
+
+            // --- BORNES BANANES 3D VERTICALES IMPLANTÉES SUR LA MAQUETTE ---
+            const addBoardSocket = (id, cx, cy, colorHex, label, shortName) => {
+                const sock = createBananaSocket(colorHex);
+                sock.rotation.x = -Math.PI / 2; // Douille verticale pointant vers le haut (+Y)
+                sock.position.set(toLocalX(cx), boardH, toLocalZ(cy));
+                group.add(sock);
+                registerSocket(id, sock, { label, shortName });
+            };
+
+            // Bornes du générateur E sur la maquette
+            addBoardSocket('mEPos', xLeft, 282, 0xef4444, 'Maquette · Borne +E', 'Maq +E');
+            addBoardSocket('mENeg', xLeft, 488, 0x0f172a, 'Maquette · Borne −E', 'Maq −E');
+
+            // Bornes du commutateur K sur la maquette (Plot 1, Plot 2, Point D)
+            addBoardSocket('mK1', 412, yTop, 0xef4444, 'Maquette · Plot K(1)', 'Maq K·1');
+            addBoardSocket('mK2', 612, yTop, 0x38bdf8, 'Maquette · Plot K(2)', 'Maq K·2');
+            addBoardSocket('mD', xMid, yD, 0xfacc15, 'Maquette · Borne D', 'Maq D');
+
+            // Nœud A (Masse) et Nœud B sur la maquette
+            addBoardSocket('mA', xMid, yA, 0x16a34a, 'Maquette · Borne A (Masse)', 'Maq A');
+            addBoardSocket('mB', xMid, yB, 0x3b82f6, 'Maquette · Borne B', 'Maq B');
+
+            // Bornes d'acquisition Y1 et Y2 sur la maquette
+            addBoardSocket('mY1', 875, yY1, 0xfacc15, 'Maquette · Borne Y1', 'Maq Y1');
+            addBoardSocket('mY2', 885, yB, 0x22d3ee, 'Maquette · Borne Y2', 'Maq Y2');
 
             scene.add(group);
             return group;
         }
-        createBenchCircuitDiagram();
 
         const interactiveButtons = [];
         const interactiveKnobs = [];
@@ -944,7 +1020,7 @@
         // =====================================================================
         // CÂBLAGE LIBRE — REGISTRE DES BORNES (douilles bananes et BNC)
         // =====================================================================
-        const SOCKET_IDS = ['psuPos', 'psuCom', 'kPos1', 'kPos2', 'kCom', 'rD', 'rA', 'cA', 'cB', 'ch1', 'ch2', 'gnd'];
+        const SOCKET_IDS = ['psuPos', 'psuCom', 'kPos1', 'kPos2', 'kCom', 'rD', 'rA', 'cA', 'cB', 'ch1', 'ch2', 'gnd', 'mEPos', 'mENeg', 'mK1', 'mK2', 'mD', 'mA', 'mB', 'mY1', 'mY2'];
         const socketRegistry = {};
         const socketHitMeshes = [];
 
@@ -1034,6 +1110,7 @@
         // --- 1. ALIMENTATION STABILISÉE (SOURCE E) ---
         const psuMeshes = {};
         const sockets = {};
+        const schemaBoardObject = createBenchCircuitDiagram();
         const psuCanvas = document.createElement('canvas');
         psuCanvas.width = 512;
         psuCanvas.height = 256;
@@ -1319,9 +1396,14 @@
                 trigger: () => {
                     const nextPos = state.switchK.position === 1 ? 2 : 1;
                     triggerSwitchCommutation(nextPos);
-                    showToast(nextPos === 1
-                        ? `K → Position 1 : Charge du condensateur C (E = ${getSourceE().toFixed(2)} V, τ = ${(getTau() * 1000).toFixed(2)} ms)`
-                        : `K → Position 2 : Décharge du condensateur C dans R (τ = ${(getTau() * 1000).toFixed(2)} ms)`);
+                    const sol = getSolution(currentEpoch());
+                    if (nextPos === 1 && state.psu.power && sol.Veq < 0.05) {
+                        showToast('K → Position 1, mais le circuit est ouvert : vérifiez les câbles entre Alim, K, R et C');
+                    } else {
+                        showToast(nextPos === 1
+                            ? `K → Position 1 : Charge du condensateur C (E = ${getSourceE().toFixed(2)} V, τ = ${(getTau() * 1000).toFixed(2)} ms)`
+                            : `K → Position 2 : Décharge du condensateur C dans R (τ = ${(getTau() * 1000).toFixed(2)} ms)`);
+                    }
                 }
             };
             interactiveButtons.push({
@@ -2060,10 +2142,10 @@
 
         function pickAutoColor(a, b) {
             const has = (id) => a === id || b === id;
-            if (has('psuPos')) return CABLE_PALETTE.rouge;
-            if (has('psuCom') || has('gnd')) return CABLE_PALETTE.noir;
-            if (has('ch1')) return CABLE_PALETTE.jaune;
-            if (has('ch2')) return 0x22d3ee;
+            if (has('psuPos') || has('mEPos') || has('mK1')) return CABLE_PALETTE.rouge;
+            if (has('psuCom') || has('gnd') || has('mENeg') || has('mA')) return CABLE_PALETTE.noir;
+            if (has('ch1') || has('mY1') || has('mD')) return CABLE_PALETTE.jaune;
+            if (has('ch2') || has('mY2') || has('mB') || has('mK2')) return 0x22d3ee;
             return AUTO_CYCLE[cables.length % AUTO_CYCLE.length];
         }
 
@@ -2080,8 +2162,9 @@
                 { g: psuObject,   hx: 1.43, hz: 0.98 },
                 { g: kObject,     hx: 0.90, hz: 0.67 },
                 { g: rObject,     hx: 1.03, hz: 0.70 },
-                { g: cObject,     hx: 1.03, hz: 0.70 },
-                { g: scopeObject, hx: 2.18, hz: 1.12 }
+                { g: cObject,           hx: 1.03, hz: 0.70 },
+                { g: scopeObject,       hx: 2.18, hz: 1.12 },
+                { g: schemaBoardObject, hx: 1.82, hz: 1.38 }
             ].map(f => ({
                 cx: f.g.position.x, cz: f.g.position.z,
                 c: Math.cos(f.g.rotation.y), s: Math.sin(f.g.rotation.y),
@@ -2239,14 +2322,22 @@
             const offB = rb.attach + slotB * 0.10;
             const tipA = fa.pos.clone().addScaledVector(fa.dir, offA - 0.035 + lenA);
             const tipB = fb.pos.clone().addScaledVector(fb.dir, offB - 0.035 + lenB);
-            const exitA = tipA.clone().addScaledVector(fa.dir, 0.34);
-            const exitB = tipB.clone().addScaledVector(fb.dir, 0.34);
+            const vertA = fa.dir.y > 0.7;
+            const vertB = fb.dir.y > 0.7;
+            const exitA = vertA
+                ? new THREE.Vector3(tipA.x, 0.12, tipA.z + (tipA.z >= 1.92 ? 1.55 : -1.55))
+                : tipA.clone().addScaledVector(fa.dir, 0.34);
+            const exitB = vertB
+                ? new THREE.Vector3(tipB.x, 0.12, tipB.z + (tipB.z >= 1.92 ? 1.55 : -1.55))
+                : tipB.clone().addScaledVector(fb.dir, 0.34);
             const floorY = 0.088 + (idx % 5) * 0.034;
             const path = findPath2D(exitA.x, exitA.z, exitB.x, exitB.z).pts;
 
             const raw = [tipA.clone()];
-            const nearA = tipA.clone().addScaledVector(fa.dir, 0.14);
-            nearA.y = THREE.MathUtils.lerp(tipA.y, floorY, 0.35);
+            const nearA = vertA
+                ? tipA.clone().add(new THREE.Vector3(0, 0.24, 0))
+                : tipA.clone().addScaledVector(fa.dir, 0.14);
+            if (!vertA) nearA.y = THREE.MathUtils.lerp(tipA.y, floorY, 0.35);
             raw.push(nearA);
             path.forEach((p, k) => {
                 let y = floorY;
@@ -2254,8 +2345,10 @@
                 if (k === path.length - 1) y = THREE.MathUtils.lerp(tipB.y, floorY, 0.8);
                 raw.push(new THREE.Vector3(p[0], y, p[1]));
             });
-            const nearB = tipB.clone().addScaledVector(fb.dir, 0.14);
-            nearB.y = THREE.MathUtils.lerp(tipB.y, floorY, 0.35);
+            const nearB = vertB
+                ? tipB.clone().add(new THREE.Vector3(0, 0.24, 0))
+                : tipB.clone().addScaledVector(fb.dir, 0.14);
+            if (!vertB) nearB.y = THREE.MathUtils.lerp(tipB.y, floorY, 0.35);
             raw.push(nearB);
             raw.push(tipB.clone());
 
@@ -2404,6 +2497,34 @@
             showToast('Tous les câbles ont été retirés');
         }
 
+        // Raccourci : relie chaque dipôle (E, K, R, C, oscillo) aux bornes 3D de la maquette
+        function autoWireMaquette() {
+            cables.length = 0;
+            [
+                ['psuPos', 'mEPos', CABLE_PALETTE.rouge],
+                ['mEPos',  'mK1',   CABLE_PALETTE.rouge],
+                ['psuCom', 'mENeg', CABLE_PALETTE.noir],
+                ['mENeg',  'mB',    CABLE_PALETTE.noir],
+                ['kPos1',  'mK1',   CABLE_PALETTE.rouge],
+                ['kPos2',  'mK2',   CABLE_PALETTE.bleu],
+                ['mK2',    'mB',    CABLE_PALETTE.bleu],
+                ['kCom',   'mD',    CABLE_PALETTE.jaune],
+                ['rD',     'mD',    CABLE_PALETTE.jaune],
+                ['rA',     'mA',    CABLE_PALETTE.vert],
+                ['cA',     'mA',    CABLE_PALETTE.vert],
+                ['cB',     'mB',    CABLE_PALETTE.bleu],
+                ['gnd',    'mA',    CABLE_PALETTE.noir],
+                ['ch1',    'mY1',   CABLE_PALETTE.jaune],
+                ['ch2',    'mY2',   0x22d3ee]
+            ].forEach(([a, b, col]) => tryAddCableRaw(a, b, col));
+            state.scope.ch1Enabled = true;
+            state.scope.ch2Enabled = true;
+            state.scope.ch1Invert = false;
+            state.scope.ch2Invert = true;
+            afterCablesChanged();
+            showToast('Tous les dipôles et voies sont connectés aux bornes 3D de la maquette');
+        }
+
         // Raccourci : pose les cinq câbles du circuit de charge / décharge du schéma.
         function autoWireCircuit() {
             removeCablesWhere(c => !(isScopeInput(c.a) || isScopeInput(c.b) || c.a === 'gnd' || c.b === 'gnd'));
@@ -2546,6 +2667,9 @@
             const union = (a, b) => { const ra = find(a), rb = find(b); if (ra !== rb) parent[ra] = rb; };
             cables.forEach(c => union(c.a, c.b));
             union('kCom', state.switchK.position === 1 ? 'kPos1' : 'kPos2');
+            union('mD', state.switchK.position === 1 ? 'mK1' : 'mK2');
+            union('mD', 'mY1');
+            union('mB', 'mY2');
             const net = {};
             SOCKET_IDS.forEach(id => { net[id] = find(id); });
             return net;
@@ -2734,7 +2858,7 @@
         }
 
         // ---------- Noms des points et état des voies ----------
-        const DIPOLE_TERMINAL_NAME = { rD: 'D', rA: 'A', cA: 'A', cB: 'B' };
+        const DIPOLE_TERMINAL_NAME = { rD: 'D', rA: 'A', cA: 'A', cB: 'B', mD: 'D', mA: 'A', mB: 'B', mY1: 'D', mY2: 'B' };
 
         function netLabelFor(net, id) {
             const letters = [];
@@ -3322,6 +3446,10 @@
                 const targetYaw = state.switchK.position === 1 ? -0.34 : 0.34;
                 switchMeshes.leverPivot.rotation.y += (targetYaw - switchMeshes.leverPivot.rotation.y) * 0.25;
             }
+            if (schemaMeshes.miniBladePivot) {
+                const targetMiniYaw = state.switchK.position === 1 ? 0.62 : -0.62;
+                schemaMeshes.miniBladePivot.rotation.y += (targetMiniYaw - schemaMeshes.miniBladePivot.rotation.y) * 0.25;
+            }
 
             if (scopeMeshes.knobVDiv && scopeMeshes.knobTDiv && scopeMeshes.knobVPos && scopeMeshes.knobTrig) {
                 scopeMeshes.knobVDiv.rotation.z += (-(state.scope.vDivIndex / (vDivOptions.length - 1)) * Math.PI * 1.5 + 0.75 * Math.PI - scopeMeshes.knobVDiv.rotation.z) * 0.18;
@@ -3442,7 +3570,7 @@
             if (!resolved.length) return null;
             const first = resolved[0];
             if (first.obj.userData.type === 'cable' || first.obj.userData.yieldToSockets) {
-                const s = resolved.find(r => r.obj.userData.type === 'socket' && r.distance < first.distance + 0.8);
+                const s = resolved.find(r => r.obj.userData.type === 'socket' && r.distance <= first.distance + 0.12);
                 if (s) return s;
             }
             return first;
@@ -3692,14 +3820,14 @@
             const views = portrait ? {
                 overview: { pos: new THREE.Vector3(0.0, 7.6, 16.5),   target: new THREE.Vector3(0.0, 0.85, -0.35) },
                 wiring:   { pos: new THREE.Vector3(0.0, 21.0, 10.0),  target: new THREE.Vector3(0.0, 0.2, -0.6) },
-                schema:   { pos: new THREE.Vector3(0.0, 4.1, 4.3),    target: new THREE.Vector3(0.0, 0.05, 1.85) },
+                schema:   { pos: new THREE.Vector3(0.0, 4.3, 4.8),    target: new THREE.Vector3(0.0, 0.12, 1.92) },
                 psu:      { pos: new THREE.Vector3(-4.25, 2.55, 4.45), target: new THREE.Vector3(-5.15, 0.65, -0.95) },
                 rc:       { pos: new THREE.Vector3(0.0, 4.15, 4.35),  target: new THREE.Vector3(0.0, 0.45, -1.35) },
                 scope:    { pos: new THREE.Vector3(4.35, 2.15, 4.65),  target: new THREE.Vector3(5.65, 1.30, -1.55) }
             } : {
                 overview: { pos: new THREE.Vector3(0.0, 5.8, 12.2),   target: new THREE.Vector3(0.0, 0.85, -0.35) },
                 wiring:   { pos: new THREE.Vector3(0.0, 10.4, 7.0),   target: new THREE.Vector3(0.0, 0.2, -0.6) },
-                schema:   { pos: new THREE.Vector3(0.0, 3.2, 3.85),   target: new THREE.Vector3(0.0, 0.05, 1.85) },
+                schema:   { pos: new THREE.Vector3(0.0, 3.35, 4.25),  target: new THREE.Vector3(0.0, 0.12, 1.92) },
                 psu:      { pos: new THREE.Vector3(-4.55, 2.35, 3.05), target: new THREE.Vector3(-5.15, 0.65, -0.95) },
                 rc:       { pos: new THREE.Vector3(0.0, 3.65, 2.85),  target: new THREE.Vector3(0.0, 0.45, -1.35) },
                 scope:    { pos: new THREE.Vector3(4.75, 1.95, 2.95),  target: new THREE.Vector3(5.65, 1.30, -1.55) }
