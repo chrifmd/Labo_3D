@@ -1,0 +1,3795 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Banc d'Essai Électronique 3D — Modulation d'Amplitude (AD633 & Détecteur d'Enveloppe)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        html, body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            overscroll-behavior: none;
+            background-color: #0b0f19;
+            color: #e2e8f0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .font-mono-tech {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.86);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(148, 163, 184, 0.24);
+        }
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            z-index: 1;
+            touch-action: none;
+        }
+        #canvas-container canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        .safe-top {
+            top: max(0.6rem, env(safe-area-inset-top));
+        }
+        .safe-bottom {
+            bottom: max(0.6rem, env(safe-area-inset-bottom));
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+
+    <!-- Barre d'en-tête flottante adaptative -->
+    <header class="fixed safe-top left-2.5 right-2.5 sm:left-3 sm:right-3 z-20 flex flex-col gap-1.5 pointer-events-none">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-1.5">
+            <div class="glass-panel px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl flex items-center justify-between gap-2 pointer-events-auto">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399] shrink-0"></div>
+                    <div class="min-w-0">
+                        <h1 class="text-xs sm:text-sm font-semibold tracking-wide text-slate-100 truncate">
+                            Banc 3D — Modulation & Démodulation d'Amplitude <span id="header-supply-badge" class="text-sky-400 font-mono-tech text-[11px] sm:text-xs ml-1">AD633 (k = 0,1 V⁻¹)</span>
+                        </h1>
+                        <p class="text-[11px] text-slate-400 hidden xl:block">
+                            Câblage à main libre sur les bornes 3D du schéma • Dès que le montage est câblé, les signaux apparaissent sur l'oscilloscope
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button onclick="toggleTheoryModal()" id="btn-theory" class="px-2.5 py-1 rounded-lg bg-emerald-600/30 border border-emerald-500/40 text-[11px] font-mono-tech text-emerald-200 hover:bg-emerald-600/50 active:scale-95 transition">
+                        Aperçu théorique
+                    </button>
+                    <button onclick="toggleSchematicModal()" id="btn-schematic" class="px-2.5 py-1 rounded-lg bg-sky-600/30 border border-sky-500/40 text-[11px] font-mono-tech text-sky-200 hover:bg-sky-600/50 active:scale-95 transition">
+                        Schéma
+                    </button>
+                    <button onclick="showMobileHelp()" class="md:hidden px-2 py-1 rounded-lg bg-slate-800/90 border border-slate-700 text-[11px] font-mono-tech text-sky-300 active:scale-95 transition">
+                        ?
+                    </button>
+                </div>
+            </div>
+
+            <!-- Sélecteur de caméras -->
+            <div class="glass-panel p-1 sm:p-1.5 rounded-xl flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar pointer-events-auto max-w-full">
+                <button onclick="setCameraView('overview')" id="cam-overview" class="cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-sky-600/40 text-sky-200 border border-sky-500/50 hover:bg-sky-600/60 active:scale-95 transition">
+                    Ensemble
+                </button>
+                <button onclick="setCameraView('paillasse')" id="cam-paillasse" class="cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
+                    Maquette & Bornes
+                </button>
+                <button onclick="setCameraView('decades')" id="cam-decades" class="cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
+                    GBF & Boîtes R, C
+                </button>
+                <button onclick="setCameraView('scope')" id="cam-scope" class="cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
+                    Oscilloscope
+                </button>
+            </div>
+        </div>
+
+        <!-- Barre d'onglets -->
+        <div class="glass-panel p-1.5 rounded-xl flex items-center gap-1.5 overflow-x-auto no-scrollbar pointer-events-auto max-w-full">
+            <!-- Onglets des 3 étapes d'étude -->
+            <div class="flex items-center gap-1 bg-slate-900/75 p-1 rounded-lg border border-slate-700/70 shrink-0">
+                <button onclick="selectExperimentMode('AM_MODULATION')" id="tab-mode-am" class="px-2.5 py-1 rounded-md text-[11px] font-mono-tech font-semibold transition">
+                    1. Modulation AM (uS)
+                </button>
+                <button onclick="selectExperimentMode('DEMOD_ENVELOPE')" id="tab-mode-demod" class="px-2.5 py-1 rounded-md text-[11px] font-mono-tech font-semibold transition">
+                    2. Détection d'enveloppe
+                </button>
+                <button onclick="selectExperimentMode('DEMOD_COMPLETE')" id="tab-mode-complete" class="px-2.5 py-1 rounded-md text-[11px] font-mono-tech font-semibold transition">
+                    3. Démodulation complète
+                </button>
+            </div>
+
+            <!-- Réglage rapide taux de modulation m -->
+            <button onclick="cycleModulationPreset()" id="tab-param-btn" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-200 border border-emerald-500/40 text-[11px] font-mono-tech font-semibold active:scale-95 transition">
+                Taux m : 0,50 (Sous-mod.)
+            </button>
+
+            <!-- Sondes Y1 / Y2 -->
+            <button onclick="cycleProbeChannel('y1')" id="tab-probe-y1" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-yellow-200 border border-yellow-500/45 text-[11px] font-mono-tech font-semibold active:scale-95 transition">
+                Sonde Y1 : u_m(t)
+            </button>
+            <button onclick="cycleProbeChannel('y2')" id="tab-probe-y2" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-500/45 text-[11px] font-mono-tech font-semibold active:scale-95 transition">
+                Sonde Y2 : u_S(t)
+            </button>
+
+            <!-- Auto-Set -->
+            <button onclick="triggerAutoSetFromTab()" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-sky-600/30 hover:bg-sky-600/50 text-sky-200 border border-sky-500/45 text-[11px] font-mono-tech font-semibold active:scale-95 transition">
+                Auto-Set
+            </button>
+
+            <!-- Gestion du câblage à main libre -->
+            <div class="flex items-center gap-1 bg-slate-900/75 p-1 rounded-lg border border-slate-700/70 shrink-0 ml-auto">
+                <button onclick="autoWireCircuit()" class="px-2.5 py-1 rounded-md bg-indigo-600/35 hover:bg-indigo-600/55 text-indigo-200 border border-indigo-500/45 text-[11px] font-mono-tech font-semibold active:scale-95 transition" title="Câbler automatiquement le montage actif">
+                    Câblage Auto
+                </button>
+                <button onclick="clearAllWires()" class="px-2.5 py-1 rounded-md bg-rose-950/65 hover:bg-rose-900/80 text-rose-200 border border-rose-500/40 text-[11px] font-mono-tech font-semibold active:scale-95 transition" title="Retirer tous les fils (ou clic droit sur un fil)">
+                    Effacer Fils
+                </button>
+                <span id="wiring-status-badge" class="px-2 py-0.5 rounded text-[11px] font-mono-tech text-amber-300">
+                    Câbles : 0/13
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Modale Aperçu théorique (cachée par défaut) -->
+    <div id="theory-modal" class="hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3">
+        <div class="glass-panel rounded-2xl max-w-2xl w-full p-4 sm:p-5 shadow-2xl border border-emerald-500/35 max-h-[85vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-700/80 pb-2.5 mb-3">
+                <h2 class="text-sm sm:text-base font-bold text-emerald-300">Aperçu théorique — Modulation & Démodulation d'Amplitude</h2>
+                <button onclick="toggleTheoryModal(false)" class="px-2.5 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 text-xs font-mono-tech border border-rose-500/40">✕</button>
+            </div>
+            <div class="space-y-3 text-xs sm:text-sm text-slate-200 leading-relaxed">
+                <div class="p-3 rounded-xl bg-slate-900/80 border border-sky-500/30">
+                    <h3 class="font-bold text-sky-300 mb-1">1. Signal modulant avec composante continue et porteuse</h3>
+                    <p>Le signal modulant décalé vaut <strong>u<sub>1</sub>(t) = u<sub>m</sub>(t) + U<sub>0</sub> = U<sub>m</sub>·cos(2π·N<sub>m</sub>·t) + U<sub>0</sub></strong> et l'onde porteuse haute fréquence vaut <strong>u<sub>2</sub>(t) = U<sub>p</sub>·cos(2π·N<sub>p</sub>·t)</strong> avec <strong>N<sub>p</sub> ≫ N<sub>m</sub></strong>.</p>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-900/80 border border-amber-500/30">
+                    <h3 class="font-bold text-amber-300 mb-1">2. Tension modulée en amplitude en sortie du multiplieur (k = 0,1 V⁻¹)</h3>
+                    <p><strong>u<sub>S</sub>(t) = k · u<sub>1</sub>(t) · u<sub>2</sub>(t) = A · [ 1 + m · cos(2π·N<sub>m</sub>·t) ] · cos(2π·N<sub>p</sub>·t)</strong></p>
+                    <p class="font-mono-tech text-amber-300 mt-1">
+                        A = k · U<sub>p</sub> · U<sub>0</sub> &nbsp;|&nbsp; Taux de modulation : m = U<sub>m</sub> / U<sub>0</sub> = (U<sub>S,max</sub> − U<sub>S,min</sub>) / (U<sub>S,max</sub> + U<sub>S,min</sub>)
+                    </p>
+                    <p class="text-slate-300 mt-1">• Si <strong>m &lt; 1</strong> : bonne modulation (enveloppe fidèle au signal modulant).<br>• Si <strong>m &gt; 1</strong> : surmodulation (inversion de phase et distorsion de l'enveloppe).</p>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-900/80 border border-emerald-500/30">
+                    <h3 class="font-bold text-emerald-300 mb-1">3. Démodulation par détection d'enveloppe et filtrage passe-haut</h3>
+                    <p>La diode redresse les alternances positives de u<sub>S</sub>(t) et charge C<sub>1</sub>. Entre deux crêtes de la porteuse, C<sub>1</sub> se décharge lentement dans R<sub>1</sub> si la constante de temps τ<sub>1</sub> = R<sub>1</sub>·C<sub>1</sub> vérifie :</p>
+                    <p class="font-mono-tech text-emerald-300 mt-1">T<sub>p</sub> ≪ R<sub>1</sub>·C<sub>1</sub> ≪ T<sub>m</sub> &nbsp;(avec N<sub>p</sub> = 1/T<sub>p</sub> et N<sub>m</sub> = 1/T<sub>m</sub>)</p>
+                    <p class="text-slate-300 mt-1">Le filtre passe-haut (C<sub>2</sub>, R<sub>2</sub>) élimine ensuite la composante continue pour restituer un signal <strong>u<sub>d</sub>(t)</strong> proportionnel au signal modulant initial <strong>u<sub>m</sub>(t)</strong>.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Fenêtre modale du schéma électrique normalisé dynamique -->
+    <div id="schematic-modal" class="hidden fixed inset-0 z-40 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3">
+        <div class="glass-panel rounded-2xl max-w-4xl w-full p-3.5 sm:p-5 shadow-2xl border border-sky-500/35">
+            <div class="flex flex-wrap items-center justify-between border-b border-slate-700/80 pb-2.5 mb-3 gap-2">
+                <div class="min-w-0">
+                    <h2 id="modal-schem-title" class="text-sm sm:text-base font-bold text-slate-100">Schéma du Montage : Modulation & Démodulation d'Amplitude</h2>
+                    <p id="modal-schem-sub" class="text-[11px] text-slate-400 font-mono-tech">uS(t) = k·(um(t) + U0)·up(t) • Détecteur d'enveloppe (D, R1, C1) + Passe-haut (C2, R2)</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <button onclick="selectExperimentMode('AM_MODULATION')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-[11px] font-mono-tech border border-slate-600">1. Modulation</button>
+                    <button onclick="selectExperimentMode('DEMOD_ENVELOPE')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-[11px] font-mono-tech border border-slate-600">2. Enveloppe</button>
+                    <button onclick="selectExperimentMode('DEMOD_COMPLETE')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[11px] font-mono-tech border border-slate-600">3. Démodulation</button>
+                    <button onclick="toggleSchematicModal(false)" class="px-2.5 py-1 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 text-rose-200 text-xs font-mono-tech border border-rose-500/40 ml-1">
+                        ✕
+                    </button>
+                </div>
+            </div>
+
+            <!-- Sélecteur direct des nœuds observés sur Y1 et Y2 -->
+            <div class="mb-2.5 p-2 rounded-xl bg-slate-900/80 border border-sky-500/30 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-tech">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-yellow-300 font-bold">Voie Y1 (Jaune) :</span>
+                    <button onclick="setProbeNode('y1', 'um')" class="probe-y1-btn px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-600" data-sig="um">u_m(t)</button>
+                    <button onclick="setProbeNode('y1', 'u1')" class="probe-y1-btn px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-600" data-sig="u1">u_1(t)</button>
+                    <button onclick="setProbeNode('y1', 'up')" class="probe-y1-btn px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-600" data-sig="up">u_p(t)</button>
+                    <button onclick="setProbeNode('y1', 'uS')" class="probe-y1-btn px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-600" data-sig="uS">u_S(t)</button>
+                    <button onclick="setProbeNode('y1', 'uE')" class="probe-y1-btn px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-600" data-sig="uE">u_env(t)</button>
+                    <button onclick="setProbeNode('y1', 'ud')" class="probe-y1-btn px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-600" data-sig="ud">u_d(t)</button>
+                </div>
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-cyan-300 font-bold">Voie Y2 (Cyan) :</span>
+                    <button onclick="setProbeNode('y2', 'um')" class="probe-y2-btn px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-600" data-sig="um">u_m(t)</button>
+                    <button onclick="setProbeNode('y2', 'u1')" class="probe-y2-btn px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-600" data-sig="u1">u_1(t)</button>
+                    <button onclick="setProbeNode('y2', 'up')" class="probe-y2-btn px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-600" data-sig="up">u_p(t)</button>
+                    <button onclick="setProbeNode('y2', 'uS')" class="probe-y2-btn px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-600" data-sig="uS">u_S(t)</button>
+                    <button onclick="setProbeNode('y2', 'uE')" class="probe-y2-btn px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-600" data-sig="uE">u_env(t)</button>
+                    <button onclick="setProbeNode('y2', 'ud')" class="probe-y2-btn px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-600" data-sig="ud">u_d(t)</button>
+                </div>
+            </div>
+
+            <div id="modal-svg-container" class="bg-[#09111f] rounded-xl border border-slate-700/80 p-2 overflow-x-auto">
+            </div>
+        </div>
+    </div>
+
+    <!-- Infobulle HUD dynamique -->
+    <div id="hud-tooltip" class="fixed bottom-[4.6rem] md:bottom-4 left-1/2 -translate-x-1/2 z-20 glass-panel px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full text-[11px] sm:text-xs font-mono-tech text-slate-200 opacity-0 transition-opacity duration-150 pointer-events-none flex items-center gap-2 shadow-xl max-w-[94vw]">
+        <span id="hud-dot" class="w-2 h-2 rounded-full bg-sky-400 shrink-0"></span>
+        <span id="hud-label" class="text-slate-400 truncate max-w-[38vw]">Commande</span>
+        <span id="hud-value" class="text-sky-300 font-bold truncate">---</span>
+    </div>
+
+    <!-- Dock d'accès rapide tactile (visible sur mobile et tablette < md) -->
+    <nav id="mobile-quick-dock" class="md:hidden fixed safe-bottom left-2.5 right-2.5 z-20 glass-panel p-1.5 rounded-2xl flex items-center justify-between gap-1 shadow-2xl pointer-events-auto">
+        <button id="mob-btn-pwr" onclick="toggleScopePowerMobile()" class="flex-1 py-2 px-1.5 rounded-xl text-[10px] font-mono-tech font-bold bg-slate-800/90 text-slate-300 border border-slate-700 active:scale-95 transition flex flex-col items-center leading-tight">
+            <span>OSCILLO</span>
+            <span id="mob-pwr-state" class="text-[10px] text-rose-400">OFF</span>
+        </button>
+
+        <button onclick="autoWireCircuit()" class="flex-1 py-2 px-1.5 rounded-xl text-[10px] font-mono-tech font-bold bg-indigo-600/30 text-indigo-200 border border-indigo-500/45 active:scale-95 transition flex flex-col items-center leading-tight">
+            <span>CÂBLAGE</span>
+            <span id="mob-wire-state" class="text-[10px] text-indigo-300">0/13</span>
+        </button>
+
+        <button onclick="cycleModulationPreset()" id="mob-btn-param" class="flex-1 py-2 px-1.5 rounded-xl text-[10px] font-mono-tech font-bold bg-emerald-600/20 text-emerald-200 border border-emerald-500/40 active:scale-95 transition flex flex-col items-center leading-tight">
+            <span>TAUX m</span>
+            <span id="mob-param-val" class="text-[10px] text-emerald-300">0,50</span>
+        </button>
+
+        <button onclick="cycleExperimentModeQuick()" id="mob-btn-probe" class="flex-1 py-2 px-1.5 rounded-xl text-[10px] font-mono-tech font-bold bg-amber-500/20 text-amber-200 border border-amber-500/40 active:scale-95 transition flex flex-col items-center leading-tight">
+            <span>ÉTAPE</span>
+            <span id="mob-probe-val" class="text-[10px] text-amber-300">AM (uS)</span>
+        </button>
+    </nav>
+
+    <!-- Notification Toast -->
+    <div id="toast-box" class="fixed top-28 md:top-24 left-1/2 -translate-x-1/2 z-30 glass-panel px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-mono-tech text-emerald-300 border border-emerald-500/40 opacity-0 pointer-events-none transition-opacity duration-200 max-w-[92vw] text-center shadow-lg">
+    </div>
+
+    <script>
+        const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+        const isSmallScreen = () => window.innerWidth < 768;
+
+        // =========================================================================
+        // 1. ÉTAT GLOBAL DU BANC D'ESSAI MODULATION & DÉMODULATION D'AMPLITUDE
+        // =========================================================================
+        const modulationPresets = [
+            { Um: 1.5, U0: 3.0, label: '0,50 (Sous-mod.)' },
+            { Um: 3.0, U0: 3.0, label: '1,00 (Critique)' },
+            { Um: 4.2, U0: 3.0, label: '1,40 (Surmod.)' },
+            { Um: 1.0, U0: 4.0, label: '0,25 (Faible)' }
+        ];
+
+        const probeNodesList = ['um', 'u1', 'up', 'uS', 'uE', 'ud'];
+        const probeNodeLabels = {
+            um: 'u_m(t)',
+            u1: 'u_1(t)',
+            up: 'u_p(t)',
+            uS: 'u_S(t)',
+            uE: 'u_env(t)',
+            ud: 'u_d(t)'
+        };
+
+        const state = {
+            expMode: 'AM_MODULATION',
+            modPresetIdx: 0,
+            gbfMod: {
+                power: true,
+                Um: 1.5,        // Amplitude signal modulant (V)
+                U0: 3.0,        // Décalage continu U0 (V)
+                Nm: 500.0       // Fréquence signal modulant Nm (Hz)
+            },
+            gbfCar: {
+                power: true,
+                Up: 4.0,        // Amplitude porteuse Up (V)
+                Np: 10000.0     // Fréquence porteuse Np (Hz)
+            },
+            multiplier: {
+                k: 0.10         // Facteur d'échelle AD633 : k = 0.1 V^-1
+            },
+            diode: {
+                vSeuil: 0.60    // Tension de seuil diode silicium (V)
+            },
+            // Boîte R1 & C1 (détecteur d'enveloppe)
+            envBox: {
+                r1_10k: 1,      // R1 = 10 kOhm par défaut
+                r1_1k: 0,
+                c1_100n: 0,
+                c1_10n: 2,      // C1 = 20 nF par défaut -> tau1 = 0.2 ms (Tp=0.1ms << 0.2ms << Tm=2ms)
+                c1_1n: 0
+            },
+            // Boîte C2 & R2 (filtre passe-haut élimination composante continue)
+            hpBox: {
+                c2_1u: 1,       // C2 = 1.0 uF par défaut
+                c2_100n: 0,
+                r2_10k: 2,      // R2 = 20 kOhm par défaut -> tau2 = 20 ms >> Tm = 2 ms
+                r2_1k: 0
+            },
+            probes: {
+                y1Node: 'um',
+                y2Node: 'uS'
+            },
+            scope: {
+                power: false,
+                running: true,
+                vDivIndex: 2,       // 1.00 V/div
+                ch2VDivIndex: 2,    // 1.00 V/div
+                tDivIndex: 3,       // 500 us/div
+                hPos: -3.5,
+                vPos: 2.0,
+                ch2VPos: -1.5,
+                coupling: 'DC',
+                trigLevel: 0.5,
+                trigMode: 'AUTO',
+                singleWaiting: false,
+                noise: false,
+                ch1Enabled: true,
+                ch2Enabled: true,
+                ch2Invert: false,
+                xyMode: false,
+                refCaptured: false,
+                refY1: [],
+                refY2: [],
+                cursorsOn: true,
+                cursorX1: 0.25,
+                cursorX2: 0.65
+            }
+        };
+
+        const vDivOptions = [
+            { label: '0.20 V', value: 0.20 },
+            { label: '0.50 V', value: 0.50 },
+            { label: '1.00 V', value: 1.00 },
+            { label: '2.00 V', value: 2.00 },
+            { label: '5.00 V', value: 5.00 },
+            { label: '10.0 V', value: 10.0 }
+        ];
+
+        const tDivOptions = [
+            { label: '50.0 µs', value: 50e-6 },
+            { label: '100 µs',  value: 100e-6 },
+            { label: '250 µs',  value: 250e-6 },
+            { label: '500 µs',  value: 500e-6 },
+            { label: '1.00 ms', value: 1.0e-3 },
+            { label: '2.50 ms', value: 2.5e-3 },
+            { label: '5.00 ms', value: 5.0e-3 },
+            { label: '10.0 ms', value: 10.0e-3 }
+        ];
+
+        // =========================================================================
+        // 2. GRANDEURS ÉLECTRIQUES & FORMULES DE MODULATION / DÉMODULATION AM
+        // =========================================================================
+        function getR1_Ohms() {
+            const raw = (state.envBox.r1_10k * 10 + state.envBox.r1_1k) * 1000;
+            return Math.max(1000, raw);
+        }
+        function getC1_Farads() {
+            const nF = state.envBox.c1_100n * 100 + state.envBox.c1_10n * 10 + state.envBox.c1_1n * 1;
+            return Math.max(1, nF) * 1e-9;
+        }
+        function getC2_Farads() {
+            const uF = state.hpBox.c2_1u * 1.0 + state.hpBox.c2_100n * 0.1;
+            return Math.max(0.1, uF) * 1e-6;
+        }
+        function getR2_Ohms() {
+            const raw = (state.hpBox.r2_10k * 10 + state.hpBox.r2_1k) * 1000;
+            return Math.max(1000, raw);
+        }
+
+        function formatResLabel(ohms) {
+            if (ohms >= 1000) {
+                const k = ohms / 1000;
+                return Number.isInteger(k) ? `${k} kΩ` : `${k.toFixed(1)} kΩ`;
+            }
+            return `${ohms} Ω`;
+        }
+        function formatCapLabel(farads) {
+            if (farads >= 1e-6) {
+                const u = farads * 1e6;
+                return Number.isInteger(u) ? `${u} µF` : `${u.toFixed(1)} µF`;
+            }
+            const n = Math.round(farads * 1e9);
+            return `${n} nF`;
+        }
+        function formatTimeShort(sec) {
+            if (sec < 1e-3) return `${(sec * 1e6).toFixed(1)} µs`;
+            if (sec < 1.0) return `${(sec * 1e3).toFixed(2)} ms`;
+            return `${sec.toFixed(3)} s`;
+        }
+        function formatFreqN(hz) {
+            if (!isFinite(hz) || hz <= 0) return '---';
+            if (hz >= 1000) return `${(hz / 1000).toFixed(2)} kHz`;
+            return `${hz.toFixed(0)} Hz`;
+        }
+
+        function getAMMetrics() {
+            const Um = state.gbfMod.Um;
+            const U0 = state.gbfMod.U0;
+            const Up = state.gbfCar.Up;
+            const Nm = state.gbfMod.Nm;
+            const Np = state.gbfCar.Np;
+            const Tm = 1.0 / Nm;
+            const Tp = 1.0 / Np;
+            const k = state.multiplier.k;
+
+            const m = U0 > 0.01 ? (Um / U0) : 99.9;
+            const A = k * Up * U0;
+            const uSmax = A * (1.0 + m);
+            const uSmin = A * Math.abs(1.0 - m);
+
+            const R1 = getR1_Ohms();
+            const C1 = getC1_Farads();
+            const tau1 = R1 * C1;
+
+            const C2 = getC2_Farads();
+            const R2 = getR2_Ohms();
+            const tau2 = R2 * C2;
+
+            // Condition de bonne détection d'enveloppe : Tp << tau1 << Tm
+            const envQuality = (tau1 > 1.5 * Tp && tau1 < 0.45 * Tm)
+                ? 'OPTIMALE'
+                : (tau1 <= 1.5 * Tp ? 'ONDULATION (τ1 trop faible)' : 'TRAÎNAGE (τ1 trop grand)');
+
+            return {
+                Um, U0, Up, Nm, Np, Tm, Tp, k, m, A, uSmax, uSmin,
+                R1, C1, tau1, C2, R2, tau2, envQuality
+            };
+        }
+
+        function getChannelLabels() {
+            const titles = {
+                AM_MODULATION: '1. Modulation AM (AD633)',
+                DEMOD_ENVELOPE: '2. Détection Enveloppe (D,R1,C1)',
+                DEMOD_COMPLETE: '3. Démodulation Complète (ud)'
+            };
+            return {
+                y1: probeNodeLabels[state.probes.y1Node] || 'u_m(t)',
+                y2: probeNodeLabels[state.probes.y2Node] || 'u_S(t)',
+                title: titles[state.expMode] || 'Modulation AM'
+            };
+        }
+
+        // =========================================================================
+        // 3. CÂBLAGE À MAIN LIBRE SUR LES BORNES 3D DE LA MAQUETTE (SCHÉMA DU CLIENT)
+        // =========================================================================
+        const wiringState = {
+            wires: [],
+            pendingFrom: null,
+            previewMesh: null,
+            wasFullyConnected: false,
+            status: {
+                modulatorReady: false,
+                envelopeReady: false,
+                highPassReady: false,
+                circuitReady: false,
+                ch1Ready: false,
+                ch2Ready: false,
+                gndReady: false,
+                fullyConnected: false,
+                connectedCount: 0,
+                totalRequired: 13
+            }
+        };
+
+        const socketRegistry = {};
+        const socketHitMeshes = [];
+
+        function wireKey(a, b) {
+            return a < b ? `${a}::${b}` : `${b}::${a}`;
+        }
+
+        function buildAdjacencyMap() {
+            const adj = {};
+            Object.keys(socketRegistry).forEach(k => { adj[k] = []; });
+            wiringState.wires.forEach(w => {
+                if (adj[w.from] && adj[w.to]) {
+                    adj[w.from].push(w.to);
+                    adj[w.to].push(w.from);
+                }
+            });
+            return adj;
+        }
+
+        function areNodesConnected(adj, startNode, targetNode, blockedNodes = []) {
+            if (!adj[startNode] || !adj[targetNode]) return false;
+            if (blockedNodes.includes(startNode) || blockedNodes.includes(targetNode)) return false;
+            const visited = new Set([startNode, ...blockedNodes]);
+            const queue = [startNode];
+            while (queue.length > 0) {
+                const cur = queue.shift();
+                if (cur === targetNode) return true;
+                for (const nxt of adj[cur]) {
+                    if (!visited.has(nxt)) {
+                        visited.add(nxt);
+                        queue.push(nxt);
+                    }
+                }
+            }
+            return false;
+        }
+
+        function evaluateCircuitWiring(notifyWhenComplete = true) {
+            const adj = buildAdjacencyMap();
+
+            // 1. GBF Signal modulant (u1 = um + U0) -> borne E1 du multiplieur AD633
+            const hasGbfMod = areNodesConnected(adj, 'gbfModOut', 'schE1');
+            // 2. GBF Porteuse (u2 = up) -> borne E2 du multiplieur AD633
+            const hasGbfCar = areNodesConnected(adj, 'gbfCarOut', 'schE2');
+            const modulatorReady = hasGbfMod && hasGbfCar;
+
+            // 3. Boîtier R1 & C1 branché sur les bornes du détecteur d'enveloppe (schR1_A/B et schC1_A/B)
+            const hasR1 = (areNodesConnected(adj, 'boxR1_A', 'schR1_A') && areNodesConnected(adj, 'boxR1_B', 'schR1_B'))
+                       || (areNodesConnected(adj, 'boxR1_A', 'schR1_B') && areNodesConnected(adj, 'boxR1_B', 'schR1_A'));
+            const hasC1 = (areNodesConnected(adj, 'boxC1_A', 'schC1_A') && areNodesConnected(adj, 'boxC1_B', 'schC1_B'))
+                       || (areNodesConnected(adj, 'boxC1_A', 'schC1_B') && areNodesConnected(adj, 'boxC1_B', 'schC1_A'));
+            const envelopeReady = modulatorReady && hasR1 && hasC1;
+
+            // 4. Boîtier C2 & R2 branché sur les bornes du filtre passe-haut (schC2_A/B et schR2_A/B)
+            const hasC2 = (areNodesConnected(adj, 'boxC2_A', 'schC2_A') && areNodesConnected(adj, 'boxC2_B', 'schC2_B'))
+                       || (areNodesConnected(adj, 'boxC2_A', 'schC2_B') && areNodesConnected(adj, 'boxC2_B', 'schC2_A'));
+            const hasR2 = (areNodesConnected(adj, 'boxR2_A', 'schR2_A') && areNodesConnected(adj, 'boxR2_B', 'schR2_B'))
+                       || (areNodesConnected(adj, 'boxR2_A', 'schR2_B') && areNodesConnected(adj, 'boxR2_B', 'schR2_A'));
+            const highPassReady = envelopeReady && hasC2 && hasR2;
+
+            // 5. Masse commune oscilloscope : scopeGnd relié au bus horizontal blanc GND (schM)
+            const gndReady = areNodesConnected(adj, 'scopeGnd', 'schM')
+                || areNodesConnected(adj, 'scopeGnd', 'schR1_B')
+                || areNodesConnected(adj, 'scopeGnd', 'schC1_B')
+                || areNodesConnected(adj, 'scopeGnd', 'schR2_B');
+
+            // 6. Sondes oscilloscope Y1 et Y2
+            const ch1Ready = gndReady && areNodesConnected(adj, 'schY1', 'scopeCh1');
+            const ch2Ready = gndReady && areNodesConnected(adj, 'schY2', 'scopeCh2');
+
+            // Selon l'étape active, on vérifie les liaisons requises
+            let circuitReady = modulatorReady;
+            let totalRequired = 5;
+            if (state.expMode === 'DEMOD_ENVELOPE') {
+                circuitReady = envelopeReady;
+                totalRequired = 9;
+            } else if (state.expMode === 'DEMOD_COMPLETE') {
+                circuitReady = highPassReady;
+                totalRequired = 13;
+            }
+
+            const fullyConnected = circuitReady && ch1Ready && ch2Ready && gndReady;
+
+            let count = 0;
+            if (hasGbfMod) count++;
+            if (hasGbfCar) count++;
+            if (state.expMode !== 'AM_MODULATION') {
+                if (areNodesConnected(adj, 'boxR1_A', 'schR1_A') || areNodesConnected(adj, 'boxR1_A', 'schR1_B')) count++;
+                if (areNodesConnected(adj, 'boxR1_B', 'schR1_B') || areNodesConnected(adj, 'boxR1_B', 'schR1_A')) count++;
+                if (areNodesConnected(adj, 'boxC1_A', 'schC1_A') || areNodesConnected(adj, 'boxC1_A', 'schC1_B')) count++;
+                if (areNodesConnected(adj, 'boxC1_B', 'schC1_B') || areNodesConnected(adj, 'boxC1_B', 'schC1_A')) count++;
+            }
+            if (state.expMode === 'DEMOD_COMPLETE') {
+                if (areNodesConnected(adj, 'boxC2_A', 'schC2_A') || areNodesConnected(adj, 'boxC2_A', 'schC2_B')) count++;
+                if (areNodesConnected(adj, 'boxC2_B', 'schC2_B') || areNodesConnected(adj, 'boxC2_B', 'schC2_A')) count++;
+                if (areNodesConnected(adj, 'boxR2_A', 'schR2_A') || areNodesConnected(adj, 'boxR2_A', 'schR2_B')) count++;
+                if (areNodesConnected(adj, 'boxR2_B', 'schR2_B') || areNodesConnected(adj, 'boxR2_B', 'schR2_A')) count++;
+            }
+            if (gndReady) count++;
+            if (areNodesConnected(adj, 'schY1', 'scopeCh1')) count++;
+            if (areNodesConnected(adj, 'schY2', 'scopeCh2')) count++;
+
+            wiringState.status = {
+                modulatorReady,
+                envelopeReady,
+                highPassReady,
+                circuitReady,
+                ch1Ready,
+                ch2Ready,
+                gndReady,
+                fullyConnected,
+                connectedCount: Math.min(count, totalRequired),
+                totalRequired
+            };
+
+            if (fullyConnected && !wiringState.wasFullyConnected) {
+                state.scope.power = true;
+                state.scope.running = true;
+                state.scope.ch1Enabled = true;
+                state.scope.ch2Enabled = true;
+                autoSetScope(true);
+                if (notifyWhenComplete) {
+                    const mVal = getAMMetrics().m.toFixed(2);
+                    showToast(`✓ Câblage correct ! Signaux affichés sur l'oscilloscope (Taux m = ${mVal})`);
+                }
+            }
+            wiringState.wasFullyConnected = fullyConnected;
+
+            updateWiringBadgeUI();
+            if (benchMeshes.redrawBenchSchematic) benchMeshes.redrawBenchSchematic();
+        }
+
+        function updateWiringBadgeUI() {
+            const st = wiringState.status;
+            const badge = document.getElementById('wiring-status-badge');
+            const mobWire = document.getElementById('mob-wire-state');
+            const txt = `Câbles : ${st.connectedCount}/${st.totalRequired}`;
+            if (badge) {
+                badge.textContent = st.fullyConnected
+                    ? `✓ Câblage OK (${st.connectedCount}/${st.totalRequired})`
+                    : txt;
+                badge.className = st.fullyConnected
+                    ? 'px-2 py-0.5 rounded text-[11px] font-mono-tech text-emerald-300 font-bold'
+                    : 'px-2 py-0.5 rounded text-[11px] font-mono-tech text-amber-300';
+            }
+            if (mobWire) {
+                mobWire.textContent = `${st.connectedCount}/${st.totalRequired}`;
+            }
+        }
+
+        // =========================================================================
+        // 4. SOLVEUR NUMÉRIQUE TEMPS RÉEL (MODULATION AD633 + DIODE/R1C1 + C2R2)
+        // =========================================================================
+        const simHistory = {
+            t: [],
+            um: [],
+            u1: [],
+            up: [],
+            uS: [],
+            uE: [],
+            ud: [],
+            lastT: 0.0,
+            vC1: 0.0,
+            vC2: 0.0
+        };
+
+        function resetSimulationHistory() {
+            simHistory.t = [];
+            simHistory.um = [];
+            simHistory.u1 = [];
+            simHistory.up = [];
+            simHistory.uS = [];
+            simHistory.uE = [];
+            simHistory.ud = [];
+            simHistory.lastT = 0.0;
+            simHistory.vC1 = Math.max(0, state.multiplier.k * state.gbfCar.Up * (state.gbfMod.U0 + state.gbfMod.Um) - state.diode.vSeuil);
+            simHistory.vC2 = state.multiplier.k * state.gbfCar.Up * state.gbfMod.U0 - state.diode.vSeuil;
+
+            const tDiv = tDivOptions[state.scope.tDivIndex].value;
+            const preSpan = Math.max(0.004, tDiv * 10.5);
+            stepSimulationTo(preSpan);
+            simTime = preSpan;
+        }
+
+        function stepSimulationTo(targetT) {
+            if (targetT <= simHistory.lastT) return;
+
+            const metrics = getAMMetrics();
+            const span = targetT - simHistory.lastT;
+            const dtStep = Math.max(1e-6, Math.min(metrics.Tp / 32.0, span / 650.0));
+
+            let t = simHistory.lastT;
+            const R1 = metrics.R1;
+            const C1 = metrics.C1;
+            const tau1 = metrics.tau1;
+            const tau2 = metrics.tau2;
+            const vD = state.diode.vSeuil;
+            const rDiode = 25.0; // Résistance dynamique directe de la diode (Ohm)
+
+            const modActive = wiringState.status.modulatorReady;
+            const envActive = wiringState.status.envelopeReady;
+            const hpActive  = wiringState.status.highPassReady;
+
+            let steps = 0;
+            const maxSteps = 28000;
+
+            while (t < targetT && steps < maxSteps) {
+                const h = Math.min(dtStep, targetT - t);
+                t += h;
+                steps++;
+
+                const umVal = state.gbfMod.power ? metrics.Um * Math.cos(2 * Math.PI * metrics.Nm * t) : 0.0;
+                const u1Val = state.gbfMod.power ? (umVal + metrics.U0) : 0.0;
+                const upVal = state.gbfCar.power ? metrics.Up * Math.cos(2 * Math.PI * metrics.Np * t) : 0.0;
+
+                // Tension modulée en amplitude uS(t) = k * u1(t) * u2(t)
+                const uSVal = modActive ? (metrics.k * u1Val * upVal) : 0.0;
+
+                // Détecteur d'enveloppe (Diode + R1 // C1) -> uE(t)
+                if (!envActive) {
+                    simHistory.vC1 = 0.0;
+                } else {
+                    if (uSVal - simHistory.vC1 > vD) {
+                        // Diode passante : charge rapide de C1 à travers rDiode
+                        const tauCharge = rDiode * C1;
+                        const vTarget = uSVal - vD;
+                        simHistory.vC1 += (vTarget - simHistory.vC1) * (1.0 - Math.exp(-h / Math.max(1e-7, tauCharge)));
+                    } else {
+                        // Diode bloquée : décharge exponentielle dans R1
+                        simHistory.vC1 *= Math.exp(-h / tau1);
+                    }
+                }
+                const uEVal = envActive ? simHistory.vC1 : 0.0;
+
+                // Filtre passe-haut (C2, R2) -> u_d(t) = uE(t) - vC2(t)
+                if (!hpActive) {
+                    simHistory.vC2 = 0.0;
+                } else {
+                    simHistory.vC2 += (uEVal - simHistory.vC2) * (1.0 - Math.exp(-h / tau2));
+                }
+                const udVal = hpActive ? (uEVal - simHistory.vC2) : 0.0;
+
+                if (steps % 2 === 0 || t >= targetT) {
+                    simHistory.t.push(t);
+                    simHistory.um.push(umVal);
+                    simHistory.u1.push(u1Val);
+                    simHistory.up.push(upVal);
+                    simHistory.uS.push(uSVal);
+                    simHistory.uE.push(uEVal);
+                    simHistory.ud.push(udVal);
+                }
+            }
+
+            simHistory.lastT = t;
+            if (simHistory.t.length > 12000) {
+                const excess = simHistory.t.length - 12000;
+                simHistory.t.splice(0, excess);
+                simHistory.um.splice(0, excess);
+                simHistory.u1.splice(0, excess);
+                simHistory.up.splice(0, excess);
+                simHistory.uS.splice(0, excess);
+                simHistory.uE.splice(0, excess);
+                simHistory.ud.splice(0, excess);
+            }
+        }
+
+        function sampleHistoryAt(queryT) {
+            const arrT = simHistory.t;
+            const n = arrT.length;
+            if (n === 0 || queryT <= arrT[0]) {
+                return { y1: 0, y2: 0 };
+            }
+
+            const sig1 = state.probes.y1Node;
+            const sig2 = state.probes.y2Node;
+
+            if (queryT >= arrT[n - 1]) {
+                const idx = n - 1;
+                const noiseVal = state.scope.noise ? (Math.random() - 0.5) * 0.04 : 0;
+                return {
+                    y1: wiringState.status.ch1Ready ? (simHistory[sig1][idx] + noiseVal) : 0,
+                    y2: wiringState.status.ch2Ready ? (simHistory[sig2][idx] + noiseVal) : 0
+                };
+            }
+
+            let lo = 0;
+            let hi = n - 1;
+            while (hi - lo > 1) {
+                const mid = (lo + hi) >> 1;
+                if (arrT[mid] <= queryT) lo = mid;
+                else hi = mid;
+            }
+            const span = arrT[hi] - arrT[lo];
+            const alpha = span > 0 ? (queryT - arrT[lo]) / span : 0;
+            const noiseVal = state.scope.noise ? (Math.random() - 0.5) * 0.04 : 0;
+
+            const y1Val = simHistory[sig1][lo] + alpha * (simHistory[sig1][hi] - simHistory[sig1][lo]);
+            const y2Val = simHistory[sig2][lo] + alpha * (simHistory[sig2][hi] - simHistory[sig2][lo]);
+
+            return {
+                y1: wiringState.status.ch1Ready ? (y1Val + noiseVal) : 0,
+                y2: wiringState.status.ch2Ready ? (y2Val + noiseVal) : 0
+            };
+        }
+
+        // =========================================================================
+        // 5. MODES D'ÉTUDE, ONGLETS & SÉLECTION DES SONDES
+        // =========================================================================
+        function selectExperimentMode(mode, silent = false) {
+            state.expMode = mode;
+
+            if (mode === 'AM_MODULATION') {
+                state.probes.y1Node = 'um';
+                state.probes.y2Node = 'uS';
+                state.scope.vDivIndex = 2;      // 1 V/div
+                state.scope.ch2VDivIndex = 2;   // 1 V/div
+                state.scope.vPos = 2.0;
+                state.scope.ch2VPos = -1.5;
+            } else if (mode === 'DEMOD_ENVELOPE') {
+                state.probes.y1Node = 'uS';
+                state.probes.y2Node = 'uE';
+                state.scope.vDivIndex = 2;
+                state.scope.ch2VDivIndex = 2;
+                state.scope.vPos = 0.0;
+                state.scope.ch2VPos = 0.0;
+            } else {
+                state.probes.y1Node = 'um';
+                state.probes.y2Node = 'ud';
+                state.scope.vDivIndex = 2;
+                state.scope.ch2VDivIndex = 1;   // 0.5 V/div pour bien voir ud(t)
+                state.scope.vPos = 1.8;
+                state.scope.ch2VPos = -1.8;
+            }
+
+            evaluateCircuitWiring(false);
+            autoAdjustTimebaseForSignal();
+            resetSimulationHistory();
+            redrawAllPanels();
+            updateSchematicModalContent();
+            syncTopTabsAndDockUI();
+
+            if (!silent) {
+                const labels = getChannelLabels();
+                showToast(`${labels.title} : Y1 = ${labels.y1} | Y2 = ${labels.y2}`);
+            }
+        }
+
+        function setProbeNode(channel, nodeName) {
+            if (channel === 'y1') {
+                state.probes.y1Node = nodeName;
+                state.scope.ch1Enabled = true;
+            } else {
+                state.probes.y2Node = nodeName;
+                state.scope.ch2Enabled = true;
+            }
+            redrawAllPanels();
+            updateSchematicModalContent();
+            syncTopTabsAndDockUI();
+            const labels = getChannelLabels();
+            showToast(`Sondes : Y1 (Jaune) = ${labels.y1} | Y2 (Cyan) = ${labels.y2}`);
+        }
+
+        function cycleProbeChannel(channel) {
+            const cur = channel === 'y1' ? state.probes.y1Node : state.probes.y2Node;
+            const next = probeNodesList[(probeNodesList.indexOf(cur) + 1) % probeNodesList.length];
+            setProbeNode(channel, next);
+        }
+
+        function cycleModulationPreset() {
+            state.modPresetIdx = (state.modPresetIdx + 1) % modulationPresets.length;
+            const p = modulationPresets[state.modPresetIdx];
+            state.gbfMod.Um = p.Um;
+            state.gbfMod.U0 = p.U0;
+            resetSimulationHistory();
+            redrawAllPanels();
+            updateSchematicModalContent();
+            syncTopTabsAndDockUI();
+            showToast(`Signal modulant : Um = ${p.Um.toFixed(1)} V, U0 = ${p.U0.toFixed(1)} V → Taux m = ${(p.Um / p.U0).toFixed(2)}`);
+        }
+
+        function cycleExperimentModeQuick() {
+            const modes = ['AM_MODULATION', 'DEMOD_ENVELOPE', 'DEMOD_COMPLETE'];
+            const next = modes[(modes.indexOf(state.expMode) + 1) % modes.length];
+            selectExperimentMode(next);
+        }
+
+        function triggerAutoSetFromTab() {
+            if (!state.scope.power) state.scope.power = true;
+            autoSetScope();
+            syncTopTabsAndDockUI();
+        }
+
+        function autoAdjustTimebaseForSignal() {
+            const Tm = 1.0 / state.gbfMod.Nm;
+            const spanTarget = Tm * 2.5;
+            const targetTDiv = spanTarget / 10.0;
+            let bestIdx = 3;
+            let bestErr = Infinity;
+            tDivOptions.forEach((opt, idx) => {
+                const err = Math.abs(Math.log(opt.value) - Math.log(targetTDiv));
+                if (err < bestErr) {
+                    bestErr = err;
+                    bestIdx = idx;
+                }
+            });
+            state.scope.tDivIndex = bestIdx;
+        }
+
+        function redrawAllPanels() {
+            if (benchMeshes.redrawGbfModFace) benchMeshes.redrawGbfModFace();
+            if (benchMeshes.redrawGbfCarFace) benchMeshes.redrawGbfCarFace();
+            if (benchMeshes.redrawEnvBoxFace) benchMeshes.redrawEnvBoxFace();
+            if (benchMeshes.redrawHpBoxFace) benchMeshes.redrawHpBoxFace();
+            if (benchMeshes.redrawBenchSchematic) benchMeshes.redrawBenchSchematic();
+        }
+
+        // =========================================================================
+        // 6. MODALE SCHÉMA SVG NORMALISÉ (FIDÈLE À L'IMAGE CAPTURE.JPG)
+        // =========================================================================
+        function toggleTheoryModal(forceState) {
+            const modal = document.getElementById('theory-modal');
+            if (!modal) return;
+            const show = typeof forceState === 'boolean' ? forceState : modal.classList.contains('hidden');
+            modal.classList.toggle('hidden', !show);
+        }
+
+        function toggleSchematicModal(forceState) {
+            const modal = document.getElementById('schematic-modal');
+            if (!modal) return;
+            const show = typeof forceState === 'boolean' ? forceState : modal.classList.contains('hidden');
+            if (show) updateSchematicModalContent();
+            modal.classList.toggle('hidden', !show);
+        }
+
+        function updateSchematicModalContent() {
+            const titleEl = document.getElementById('modal-schem-title');
+            const subEl = document.getElementById('modal-schem-sub');
+            const containerEl = document.getElementById('modal-svg-container');
+            if (!containerEl) return;
+
+            document.querySelectorAll('.probe-y1-btn').forEach(btn => {
+                const active = btn.dataset.sig === state.probes.y1Node;
+                btn.className = active
+                    ? 'probe-y1-btn px-2 py-0.5 rounded bg-yellow-400 text-slate-950 font-bold border border-yellow-300'
+                    : 'probe-y1-btn px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-600 hover:bg-slate-700';
+            });
+            document.querySelectorAll('.probe-y2-btn').forEach(btn => {
+                const active = btn.dataset.sig === state.probes.y2Node;
+                btn.className = active
+                    ? 'probe-y2-btn px-2 py-0.5 rounded bg-cyan-400 text-slate-950 font-bold border border-cyan-300'
+                    : 'probe-y2-btn px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-600 hover:bg-slate-700';
+            });
+
+            const m = getAMMetrics();
+            const labels = getChannelLabels();
+            titleEl.textContent = 'Chaîne complète de Modulation et Démodulation d\'Amplitude (Multiplieur X + Détecteur d\'enveloppe + Passe-haut)';
+            subEl.textContent = `m = Um/U0 = ${m.m.toFixed(2)} | τ1 = R1·C1 = ${formatTimeShort(m.tau1)} | τ2 = R2·C2 = ${formatTimeShort(m.tau2)} | Y1 = ${labels.y1}, Y2 = ${labels.y2}`;
+
+            containerEl.innerHTML = `
+            <svg viewBox="0 0 880 340" class="w-full h-auto min-w-[620px] font-mono-tech" xmlns="http://www.w3.org/2000/svg">
+                <g stroke="#e2e8f0" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                    <!-- Entrée E1 (signal modulant + U0) -->
+                    <line x1="90" y1="88" x2="210" y2="88" />
+                    <circle cx="90" cy="88" r="5" fill="#facc15" stroke="#facc15" />
+
+                    <!-- Entrée E2 (onde porteuse) -->
+                    <line x1="90" y1="158" x2="210" y2="158" />
+                    <circle cx="90" cy="158" r="5" fill="#38bdf8" stroke="#38bdf8" />
+
+                    <!-- Bloc Multiplieur X (AD633) -->
+                    <rect x="210" y="65" width="96" height="118" rx="6" stroke="#38bdf8" fill="rgba(56, 189, 248, 0.16)" stroke-width="2.8" />
+                    <line x1="238" y1="104" x2="278" y2="144" stroke="#f8fafc" stroke-width="3" />
+                    <line x1="278" y1="104" x2="238" y2="144" stroke="#f8fafc" stroke-width="3" />
+
+                    <!-- Sortie S du multiplieur -> uS(t) -->
+                    <line x1="306" y1="124" x2="405" y2="124" stroke="#22d3ee" />
+                    <circle cx="350" cy="124" r="5" fill="#22d3ee" stroke="#22d3ee" />
+
+                    <!-- Diode D -->
+                    <polygon points="405,107 405,141 436,124" stroke="#f472b6" fill="rgba(244, 114, 182, 0.25)" stroke-width="2.6" />
+                    <line x1="436" y1="107" x2="436" y2="141" stroke="#f472b6" stroke-width="3" />
+
+                    <!-- Ligne vers R1, C1 et C2 -->
+                    <line x1="436" y1="124" x2="640" y2="124" />
+                    <circle cx="485" cy="124" r="4.5" fill="#34d399" stroke="#34d399" />
+                    <circle cx="570" cy="124" r="4.5" fill="#34d399" stroke="#34d399" />
+
+                    <!-- Branche parallèle R1 -->
+                    <line x1="485" y1="124" x2="485" y2="165" />
+                    <rect x="472" y="165" width="26" height="58" rx="4" stroke="#34d399" fill="#1e293b" />
+                    <line x1="485" y1="223" x2="485" y2="280" />
+
+                    <!-- Branche parallèle C1 -->
+                    <line x1="570" y1="124" x2="570" y2="184" />
+                    <line x1="548" y1="184" x2="592" y2="184" stroke="#c084fc" stroke-width="3.4" />
+                    <line x1="548" y1="198" x2="592" y2="198" stroke="#c084fc" stroke-width="3.4" />
+                    <line x1="570" y1="198" x2="570" y2="280" />
+
+                    <!-- Condensateur série C2 (filtre passe-haut) -->
+                    <line x1="640" y1="103" x2="640" y2="145" stroke="#fb923c" stroke-width="3.4" />
+                    <line x1="654" y1="103" x2="654" y2="145" stroke="#fb923c" stroke-width="3.4" />
+                    <line x1="654" y1="124" x2="800" y2="124" />
+                    <circle cx="725" cy="124" r="4.5" fill="#38bdf8" stroke="#38bdf8" />
+                    <circle cx="800" cy="124" r="5" fill="#22d3ee" stroke="#22d3ee" />
+
+                    <!-- Résistance R2 vers la masse -->
+                    <line x1="725" y1="124" x2="725" y2="165" />
+                    <rect x="712" y="165" width="26" height="58" rx="4" stroke="#2dd4bf" fill="#1e293b" />
+                    <line x1="725" y1="223" x2="725" y2="280" />
+
+                    <!-- Bus horizontal blanc GND commun -->
+                    <line x1="70" y1="280" x2="815" y2="280" stroke="#f8fafc" stroke-width="3.2" />
+                    <line x1="440" y1="280" x2="440" y2="298" stroke="#f8fafc" stroke-width="2.4" />
+                    <line x1="424" y1="298" x2="456" y2="298" stroke="#f8fafc" stroke-width="2.4" />
+                    <line x1="430" y1="305" x2="450" y2="305" stroke="#f8fafc" stroke-width="2.4" />
+                </g>
+
+                <g font-size="13" font-weight="bold">
+                    <text x="145" y="75" fill="#facc15" text-anchor="middle">u1 = um + U0</text>
+                    <text x="195" y="84" fill="#f8fafc" text-anchor="end">E1</text>
+                    <text x="145" y="145" fill="#38bdf8" text-anchor="middle">u2 = up(t)</text>
+                    <text x="195" y="154" fill="#f8fafc" text-anchor="end">E2</text>
+                    <text x="258" y="54" fill="#38bdf8" text-anchor="middle">AD633 (k=0,1)</text>
+                    <text x="320" y="114" fill="#f8fafc">S</text>
+                    <text x="352" y="106" fill="#22d3ee" text-anchor="middle">uS(t)</text>
+                    <text x="420" y="96" fill="#f472b6" text-anchor="middle">D</text>
+
+                    <text x="462" y="200" fill="#34d399" text-anchor="end">R1=${formatResLabel(m.R1)}</text>
+                    <text x="598" y="196" fill="#c084fc" text-anchor="start">C1=${formatCapLabel(m.C1)}</text>
+                    <text x="647" y="90" fill="#fb923c" text-anchor="middle">C2=${formatCapLabel(m.C2)}</text>
+                    <text x="748" y="200" fill="#2dd4bf" text-anchor="start">R2=${formatResLabel(m.R2)}</text>
+                    <text x="805" y="112" fill="#22d3ee" text-anchor="start">ud(t)</text>
+
+                    <text x="440" y="324" fill="#f8fafc" text-anchor="middle">Masse commune GND (0 V)</text>
+                </g>
+            </svg>`;
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast-box');
+            toast.textContent = msg;
+            toast.style.opacity = '1';
+            clearTimeout(showToast._timer);
+            showToast._timer = setTimeout(() => {
+                toast.style.opacity = '0';
+            }, 3400);
+        }
+
+        function syncTopTabsAndDockUI() {
+            const tabs = {
+                AM_MODULATION: document.getElementById('tab-mode-am'),
+                DEMOD_ENVELOPE: document.getElementById('tab-mode-demod'),
+                DEMOD_COMPLETE: document.getElementById('tab-mode-complete')
+            };
+            Object.entries(tabs).forEach(([modeKey, btn]) => {
+                if (!btn) return;
+                const active = state.expMode === modeKey;
+                btn.className = active
+                    ? 'px-2.5 py-1 rounded-md text-[11px] font-mono-tech font-bold bg-sky-500 text-slate-950 shadow transition'
+                    : 'px-2.5 py-1 rounded-md text-[11px] font-mono-tech font-semibold text-slate-300 hover:bg-slate-800 transition';
+            });
+
+            const m = getAMMetrics();
+            const tabParam = document.getElementById('tab-param-btn');
+            if (tabParam) {
+                const statusWord = m.m < 0.98 ? 'Sous-mod.' : (m.m <= 1.03 ? 'Critique' : 'Surmod.');
+                tabParam.textContent = `Taux m : ${m.m.toFixed(2).replace('.', ',')} (${statusWord})`;
+            }
+
+            const tabY1 = document.getElementById('tab-probe-y1');
+            const tabY2 = document.getElementById('tab-probe-y2');
+            if (tabY1 && tabY2) {
+                tabY1.textContent = `Sonde Y1 : ${probeNodeLabels[state.probes.y1Node]}`;
+                tabY2.textContent = `Sonde Y2 : ${probeNodeLabels[state.probes.y2Node]}`;
+            }
+
+            const pwrState = document.getElementById('mob-pwr-state');
+            const pwrBtn = document.getElementById('mob-btn-pwr');
+            if (pwrState && pwrBtn) {
+                pwrState.textContent = state.scope.power ? 'ON' : 'OFF';
+                pwrState.className = state.scope.power ? 'text-[10px] text-emerald-400' : 'text-[10px] text-rose-400';
+                pwrBtn.className = state.scope.power
+                    ? 'flex-1 py-2 px-1.5 rounded-xl text-[10px] font-mono-tech font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-500/50 active:scale-95 transition flex flex-col items-center leading-tight'
+                    : 'flex-1 py-2 px-1.5 rounded-xl text-[10px] font-mono-tech font-bold bg-slate-800/90 text-slate-300 border border-slate-700 active:scale-95 transition flex flex-col items-center leading-tight';
+            }
+
+            const paramVal = document.getElementById('mob-param-val');
+            if (paramVal) paramVal.textContent = m.m.toFixed(2).replace('.', ',');
+
+            const probeVal = document.getElementById('mob-probe-val');
+            if (probeVal) {
+                const shortStep = { AM_MODULATION: 'AM (uS)', DEMOD_ENVELOPE: 'Enveloppe', DEMOD_COMPLETE: 'Démod. ud' };
+                probeVal.textContent = shortStep[state.expMode] || 'AM';
+            }
+            updateWiringBadgeUI();
+        }
+
+        function toggleScopePowerMobile() {
+            state.scope.power = !state.scope.power;
+            syncTopTabsAndDockUI();
+            const labels = getChannelLabels();
+            showToast(state.scope.power
+                ? `Oscilloscope DSO-2050 ALLUMÉ (Y1 = ${labels.y1}, Y2 = ${labels.y2})`
+                : 'Oscilloscope DSO-2050 ÉTEINT');
+        }
+
+        function showMobileHelp() {
+            showToast('Reliez les 2 GBF, les boîtes R1/C1 et C2/R2 aux bornes 3D du schéma + Y1, Y2 et le bus GND');
+        }
+
+        // =========================================================================
+        // 7. INITIALISATION DE LA SCÈNE THREE.JS & ÉCLAIRAGE
+        // =========================================================================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0b0f19);
+        scene.fog = new THREE.FogExp2(0x0b0f19, 0.022);
+
+        const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.3, 100);
+        camera.position.set(0.0, 5.7, 13.0);
+
+        const renderer = new THREE.WebGLRenderer({
+            antialias: !isSmallScreen(),
+            powerPreference: 'high-performance'
+        });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.75 : 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.18;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.08;
+        controls.rotateSpeed = isTouchDevice ? 0.75 : 1.0;
+        controls.zoomSpeed = isTouchDevice ? 0.9 : 1.0;
+        controls.panSpeed = isTouchDevice ? 0.85 : 1.0;
+        controls.target.set(0.0, 0.95, -0.35);
+        controls.minDistance = 1.8;
+        controls.maxDistance = 26;
+        controls.maxPolarAngle = Math.PI / 2 - 0.02;
+
+        scene.add(new THREE.AmbientLight(0xdbeafe, 0.65));
+        scene.add(new THREE.HemisphereLight(0xf1f5f9, 0x1e293b, 0.6));
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.25);
+        dirLight.position.set(5.5, 9.5, 7.5);
+        dirLight.castShadow = true;
+        const shadowRes = isTouchDevice ? 1024 : 2048;
+        dirLight.shadow.mapSize.width = shadowRes;
+        dirLight.shadow.mapSize.height = shadowRes;
+        dirLight.shadow.camera.near = 1;
+        dirLight.shadow.camera.far = 28;
+        const dShadow = 9.5;
+        dirLight.shadow.camera.left = -dShadow;
+        dirLight.shadow.camera.right = dShadow;
+        dirLight.shadow.camera.top = dShadow;
+        dirLight.shadow.camera.bottom = -dShadow;
+        dirLight.shadow.bias = -0.0005;
+        dirLight.shadow.normalBias = 0.02;
+        scene.add(dirLight);
+
+        const rimLight = new THREE.PointLight(0x38bdf8, 0.65, 16);
+        rimLight.position.set(-5.5, 3.2, 4.5);
+        scene.add(rimLight);
+
+        // =========================================================================
+        // 8. COMPOSANTS D'INTERFACE 3D (BOUTONS, POTENTIOMÈTRES, BNC, BANANES)
+        // =========================================================================
+        const interactiveButtons = [];
+        const interactiveKnobs = [];
+
+        function makeButtonLabelTexture(text, subText, fgColor = '#f8fafc') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, 256, 128);
+            ctx.fillStyle = fgColor;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+
+            if (subText) {
+                ctx.font = 'bold 28px "Inter", sans-serif';
+                ctx.fillText(text, 128, 46);
+                ctx.font = '600 20px "JetBrains Mono", monospace';
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillText(subText, 128, 88);
+            } else {
+                ctx.font = 'bold 34px "Inter", sans-serif';
+                ctx.fillText(text, 128, 64);
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+            return tex;
+        }
+
+        function createInteractiveButton({
+            width = 0.34,
+            height = 0.22,
+            depth = 0.05,
+            text = 'BTN',
+            subText = null,
+            baseColor = 0x334155,
+            activeColor = 0x38bdf8,
+            label = 'Bouton',
+            getValueText = () => '',
+            isActiveFn = null,
+            onClick = () => {}
+        }) {
+            const group = new THREE.Group();
+
+            const bezel = new THREE.Mesh(
+                new THREE.BoxGeometry(width + 0.025, height + 0.025, depth * 0.5),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6, metalness: 0.3 })
+            );
+            bezel.position.z = depth * 0.25;
+            group.add(bezel);
+
+            const capMat = new THREE.MeshStandardMaterial({
+                color: baseColor,
+                roughness: 0.35,
+                metalness: 0.15,
+                emissive: 0x000000,
+                emissiveIntensity: 0
+            });
+            const capMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(width, height, depth),
+                capMat
+            );
+            capMesh.position.z = depth * 0.65;
+            capMesh.castShadow = true;
+            group.add(capMesh);
+
+            const labelTex = makeButtonLabelTexture(text, subText);
+            const facePlane = new THREE.Mesh(
+                new THREE.PlaneGeometry(width * 0.94, height * 0.9),
+                new THREE.MeshBasicMaterial({ map: labelTex, transparent: true })
+            );
+            facePlane.position.z = depth * 1.16;
+            capMesh.add(facePlane);
+
+            const touchPad = isTouchDevice ? 0.08 : 0.04;
+            const hitMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(width + touchPad, height + touchPad, depth + 0.09),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitMesh.position.z = depth * 0.65;
+            group.add(hitMesh);
+
+            const btnRecord = {
+                group,
+                capMesh,
+                capMat,
+                activeColor,
+                isActiveFn,
+                pressTimer: 0,
+                restZ: capMesh.position.z,
+                label,
+                getValueText
+            };
+            interactiveButtons.push(btnRecord);
+
+            hitMesh.userData = {
+                type: 'button',
+                label,
+                getValueText,
+                trigger: () => {
+                    btnRecord.pressTimer = 0.14;
+                    onClick();
+                    syncTopTabsAndDockUI();
+                }
+            };
+
+            return group;
+        }
+
+        function createInteractiveKnob({
+            radius = 0.17,
+            height = 0.14,
+            accentColor = 0x38bdf8,
+            stepMode = false,
+            label = 'Potentiomètre',
+            getValueText = () => '',
+            onChange = () => {}
+        }) {
+            const group = new THREE.Group();
+
+            const collar = new THREE.Mesh(
+                new THREE.CylinderGeometry(radius * 1.15, radius * 1.22, 0.025, 24).rotateX(Math.PI / 2),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.4 })
+            );
+            collar.position.z = 0.012;
+            group.add(collar);
+
+            const rotPivot = new THREE.Group();
+            rotPivot.position.z = 0.025;
+            group.add(rotPivot);
+
+            const body = new THREE.Mesh(
+                new THREE.CylinderGeometry(radius * 0.88, radius, height, 24).rotateX(Math.PI / 2),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.35 })
+            );
+            body.position.z = height * 0.5;
+            body.castShadow = true;
+            rotPivot.add(body);
+
+            const cap = new THREE.Mesh(
+                new THREE.CylinderGeometry(radius * 0.72, radius * 0.72, 0.018, 20).rotateX(Math.PI / 2),
+                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.3, metalness: 0.5 })
+            );
+            cap.position.z = height + 0.005;
+            rotPivot.add(cap);
+
+            const pointer = new THREE.Mesh(
+                new THREE.BoxGeometry(radius * 0.16, radius * 0.62, 0.025),
+                new THREE.MeshStandardMaterial({
+                    color: accentColor,
+                    emissive: accentColor,
+                    emissiveIntensity: 0.35,
+                    roughness: 0.25
+                })
+            );
+            pointer.position.set(0, radius * 0.42, height + 0.008);
+            rotPivot.add(pointer);
+
+            const gripCount = 12;
+            const gripGeo = new THREE.BoxGeometry(0.014, 0.014, height * 0.78);
+            const gripMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.7, roughness: 0.3 });
+            for (let i = 0; i < gripCount; i++) {
+                const ang = (i / gripCount) * Math.PI * 2;
+                const grip = new THREE.Mesh(gripGeo, gripMat);
+                grip.position.set(
+                    Math.cos(ang) * radius * 0.96,
+                    Math.sin(ang) * radius * 0.96,
+                    height * 0.5
+                );
+                grip.rotation.z = ang;
+                rotPivot.add(grip);
+            }
+
+            const hitScale = isTouchDevice ? 1.65 : 1.35;
+            const hitMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(radius * hitScale, radius * hitScale, height + 0.10, 16).rotateX(Math.PI / 2),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitMesh.position.z = height * 0.55;
+            group.add(hitMesh);
+
+            interactiveKnobs.push({ group, rotPivot, label, getValueText });
+
+            hitMesh.userData = {
+                type: 'knob',
+                stepMode,
+                label,
+                getValueText,
+                onChange: (val) => {
+                    onChange(val);
+                    syncTopTabsAndDockUI();
+                }
+            };
+
+            return rotPivot;
+        }
+
+        function registerInteractiveSocket(socketId, label, colorHex, meshGroup, tipLocalOffset = new THREE.Vector3(0, 0, 0.06)) {
+            const haloMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.0,
+                depthWrite: false
+            });
+            const halo = new THREE.Mesh(
+                new THREE.RingGeometry(0.095, 0.145, 24),
+                haloMat
+            );
+            halo.position.copy(tipLocalOffset).add(new THREE.Vector3(0, 0, 0.01));
+            meshGroup.add(halo);
+
+            const hitRadius = isTouchDevice ? 0.22 : 0.17;
+            const hitMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(hitRadius, 12, 12),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitMesh.position.copy(tipLocalOffset);
+            hitMesh.userData = {
+                type: 'socket',
+                socketId,
+                label,
+                colorHex
+            };
+            meshGroup.add(hitMesh);
+            socketHitMeshes.push(hitMesh);
+
+            socketRegistry[socketId] = {
+                id: socketId,
+                label,
+                colorHex,
+                group: meshGroup,
+                tipLocalOffset,
+                halo,
+                haloMat
+            };
+        }
+
+        function createBncConnector(socketId, label, colorHex) {
+            const group = new THREE.Group();
+            const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 });
+
+            const nutGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.08, 6);
+            nutGeo.rotateX(Math.PI / 2);
+            group.add(new THREE.Mesh(nutGeo, chromeMat));
+
+            const barrelGeo = new THREE.CylinderGeometry(0.105, 0.105, 0.24, 20);
+            barrelGeo.rotateX(Math.PI / 2);
+            const barrel = new THREE.Mesh(barrelGeo, chromeMat);
+            barrel.position.z = 0.12;
+            group.add(barrel);
+
+            const insGeo = new THREE.CylinderGeometry(0.072, 0.072, 0.25, 16);
+            insGeo.rotateX(Math.PI / 2);
+            const ins = new THREE.Mesh(insGeo, new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 }));
+            ins.position.z = 0.12;
+            group.add(ins);
+
+            const pinGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.27, 12);
+            pinGeo.rotateX(Math.PI / 2);
+            const pin = new THREE.Mesh(pinGeo, new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.95, roughness: 0.15 }));
+            pin.position.z = 0.12;
+            group.add(pin);
+
+            if (socketId) {
+                registerInteractiveSocket(socketId, label, colorHex, group, new THREE.Vector3(0, 0, 0.24));
+            }
+            return group;
+        }
+
+        function createBananaSocket(colorHex, socketId = null, label = 'Borne') {
+            const group = new THREE.Group();
+            const collar = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.088, 0.098, 0.05, 16).rotateX(Math.PI / 2),
+                new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35 })
+            );
+            collar.position.z = 0.025;
+            group.add(collar);
+
+            const ring = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.062, 0.062, 0.07, 16).rotateX(Math.PI / 2),
+                new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.85, roughness: 0.2 })
+            );
+            ring.position.z = 0.04;
+            group.add(ring);
+
+            const hole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.038, 0.038, 0.075, 12).rotateX(Math.PI / 2),
+                new THREE.MeshBasicMaterial({ color: 0x050811 })
+            );
+            hole.position.z = 0.042;
+            group.add(hole);
+
+            if (socketId) {
+                registerInteractiveSocket(socketId, label, colorHex, group, new THREE.Vector3(0, 0, 0.075));
+            }
+            return group;
+        }
+
+        // =========================================================================
+        // 9. PAILLASSE & MAQUETTE 3D AVEC SCHÉMA DE MODULATION D'AMPLITUDE
+        // =========================================================================
+        const sockets = {};
+        const socketHolders = {};
+        const benchMeshes = {};
+
+        function createBenchWithSchematic() {
+            const benchGroup = new THREE.Group();
+
+            // 1. Tapis ESD quadrillé de la paillasse (décor identique au fichier multivibrateurs_3D)
+            const matCanvas = document.createElement('canvas');
+            matCanvas.width = 2048;
+            matCanvas.height = 1024;
+            const mCtx = matCanvas.getContext('2d');
+            const benchTex = new THREE.CanvasTexture(matCanvas);
+            benchTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+
+            mCtx.fillStyle = '#162032';
+            mCtx.fillRect(0, 0, 2048, 1024);
+
+            mCtx.strokeStyle = 'rgba(148, 163, 184, 0.09)';
+            mCtx.lineWidth = 1;
+            for (let x = 0; x <= 2048; x += 32) {
+                mCtx.beginPath(); mCtx.moveTo(x, 0); mCtx.lineTo(x, 1024); mCtx.stroke();
+            }
+            for (let y = 0; y <= 1024; y += 32) {
+                mCtx.beginPath(); mCtx.moveTo(0, y); mCtx.lineTo(2048, y); mCtx.stroke();
+            }
+
+            mCtx.strokeStyle = 'rgba(56, 189, 248, 0.30)';
+            mCtx.lineWidth = 4;
+            mCtx.strokeRect(22, 22, 2004, 980);
+
+            mCtx.fillStyle = 'rgba(148, 163, 184, 0.48)';
+            mCtx.font = '600 18px "JetBrains Mono", monospace';
+            mCtx.textAlign = 'left';
+            mCtx.fillText('MODULATION & DÉMODULATION D\'AMPLITUDE — MAQUETTE 3D & CÂBLAGE SUR PAILLASSE', 44, 986);
+
+            mCtx.textAlign = 'right';
+            mCtx.fillStyle = 'rgba(148, 163, 184, 0.62)';
+            mCtx.fillText('© simphysique.tn - chrif.md@gmail.com', 2004, 986);
+            benchTex.needsUpdate = true;
+
+            const topMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(23, 0.4, 9.0),
+                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6, metalness: 0.1 })
+            );
+            topMesh.position.y = -0.2;
+            topMesh.receiveShadow = true;
+            benchGroup.add(topMesh);
+
+            const esdMat = new THREE.Mesh(
+                new THREE.BoxGeometry(20.4, 0.04, 6.2),
+                new THREE.MeshStandardMaterial({ map: benchTex, roughness: 0.72, metalness: 0.05 })
+            );
+            esdMat.position.set(0, 0.02, 0.2);
+            esdMat.receiveShadow = true;
+            benchGroup.add(esdMat);
+
+            // 2. Maquette 3D posée sur la paillasse (X = -0.5, Z = 1.15)
+            const maquetteGroup = new THREE.Group();
+            maquetteGroup.position.set(-0.5, 0.04, 1.15);
+
+            const mqWidth = 8.4;
+            const mqDepth = 3.45;
+            const mqHeight = 0.18;
+
+            const mqBody = new THREE.Mesh(
+                new THREE.BoxGeometry(mqWidth, mqHeight, mqDepth),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.38, metalness: 0.35 })
+            );
+            mqBody.position.y = mqHeight / 2;
+            mqBody.castShadow = true;
+            mqBody.receiveShadow = true;
+            maquetteGroup.add(mqBody);
+
+            const mqRim = new THREE.Mesh(
+                new THREE.BoxGeometry(mqWidth + 0.12, 0.06, mqDepth + 0.12),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.5 })
+            );
+            mqRim.position.y = 0.03;
+            mqRim.castShadow = true;
+            maquetteGroup.add(mqRim);
+
+            const standoffGeo = new THREE.CylinderGeometry(0.11, 0.11, mqHeight + 0.03, 16);
+            const standoffMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.25 });
+            [
+                [-mqWidth / 2 + 0.22, -mqDepth / 2 + 0.22],
+                [ mqWidth / 2 - 0.22, -mqDepth / 2 + 0.22],
+                [-mqWidth / 2 + 0.22,  mqDepth / 2 - 0.22],
+                [ mqWidth / 2 - 0.22,  mqDepth / 2 - 0.22]
+            ].forEach(([sxPos, szPos]) => {
+                const post = new THREE.Mesh(standoffGeo, standoffMat);
+                post.position.set(sxPos, (mqHeight + 0.03) / 2, szPos);
+                post.castShadow = true;
+                maquetteGroup.add(post);
+            });
+
+            // Face supérieure sérigraphiée de la maquette 3D reproduisant le schéma du client
+            const schCanvas = document.createElement('canvas');
+            schCanvas.width = 1536;
+            schCanvas.height = 768;
+            const sCtx = schCanvas.getContext('2d');
+            const schTex = new THREE.CanvasTexture(schCanvas);
+            schTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+
+            function redrawBenchSchematic() {
+                const W = 1536;
+                const H = 768;
+                sCtx.fillStyle = '#081120';
+                sCtx.fillRect(0, 0, W, H);
+
+                sCtx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+                sCtx.lineWidth = 1;
+                for (let x = 0; x <= W; x += 32) {
+                    sCtx.beginPath(); sCtx.moveTo(x, 0); sCtx.lineTo(x, H); sCtx.stroke();
+                }
+                for (let y = 0; y <= H; y += 32) {
+                    sCtx.beginPath(); sCtx.moveTo(0, y); sCtx.lineTo(W, y); sCtx.stroke();
+                }
+
+                sCtx.strokeStyle = '#38bdf8';
+                sCtx.lineWidth = 5;
+                sCtx.strokeRect(14, 14, W - 28, H - 28);
+
+                const m = getAMMetrics();
+                const labels = getChannelLabels();
+                const st = wiringState.status;
+
+                const toPxX = (x3d) => (x3d / 8.24 + 0.5) * W;
+                const toPxY = (z3d) => (z3d / 3.29 + 0.5) * H;
+
+                sCtx.fillStyle = '#f8fafc';
+                sCtx.font = 'bold 26px "Inter", sans-serif';
+                sCtx.textAlign = 'center';
+                sCtx.fillText('MAQUETTE 3D : MODULATION & DÉMODULATION D\'AMPLITUDE (AD633)', W / 2, 50);
+
+                // Coordonnées 3D des bornes du schéma
+                const pxE1 = toPxX(-3.15), pyE1 = toPxY(-0.55);
+                const pxE2 = toPxX(-3.15), pyE2 = toPxY(0.25);
+                const pxMultL = toPxX(-2.35), pxMultR = toPxX(-1.35);
+                const pyMultMid = toPxY(-0.15);
+
+                const pxR1_A = toPxX(-0.05), pyR1_A = toPxY(-0.02);
+                const pxR1_B = toPxX(-0.05), pyR1_B = toPxY(0.66);
+
+                const pxC1_A = toPxX(0.85), pyC1_A = toPxY(-0.02);
+                const pxC1_B = toPxX(0.85), pyC1_B = toPxY(0.66);
+
+                const pxC2_A = toPxX(1.48), pyC2_A = toPxY(-0.15);
+                const pxC2_B = toPxX(2.08), pyC2_B = toPxY(-0.15);
+
+                const pxR2_A = toPxX(2.68), pyR2_A = toPxY(-0.02);
+                const pxR2_B = toPxX(2.68), pyR2_B = toPxY(0.66);
+
+                const pxY1 = toPxX(-0.75), pyY1 = toPxY(-0.78);
+                const pxY2 = toPxX(3.38), pyY2 = toPxY(-0.15);
+                const pxM  = toPxX(0.20), pyGnd = toPxY(1.12);
+
+                // Pistes fixes du circuit
+                sCtx.strokeStyle = '#e2e8f0';
+                sCtx.lineWidth = 4;
+                sCtx.beginPath();
+                // Entrées E1 et E2
+                sCtx.moveTo(pxE1, pyE1);
+                sCtx.lineTo(pxMultL, pyE1);
+                sCtx.moveTo(pxE2, pyE2);
+                sCtx.lineTo(pxMultL, pyE2);
+
+                // Sortie S du multiplieur -> diode D -> ligne principale
+                sCtx.moveTo(pxMultR, pyMultMid);
+                sCtx.lineTo(toPxX(-0.78), pyMultMid);
+
+                // Après diode D -> nœuds R1, C1 et entrée C2
+                sCtx.moveTo(toPxX(-0.42), pyMultMid);
+                sCtx.lineTo(pxC2_A, pyMultMid);
+
+                // Descente vers bornes supérieures R1 et C1
+                sCtx.moveTo(pxR1_A, pyMultMid);
+                sCtx.lineTo(pxR1_A, pyR1_A);
+                sCtx.moveTo(pxC1_A, pyMultMid);
+                sCtx.lineTo(pxC1_A, pyC1_A);
+
+                // Descente des bornes inférieures R1, C1, R2 vers bus GND
+                sCtx.moveTo(pxR1_B, pyR1_B);
+                sCtx.lineTo(pxR1_B, pyGnd);
+                sCtx.moveTo(pxC1_B, pyC1_B);
+                sCtx.lineTo(pxC1_B, pyGnd);
+                sCtx.moveTo(pxR2_B, pyR2_B);
+                sCtx.lineTo(pxR2_B, pyGnd);
+
+                // Sortie C2 -> nœud R2 et sortie Y2
+                sCtx.moveTo(pxC2_B, pyMultMid);
+                sCtx.lineTo(pxY2, pyMultMid);
+                sCtx.moveTo(pxR2_A, pyMultMid);
+                sCtx.lineTo(pxR2_A, pyR2_A);
+
+                // Liaison prise Y1 (en haut à gauche vers uS ou signal étudié)
+                sCtx.moveTo(pxY1, pyMultMid);
+                sCtx.lineTo(pxY1, pyY1);
+                sCtx.stroke();
+
+                // Bloc Multiplieur X (AD633)
+                sCtx.strokeStyle = '#38bdf8';
+                sCtx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+                sCtx.fillRect(pxMultL, toPxY(-0.75), pxMultR - pxMultL, toPxY(0.45) - toPxY(-0.75));
+                sCtx.strokeRect(pxMultL, toPxY(-0.75), pxMultR - pxMultL, toPxY(0.45) - toPxY(-0.75));
+
+                const cxMult = (pxMultL + pxMultR) / 2;
+                sCtx.strokeStyle = '#f8fafc';
+                sCtx.lineWidth = 4.5;
+                sCtx.beginPath();
+                sCtx.moveTo(cxMult - 24, pyMultMid - 24);
+                sCtx.lineTo(cxMult + 24, pyMultMid + 24);
+                sCtx.moveTo(cxMult + 24, pyMultMid - 24);
+                sCtx.lineTo(cxMult - 24, pyMultMid + 24);
+                sCtx.stroke();
+
+                // Diode D (triangle + barre)
+                const xD1 = toPxX(-0.78), xD2 = toPxX(-0.42);
+                sCtx.strokeStyle = '#f472b6';
+                sCtx.fillStyle = 'rgba(244, 114, 182, 0.25)';
+                sCtx.lineWidth = 4;
+                sCtx.beginPath();
+                sCtx.moveTo(xD1, pyMultMid - 20);
+                sCtx.lineTo(xD1, pyMultMid + 20);
+                sCtx.lineTo(xD2, pyMultMid);
+                sCtx.closePath();
+                sCtx.fill();
+                sCtx.stroke();
+                sCtx.beginPath();
+                sCtx.moveTo(xD2, pyMultMid - 20);
+                sCtx.lineTo(xD2, pyMultMid + 20);
+                sCtx.stroke();
+
+                // Cadres pointillés des dipôles à câbler (R1, C1, C2, R2)
+                sCtx.setLineDash([8, 6]);
+                sCtx.lineWidth = 3;
+                sCtx.strokeStyle = '#34d399';
+                sCtx.strokeRect(pxR1_A - 28, pyR1_A + 14, 56, (pyR1_B - pyR1_A) - 28);
+                sCtx.strokeStyle = '#c084fc';
+                sCtx.strokeRect(pxC1_A - 28, pyC1_A + 14, 56, (pyC1_B - pyC1_A) - 28);
+                sCtx.strokeStyle = '#fb923c';
+                sCtx.strokeRect(pxC2_A + 14, pyMultMid - 24, (pxC2_B - pxC2_A) - 28, 48);
+                sCtx.strokeStyle = '#2dd4bf';
+                sCtx.strokeRect(pxR2_A - 28, pyR2_A + 14, 56, (pyR2_B - pyR2_A) - 28);
+                sCtx.setLineDash([]);
+
+                // Bus horizontal blanc GND commun
+                sCtx.strokeStyle = '#f8fafc';
+                sCtx.lineWidth = 6;
+                sCtx.beginPath();
+                sCtx.moveTo(toPxX(-2.8), pyGnd);
+                sCtx.lineTo(toPxX(3.1), pyGnd);
+                sCtx.moveTo(pxM, pyGnd);
+                sCtx.lineTo(pxM, pyGnd + 24);
+                sCtx.moveTo(pxM - 28, pyGnd + 24);
+                sCtx.lineTo(pxM + 28, pyGnd + 24);
+                sCtx.moveTo(pxM - 16, pyGnd + 33);
+                sCtx.lineTo(pxM + 16, pyGnd + 33);
+                sCtx.stroke();
+
+                // Textes et libellés sur la sérigraphie
+                sCtx.font = 'bold 20px "JetBrains Mono", monospace';
+                sCtx.fillStyle = '#facc15'; sCtx.textAlign = 'right';
+                sCtx.fillText('E1 (u1)', pxE1 - 28, pyE1 + 7);
+                sCtx.fillStyle = '#38bdf8';
+                sCtx.fillText('E2 (u2)', pxE2 - 28, pyE2 + 7);
+
+                sCtx.fillStyle = '#38bdf8'; sCtx.textAlign = 'center';
+                sCtx.fillText('AD633', cxMult, toPxY(-0.84));
+                sCtx.fillStyle = '#f472b6';
+                sCtx.fillText('Diode D', (xD1 + xD2) / 2, pyMultMid - 32);
+
+                sCtx.fillStyle = '#34d399';
+                sCtx.fillText(`R1`, pxR1_A - 46, (pyR1_A + pyR1_B) / 2 + 6);
+                sCtx.fillStyle = '#c084fc';
+                sCtx.fillText(`C1`, pxC1_A + 46, (pyC1_A + pyC1_B) / 2 + 6);
+                sCtx.fillStyle = '#fb923c';
+                sCtx.fillText(`C2 (${formatCapLabel(m.C2)})`, (pxC2_A + pxC2_B) / 2, pyMultMid - 36);
+                sCtx.fillStyle = '#2dd4bf';
+                sCtx.fillText(`R2`, pxR2_A + 46, (pyR2_A + pyR2_B) / 2 + 6);
+
+                sCtx.fillStyle = '#facc15'; sCtx.textAlign = 'right';
+                sCtx.fillText(`Y1 (${labels.y1})`, pxY1 - 28, pyY1 + 7);
+                sCtx.fillStyle = '#22d3ee'; sCtx.textAlign = 'left';
+                sCtx.fillText(`Y2 (${labels.y2})`, pxY2 + 28, pyY2 + 7);
+
+                sCtx.fillStyle = '#f8fafc'; sCtx.textAlign = 'center';
+                sCtx.fillText('BUS GND (0 V)', pxM, pyGnd - 22);
+
+                // Bandeau d'état du câblage
+                sCtx.font = 'bold 19px "JetBrains Mono", monospace';
+                if (st.fullyConnected) {
+                    sCtx.fillStyle = '#34d399';
+                    sCtx.fillText(
+                        `✓ CÂBLAGE CORRECT (${st.connectedCount}/${st.totalRequired}) — m = ${m.m.toFixed(2)} | τ1 = ${formatTimeShort(m.tau1)} | τ2 = ${formatTimeShort(m.tau2)}`,
+                        W / 2, 86
+                    );
+                } else {
+                    sCtx.fillStyle = '#fbbf24';
+                    sCtx.fillText(
+                        `CÂBLAGE LIBRE (${st.connectedCount}/${st.totalRequired}) : reliez les 2 GBF, R1/C1, C2/R2, les sondes Y1, Y2 et le bus GND`,
+                        W / 2, 86
+                    );
+                }
+
+                schTex.needsUpdate = true;
+            }
+            redrawBenchSchematic();
+            benchMeshes.redrawBenchSchematic = redrawBenchSchematic;
+
+            const mqTopPlate = new THREE.Mesh(
+                new THREE.PlaneGeometry(mqWidth - 0.16, mqDepth - 0.16),
+                new THREE.MeshStandardMaterial({ map: schTex, roughness: 0.35, metalness: 0.08 })
+            );
+            mqTopPlate.rotation.x = -Math.PI / 2;
+            mqTopPlate.position.y = mqHeight + 0.004;
+            mqTopPlate.receiveShadow = true;
+            maquetteGroup.add(mqTopPlate);
+
+            // Bornes 3D placées aux nœuds exacts du schéma sur la maquette
+            const schSocketSpecs = [
+                { id: 'schE1',    color: 0xfacc15, pos: [-3.15, -0.55], label: 'Maquette : Entrée E1 du Multiplieur (u1 = um + U0)' },
+                { id: 'schE2',    color: 0x38bdf8, pos: [-3.15,  0.25], label: 'Maquette : Entrée E2 du Multiplieur (Porteuse u2)' },
+                { id: 'schR1_A',  color: 0x34d399, pos: [-0.05, -0.02], label: 'Maquette : Borne Supérieure de R1 (Détecteur)' },
+                { id: 'schR1_B',  color: 0x34d399, pos: [-0.05,  0.66], label: 'Maquette : Borne Inférieure de R1 (GND)' },
+                { id: 'schC1_A',  color: 0xa855f7, pos: [ 0.85, -0.02], label: 'Maquette : Borne Supérieure de C1 (Détecteur)' },
+                { id: 'schC1_B',  color: 0xa855f7, pos: [ 0.85,  0.66], label: 'Maquette : Borne Inférieure de C1 (GND)' },
+                { id: 'schC2_A',  color: 0xfb923c, pos: [ 1.48, -0.15], label: 'Maquette : Borne Entrée Condensateur C2' },
+                { id: 'schC2_B',  color: 0xfb923c, pos: [ 2.08, -0.15], label: 'Maquette : Borne Sortie Condensateur C2' },
+                { id: 'schR2_A',  color: 0x2dd4bf, pos: [ 2.68, -0.02], label: 'Maquette : Borne Supérieure de R2 (Passe-haut)' },
+                { id: 'schR2_B',  color: 0x2dd4bf, pos: [ 2.68,  0.66], label: 'Maquette : Borne Inférieure de R2 (GND)' },
+                { id: 'schY1',    color: 0xfacc15, pos: [-0.75, -0.78], label: 'Maquette : Borne Sonde Voie Y1' },
+                { id: 'schY2',    color: 0x22d3ee, pos: [ 3.38, -0.15], label: 'Maquette : Borne Sonde Voie Y2 (Sortie)' },
+                { id: 'schM',     color: 0xf8fafc, pos: [ 0.20,  1.12], label: 'Maquette : Bus Horizontal Blanc GND (0 V)' }
+            ];
+
+            schSocketSpecs.forEach(sp => {
+                const [x, z] = sp.pos;
+                const postHolder = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.115, 0.145, 0.10, 20),
+                    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.55 })
+                );
+                postHolder.position.set(x, mqHeight + 0.05, z);
+                postHolder.castShadow = true;
+                maquetteGroup.add(postHolder);
+                socketHolders[sp.id] = postHolder;
+
+                const sock = createBananaSocket(sp.color, sp.id, sp.label);
+                sock.rotation.x = -Math.PI / 2;
+                sock.position.set(x, mqHeight + 0.11, z);
+                maquetteGroup.add(sock);
+                sockets[sp.id] = sock;
+            });
+
+            benchGroup.add(maquetteGroup);
+
+            // Mur arrière & pieds (décor identique)
+            const backWall = new THREE.Mesh(
+                new THREE.BoxGeometry(23, 3.6, 0.3),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 })
+            );
+            backWall.position.set(0, 1.8, -4.35);
+            backWall.receiveShadow = true;
+            benchGroup.add(backWall);
+
+            const rail = new THREE.Mesh(
+                new THREE.BoxGeometry(22.6, 0.35, 0.25),
+                new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.7, roughness: 0.3 })
+            );
+            rail.position.set(0, 2.6, -4.15);
+            benchGroup.add(rail);
+
+            const legGeo = new THREE.BoxGeometry(0.3, 6, 0.3);
+            const legMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.6, roughness: 0.4 });
+            [[-10.8, -3, -4.0], [10.8, -3, -4.0], [-10.8, -3, 4.0], [10.8, -3, 4.0]].forEach(pos => {
+                const leg = new THREE.Mesh(legGeo, legMat);
+                leg.position.set(...pos);
+                benchGroup.add(leg);
+            });
+
+            scene.add(benchGroup);
+        }
+        createBenchWithSchematic();
+
+        // =========================================================================
+        // 10. OSCILLOSCOPE NUMÉRIQUE DSO-2050 (IDENTIQUE À MULTIVIBRATEURS_3D)
+        // =========================================================================
+        const scopeMeshes = {};
+        const scopeCanvas = document.createElement('canvas');
+        scopeCanvas.width = 1024;
+        scopeCanvas.height = 640;
+        const scopeCtx = scopeCanvas.getContext('2d');
+        const scopeScreenTex = new THREE.CanvasTexture(scopeCanvas);
+
+        function captureReferenceTrace() {
+            if (!state.scope.power) return;
+            if (state.scope.refCaptured) {
+                state.scope.refCaptured = false;
+                state.scope.refY1 = [];
+                state.scope.refY2 = [];
+                showToast('Trace de référence MEM (REF) effacée');
+                return;
+            }
+            const tDiv = tDivOptions[state.scope.tDivIndex].value;
+            const totalTime = tDiv * 10;
+            const Tm = 1.0 / state.gbfMod.Nm;
+            let tEnd = simTime;
+            if (wiringState.status.modulatorReady && Tm > 0) {
+                tEnd = Math.floor(simTime / Tm) * Tm + Tm * 0.25;
+                if (tEnd > simTime) tEnd -= Tm;
+            }
+            const tStart = tEnd + (state.scope.hPos + 3.5) * tDiv - totalTime;
+            const samples = 400;
+            state.scope.refY1 = [];
+            state.scope.refY2 = [];
+            for (let i = 0; i <= samples; i++) {
+                const frac = i / samples;
+                const t = tStart + frac * totalTime;
+                const s = sampleHistoryAt(Math.min(t, simTime));
+                state.scope.refY1.push(s.y1);
+                state.scope.refY2.push(s.y2);
+            }
+            state.scope.refCaptured = true;
+            showToast('Trace de référence mémorisée — MEM (REF) actif');
+        }
+
+        function createOscilloscope() {
+            const scopeGroup = new THREE.Group();
+
+            const width = 4.35;
+            const height = 2.48;
+            const depth = 2.15;
+
+            const chassis = new THREE.Mesh(
+                new THREE.BoxGeometry(width, height, depth),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.35 })
+            );
+            chassis.position.y = height / 2;
+            chassis.castShadow = true;
+            chassis.receiveShadow = true;
+            scopeGroup.add(chassis);
+
+            const bezel = new THREE.Mesh(
+                new THREE.BoxGeometry(width + 0.08, height + 0.08, 0.08),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.4 })
+            );
+            bezel.position.set(0, height / 2, depth / 2 + 0.02);
+            scopeGroup.add(bezel);
+
+            const silkCanvas = document.createElement('canvas');
+            silkCanvas.width = 1024;
+            silkCanvas.height = 512;
+            const sCtx = silkCanvas.getContext('2d');
+            sCtx.clearRect(0, 0, 1024, 512);
+
+            sCtx.fillStyle = '#38bdf8';
+            sCtx.font = 'bold 21px "Inter", sans-serif';
+            sCtx.fillText('DSO-2050 • OSCILLOSCOPE NUMÉRIQUE (Y1 / Y2)', 30, 34);
+
+            sCtx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+            sCtx.lineWidth = 2;
+            sCtx.strokeRect(645, 42, 352, 130);
+            sCtx.fillStyle = '#facc15';
+            sCtx.font = 'bold 14px "JetBrains Mono", monospace';
+            sCtx.fillText('CH1 / Y1', 658, 62);
+            sCtx.fillStyle = '#22d3ee';
+            sCtx.fillText('CH2 / Y2', 830, 62);
+
+            sCtx.strokeRect(645, 182, 352, 114);
+            sCtx.fillStyle = '#38bdf8';
+            sCtx.fillText('HORIZONTAL (BASE DE TEMPS)', 658, 202);
+
+            sCtx.strokeRect(645, 306, 352, 114);
+            sCtx.fillStyle = '#fb923c';
+            sCtx.fillText('TRIGGER (SYNCHRO)', 658, 326);
+
+            sCtx.textAlign = 'center';
+            sCtx.fillStyle = '#cbd5e1';
+            sCtx.font = 'bold 12px "JetBrains Mono", monospace';
+            sCtx.fillText('POS Y', 682, 164);
+            sCtx.fillText('V/DIV', 754, 164);
+            sCtx.fillStyle = '#22d3ee';
+            sCtx.fillText('POS Y', 858, 164);
+            sCtx.fillText('V/DIV', 930, 164);
+            sCtx.fillStyle = '#38bdf8';
+            sCtx.fillText('POS X', 682, 286);
+            sCtx.fillStyle = '#cbd5e1';
+            sCtx.fillText('SEC/DIV', 762, 286);
+            sCtx.fillStyle = '#34d399';
+            sCtx.fillText('CURS X1', 858, 286);
+            sCtx.fillText('CURS X2', 936, 286);
+            sCtx.fillStyle = '#cbd5e1';
+            sCtx.font = 'bold 13px "JetBrains Mono", monospace';
+            sCtx.fillText('LEVEL', 705, 410);
+
+            sCtx.fillStyle = '#facc15';
+            sCtx.fillText('CH1 (Y1)', 720, 496);
+            sCtx.fillStyle = '#22d3ee';
+            sCtx.fillText('CH2 (Y2)', 842, 496);
+            sCtx.fillStyle = '#f8fafc';
+            sCtx.fillText('GND (⏚)', 962, 496);
+
+            const silkTex = new THREE.CanvasTexture(silkCanvas);
+            silkTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+            const silkPlane = new THREE.Mesh(
+                new THREE.PlaneGeometry(width, height),
+                new THREE.MeshBasicMaterial({ map: silkTex, transparent: true })
+            );
+            silkPlane.position.set(0, height / 2, depth / 2 + 0.062);
+            scopeGroup.add(silkPlane);
+
+            const crtFrame = new THREE.Mesh(
+                new THREE.BoxGeometry(2.58, 1.72, 0.06),
+                new THREE.MeshStandardMaterial({ color: 0x020617, roughness: 0.25, metalness: 0.5 })
+            );
+            crtFrame.position.set(-0.82, 1.38, depth / 2 + 0.065);
+            scopeGroup.add(crtFrame);
+
+            scopeScreenTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+            const crtScreen = new THREE.Mesh(
+                new THREE.PlaneGeometry(2.44, 1.58),
+                new THREE.MeshBasicMaterial({ map: scopeScreenTex })
+            );
+            crtScreen.position.set(-0.82, 1.38, depth / 2 + 0.097);
+            scopeGroup.add(crtScreen);
+            scopeMeshes.crtScreen = crtScreen;
+
+            const zFront = depth / 2 + 0.062;
+
+            scopeGroup.add(createInteractiveButton({
+                width: 0.26, height: 0.26, depth: 0.06,
+                text: 'PWR', subText: 'I/O',
+                baseColor: 0x334155, activeColor: 0x10b981,
+                label: 'Oscilloscope Alimentation (ON / OFF)',
+                getValueText: () => state.scope.power ? 'MARCHE (ON)' : 'ÉTEINT (OFF)',
+                isActiveFn: () => state.scope.power,
+                onClick: () => {
+                    state.scope.power = !state.scope.power;
+                    const labels = getChannelLabels();
+                    showToast(state.scope.power
+                        ? `Oscilloscope DSO-2050 ALLUMÉ (Y1 = ${labels.y1}, Y2 = ${labels.y2})`
+                        : 'Oscilloscope DSO-2050 ÉTEINT');
+                }
+            }).translateX(-1.86).translateY(0.34).translateZ(zFront));
+
+            scopeGroup.add(createInteractiveButton({
+                width: 0.36, height: 0.22, depth: 0.055,
+                text: 'AUTO-SET',
+                baseColor: 0x0284c7, activeColor: 0x38bdf8,
+                label: 'Oscilloscope Auto-Set',
+                getValueText: () => 'Calibrage automatique',
+                onClick: () => { if (state.scope.power) autoSetScope(); }
+            }).translateX(-1.32).translateY(0.34).translateZ(zFront));
+
+            scopeGroup.add(createInteractiveButton({
+                width: 0.34, height: 0.22, depth: 0.055,
+                text: 'RUN/STOP',
+                baseColor: 0x334155, activeColor: 0x10b981,
+                label: 'Acquisition Oscilloscope',
+                getValueText: () => state.scope.running ? 'RUN (En cours)' : 'STOP (Figé)',
+                isActiveFn: () => state.scope.power && state.scope.running,
+                onClick: () => {
+                    if (!state.scope.power) return;
+                    state.scope.running = !state.scope.running;
+                    state.scope.singleWaiting = false;
+                }
+            }).translateX(-0.90).translateY(0.34).translateZ(zFront));
+
+            scopeGroup.add(createInteractiveButton({
+                width: 0.28, height: 0.22, depth: 0.055,
+                text: 'SINGLE',
+                baseColor: 0x334155, activeColor: 0xf59e0b,
+                label: 'Acquisition Coup par Coup',
+                getValueText: () => state.scope.singleWaiting ? 'Attente front...' : 'Déclencher Single',
+                isActiveFn: () => state.scope.power && state.scope.singleWaiting,
+                onClick: () => {
+                    if (!state.scope.power) return;
+                    state.scope.running = true;
+                    state.scope.singleWaiting = true;
+                }
+            }).translateX(-0.52).translateY(0.34).translateZ(zFront));
+
+            ['DC', 'AC', 'GND'].forEach((coup, idx) => {
+                scopeGroup.add(createInteractiveButton({
+                    width: 0.24, height: 0.18, depth: 0.05,
+                    text: coup,
+                    baseColor: 0x334155, activeColor: 0xfacc15,
+                    label: 'Couplage Entrée',
+                    getValueText: () => coup,
+                    isActiveFn: () => state.scope.power && state.scope.coupling === coup,
+                    onClick: () => { if (state.scope.power) state.scope.coupling = coup; }
+                }).translateX(1.36 + idx * 0.26).translateY(2.34).translateZ(zFront));
+            });
+
+            scopeGroup.add(createInteractiveButton({
+                width: 0.26, height: 0.17, depth: 0.05,
+                text: 'CH1',
+                baseColor: 0x334155, activeColor: 0xfacc15,
+                label: 'Voie CH1 / Y1',
+                getValueText: () => `${getChannelLabels().y1} (${state.scope.ch1Enabled ? 'ON' : 'OFF'})`,
+                isActiveFn: () => state.scope.power && state.scope.ch1Enabled,
+                onClick: () => { if (state.scope.power) state.scope.ch1Enabled = !state.scope.ch1Enabled; }
+            }).translateX(-0.22).translateY(0.34).translateZ(zFront));
+
+            scopeGroup.add(createInteractiveButton({
+                width: 0.26, height: 0.17, depth: 0.05,
+                text: 'CH2',
+                baseColor: 0x334155, activeColor: 0x22d3ee,
+                label: 'Voie CH2 / Y2',
+                getValueText: () => `${getChannelLabels().y2} (${state.scope.ch2Enabled ? 'ON' : 'OFF'})`,
+                isActiveFn: () => state.scope.power && state.scope.ch2Enabled,
+                onClick: () => { if (state.scope.power) state.scope.ch2Enabled = !state.scope.ch2Enabled; }
+            }).translateX(0.06).translateY(0.34).translateZ(zFront));
+
+            scopeGroup.add(createInteractiveButton({
+                width: 0.25, height: 0.17, depth: 0.05,
+                text: 'INV',
+                baseColor: 0x334155, activeColor: 0xf472b6,
+                label: 'Inversion Voie CH2 / Y2 (-CH2)',
+                getValueText: () => state.scope.ch2Invert ? 'INVERSÉE (-CH2)' : 'NORMALE (+CH2)',
+                isActiveFn: () => state.scope.power && state.scope.ch2Invert,
+                onClick: () => { if (state.scope.power) state.scope.ch2Invert = !state.scope.ch2Invert; }
+            }).translateX(0.34).translateY(0.34).translateZ(zFront));
+
+            scopeGroup.add(createInteractiveButton({
+                width: 0.26, height: 0.17, depth: 0.05,
+                text: 'MEM',
+                baseColor: 0x334155, activeColor: 0xa855f7,
+                label: 'Mémorisation Trace Référence MEM (REF)',
+                getValueText: () => state.scope.refCaptured ? 'REF ACTIVE' : 'Mémoriser REF',
+                isActiveFn: () => state.scope.power && state.scope.refCaptured,
+                onClick: () => { captureReferenceTrace(); }
+            }).translateX(1.36).translateY(0.62).translateZ(zFront));
+
+            scopeGroup.add(createInteractiveButton({
+                width: 0.24, height: 0.17, depth: 0.05,
+                text: 'XY',
+                baseColor: 0x334155, activeColor: 0x38bdf8,
+                label: 'Mode Lissajous XY (Y2 en fonction de Y1)',
+                getValueText: () => state.scope.xyMode ? 'MODE XY ACTIF' : 'Mode Y(t)',
+                isActiveFn: () => state.scope.power && state.scope.xyMode,
+                onClick: () => { if (state.scope.power) state.scope.xyMode = !state.scope.xyMode; }
+            }).translateX(1.64).translateY(0.62).translateZ(zFront));
+
+            ['AUTO', 'NORM'].forEach((tm, idx) => {
+                const modeVal = tm === 'NORM' ? 'NORMAL' : 'AUTO';
+                scopeGroup.add(createInteractiveButton({
+                    width: 0.30, height: 0.18, depth: 0.05,
+                    text: tm,
+                    baseColor: 0x334155, activeColor: 0xfb923c,
+                    label: 'Mode Trigger',
+                    getValueText: () => modeVal,
+                    isActiveFn: () => state.scope.power && state.scope.trigMode === modeVal,
+                    onClick: () => {
+                        if (!state.scope.power) return;
+                        state.scope.trigMode = modeVal;
+                        state.scope.singleWaiting = false;
+                    }
+                }).translateX(1.52 + idx * 0.33).translateY(0.88).translateZ(zFront));
+            });
+
+            scopeMeshes.knobVPos = createInteractiveKnob({
+                radius: 0.10, height: 0.11, accentColor: 0xfacc15,
+                label: 'CH1 (Y1) : Position Y',
+                getValueText: () => `${state.scope.vPos >= 0 ? '+' : ''}${state.scope.vPos.toFixed(1)} div`,
+                onChange: (delta) => {
+                    if (state.scope.power) state.scope.vPos = Math.max(-3.5, Math.min(3.5, state.scope.vPos + delta * 0.15));
+                }
+            });
+            scopeMeshes.knobVPos.parent.position.set(0.73, 1.92, zFront);
+            scopeGroup.add(scopeMeshes.knobVPos.parent);
+
+            scopeMeshes.knobVDiv = createInteractiveKnob({
+                radius: 0.125, height: 0.13, accentColor: 0xfacc15,
+                stepMode: true,
+                label: 'CH1 (Y1) : Volts/div',
+                getValueText: () => vDivOptions[state.scope.vDivIndex].label + '/div',
+                onChange: (dir) => {
+                    if (state.scope.power) state.scope.vDivIndex = Math.max(0, Math.min(vDivOptions.length - 1, state.scope.vDivIndex + dir));
+                }
+            });
+            scopeMeshes.knobVDiv.parent.position.set(1.03, 1.92, zFront);
+            scopeGroup.add(scopeMeshes.knobVDiv.parent);
+
+            scopeMeshes.knobCh2VPos = createInteractiveKnob({
+                radius: 0.10, height: 0.11, accentColor: 0x22d3ee,
+                label: 'CH2 (Y2) : Position Y',
+                getValueText: () => `${state.scope.ch2VPos >= 0 ? '+' : ''}${state.scope.ch2VPos.toFixed(1)} div`,
+                onChange: (delta) => {
+                    if (state.scope.power) state.scope.ch2VPos = Math.max(-3.5, Math.min(3.5, state.scope.ch2VPos + delta * 0.15));
+                }
+            });
+            scopeMeshes.knobCh2VPos.parent.position.set(1.48, 1.92, zFront);
+            scopeGroup.add(scopeMeshes.knobCh2VPos.parent);
+
+            scopeMeshes.knobCh2VDiv = createInteractiveKnob({
+                radius: 0.125, height: 0.13, accentColor: 0x22d3ee,
+                stepMode: true,
+                label: 'CH2 (Y2) : Volts/div',
+                getValueText: () => vDivOptions[state.scope.ch2VDivIndex].label + '/div',
+                onChange: (dir) => {
+                    if (state.scope.power) state.scope.ch2VDivIndex = Math.max(0, Math.min(vDivOptions.length - 1, state.scope.ch2VDivIndex + dir));
+                }
+            });
+            scopeMeshes.knobCh2VDiv.parent.position.set(1.78, 1.92, zFront);
+            scopeGroup.add(scopeMeshes.knobCh2VDiv.parent);
+
+            scopeMeshes.knobHPos = createInteractiveKnob({
+                radius: 0.105, height: 0.11, accentColor: 0x38bdf8,
+                label: 'Horizontal : Position X',
+                getValueText: () => `${state.scope.hPos >= 0 ? '+' : ''}${state.scope.hPos.toFixed(2)} div`,
+                onChange: (delta) => {
+                    if (state.scope.power) state.scope.hPos = Math.max(-5.0, Math.min(5.0, state.scope.hPos + delta * 0.15));
+                }
+            });
+            scopeMeshes.knobHPos.parent.position.set(0.73, 1.32, zFront);
+            scopeGroup.add(scopeMeshes.knobHPos.parent);
+
+            scopeMeshes.knobTDiv = createInteractiveKnob({
+                radius: 0.135, height: 0.14, accentColor: 0x38bdf8,
+                stepMode: true,
+                label: 'Base de temps (Sec/div)',
+                getValueText: () => tDivOptions[state.scope.tDivIndex].label + '/div',
+                onChange: (dir) => {
+                    if (state.scope.power) state.scope.tDivIndex = Math.max(0, Math.min(tDivOptions.length - 1, state.scope.tDivIndex + dir));
+                }
+            });
+            scopeMeshes.knobTDiv.parent.position.set(1.07, 1.32, zFront);
+            scopeGroup.add(scopeMeshes.knobTDiv.parent);
+
+            scopeMeshes.knobCurs1 = createInteractiveKnob({
+                radius: 0.105, height: 0.11, accentColor: 0x10b981,
+                label: 'Curseur Vertical X1',
+                getValueText: () => {
+                    const dtSec = Math.abs(state.scope.cursorX2 - state.scope.cursorX1) * tDivOptions[state.scope.tDivIndex].value * 10;
+                    const freqN = dtSec > 0 ? formatFreqN(1.0 / dtSec) : '---';
+                    return `Δt=${formatTimeShort(dtSec)} | N=1/Δt=${freqN}`;
+                },
+                onChange: (delta) => {
+                    if (!state.scope.power) return;
+                    state.scope.cursorsOn = true;
+                    state.scope.cursorX1 = Math.max(0.02, Math.min(0.98, state.scope.cursorX1 + delta * 0.015));
+                }
+            });
+            scopeMeshes.knobCurs1.parent.position.set(1.48, 1.32, zFront);
+            scopeGroup.add(scopeMeshes.knobCurs1.parent);
+
+            scopeMeshes.knobCurs2 = createInteractiveKnob({
+                radius: 0.105, height: 0.11, accentColor: 0x10b981,
+                label: 'Curseur Vertical X2',
+                getValueText: () => {
+                    const dtSec = Math.abs(state.scope.cursorX2 - state.scope.cursorX1) * tDivOptions[state.scope.tDivIndex].value * 10;
+                    const freqN = dtSec > 0 ? formatFreqN(1.0 / dtSec) : '---';
+                    return `Δt=${formatTimeShort(dtSec)} | N=1/Δt=${freqN}`;
+                },
+                onChange: (delta) => {
+                    if (!state.scope.power) return;
+                    state.scope.cursorsOn = true;
+                    state.scope.cursorX2 = Math.max(0.02, Math.min(0.98, state.scope.cursorX2 + delta * 0.015));
+                }
+            });
+            scopeMeshes.knobCurs2.parent.position.set(1.81, 1.32, zFront);
+            scopeGroup.add(scopeMeshes.knobCurs2.parent);
+
+            scopeMeshes.knobTrig = createInteractiveKnob({
+                radius: 0.135, height: 0.13, accentColor: 0xfb923c,
+                label: 'Niveau Trigger (Level)',
+                getValueText: () => `${state.scope.trigLevel >= 0 ? '+' : ''}${state.scope.trigLevel.toFixed(2)} V`,
+                onChange: (delta) => {
+                    if (state.scope.power) state.scope.trigLevel = Math.max(-14.0, Math.min(14.0, state.scope.trigLevel + delta * 0.25));
+                }
+            });
+            scopeMeshes.knobTrig.parent.position.set(0.84, 0.72, zFront);
+            scopeGroup.add(scopeMeshes.knobTrig.parent);
+
+            const bncCh1 = createBncConnector('scopeCh1', 'Oscilloscope : Entrée BNC CH1 (Voie Y1)', 0xfacc15);
+            bncCh1.position.set(0.86, 0.34, zFront);
+            scopeGroup.add(bncCh1);
+            scopeMeshes.bncCh1 = bncCh1;
+            sockets.scopeCh1 = bncCh1;
+
+            const bncCh2 = createBncConnector('scopeCh2', 'Oscilloscope : Entrée BNC CH2 (Voie Y2)', 0x22d3ee);
+            bncCh2.position.set(1.38, 0.34, zFront);
+            scopeGroup.add(bncCh2);
+            scopeMeshes.bncCh2 = bncCh2;
+            sockets.scopeCh2 = bncCh2;
+
+            const sockGnd = createBananaSocket(0xf8fafc, 'scopeGnd', 'Oscilloscope : Borne Masse GND (⏚)');
+            sockGnd.position.set(1.88, 0.34, zFront);
+            scopeGroup.add(sockGnd);
+            scopeMeshes.sockGnd = sockGnd;
+            sockets.scopeGnd = sockGnd;
+
+            scene.add(scopeGroup);
+            return scopeGroup;
+        }
+
+        const scopeObject = createOscilloscope();
+        scopeObject.position.set(6.25, 0.04, -0.85);
+        scopeObject.rotation.y = -0.20;
+
+        // =========================================================================
+        // 11. 4 INSTRUMENTS SUR LA PAILLASSE :
+        //     - GBF 1 : Signal modulant u1(t) = um(t) + U0
+        //     - GBF 2 : Onde porteuse u2(t) = up(t)
+        //     - Boîte Détecteur d'enveloppe (R1, C1)
+        //     - Boîte Filtre Passe-Haut (C2, R2)
+        // =========================================================================
+        function createGbfModulantBox() {
+            const group = new THREE.Group();
+            group.position.set(-4.45, 0.04, -1.65);
+            group.rotation.y = 0.04;
+
+            const box = new THREE.Mesh(
+                new THREE.BoxGeometry(1.92, 0.92, 1.38),
+                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.35 })
+            );
+            box.position.y = 0.46;
+            box.castShadow = true;
+            box.receiveShadow = true;
+            group.add(box);
+
+            const topCanvas = document.createElement('canvas');
+            topCanvas.width = 512;
+            topCanvas.height = 384;
+            const tCtx = topCanvas.getContext('2d');
+            const topTex = new THREE.CanvasTexture(topCanvas);
+            topTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+
+            function redrawGbfModFace() {
+                tCtx.fillStyle = '#0f172a';
+                tCtx.fillRect(0, 0, 512, 384);
+                tCtx.strokeStyle = '#facc15';
+                tCtx.lineWidth = 6;
+                tCtx.strokeRect(8, 8, 496, 368);
+
+                tCtx.fillStyle = '#f8fafc';
+                tCtx.font = 'bold 21px "Inter", sans-serif';
+                tCtx.textAlign = 'center';
+                tCtx.fillText('GBF 1 : SIGNAL MODULANT + U0', 256, 38);
+
+                const mVal = getAMMetrics().m;
+                tCtx.fillStyle = '#facc15';
+                tCtx.font = 'bold 21px "JetBrains Mono", monospace';
+                tCtx.fillText(`u1 = ${state.gbfMod.Um.toFixed(1)}cos(2πNmt) + ${state.gbfMod.U0.toFixed(1)}V`, 256, 68);
+
+                tCtx.fillStyle = mVal <= 1.0 ? '#10b981' : '#f43f5e';
+                tCtx.font = 'bold 16px "JetBrains Mono", monospace';
+                tCtx.fillText(`Nm = ${formatFreqN(state.gbfMod.Nm)} | Taux m = Um/U0 = ${mVal.toFixed(2)}`, 256, 96);
+
+                const cols = [
+                    { x: 95,  lbl: 'Um (V)',    val: `${state.gbfMod.Um.toFixed(1)} V` },
+                    { x: 256, lbl: 'Décal. U0', val: `${state.gbfMod.U0.toFixed(1)} V` },
+                    { x: 417, lbl: 'Fréq. Nm',  val: formatFreqN(state.gbfMod.Nm) }
+                ];
+                cols.forEach(c => {
+                    tCtx.fillStyle = '#e2e8f0';
+                    tCtx.font = 'bold 14px "Inter", sans-serif';
+                    tCtx.fillText(c.lbl, c.x, 305);
+                    tCtx.fillStyle = '#facc15';
+                    tCtx.font = 'bold 19px "JetBrains Mono", monospace';
+                    tCtx.fillText(`[ ${c.val} ]`, c.x, 336);
+                });
+                topTex.needsUpdate = true;
+            }
+            redrawGbfModFace();
+            benchMeshes.redrawGbfModFace = redrawGbfModFace;
+
+            const topPlate = new THREE.Mesh(
+                new THREE.PlaneGeometry(1.82, 1.28),
+                new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.4 })
+            );
+            topPlate.rotation.x = -Math.PI / 2;
+            topPlate.position.set(0, 0.922, 0);
+            group.add(topPlate);
+
+            // Potentiomètre Um
+            const knobUm = createInteractiveKnob({
+                radius: 0.14, height: 0.14, accentColor: 0xfacc15,
+                label: 'GBF 1 : Amplitude Signal Modulant Um',
+                getValueText: () => `Um = ${state.gbfMod.Um.toFixed(1)} V | m = ${getAMMetrics().m.toFixed(2)}`,
+                onChange: (delta) => {
+                    state.gbfMod.Um = Math.max(0.2, Math.min(5.0, Math.round((state.gbfMod.Um + delta * 0.25) * 10) / 10));
+                    resetSimulationHistory();
+                    redrawAllPanels();
+                }
+            });
+            knobUm.parent.rotation.x = -Math.PI / 2;
+            knobUm.parent.position.set(-0.58, 0.924, 0.04);
+            group.add(knobUm.parent);
+            benchMeshes.knobUm = knobUm;
+
+            // Potentiomètre U0 (Offset)
+            const knobU0 = createInteractiveKnob({
+                radius: 0.14, height: 0.14, accentColor: 0xfb923c,
+                label: 'GBF 1 : Composante Continue U0 (Offset)',
+                getValueText: () => `U0 = ${state.gbfMod.U0.toFixed(1)} V | m = ${getAMMetrics().m.toFixed(2)}`,
+                onChange: (delta) => {
+                    state.gbfMod.U0 = Math.max(0.5, Math.min(5.0, Math.round((state.gbfMod.U0 + delta * 0.25) * 10) / 10));
+                    resetSimulationHistory();
+                    redrawAllPanels();
+                }
+            });
+            knobU0.parent.rotation.x = -Math.PI / 2;
+            knobU0.parent.position.set(0.0, 0.924, 0.04);
+            group.add(knobU0.parent);
+            benchMeshes.knobU0 = knobU0;
+
+            // Potentiomètre Nm
+            const knobNm = createInteractiveKnob({
+                radius: 0.14, height: 0.14, accentColor: 0x34d399,
+                stepMode: true,
+                label: 'GBF 1 : Fréquence Modulant Nm',
+                getValueText: () => `Nm = ${formatFreqN(state.gbfMod.Nm)} (Tm = ${formatTimeShort(1 / state.gbfMod.Nm)})`,
+                onChange: (dir) => {
+                    const nmSteps = [250, 400, 500, 800, 1000];
+                    const idx = nmSteps.indexOf(state.gbfMod.Nm);
+                    const nextIdx = Math.max(0, Math.min(nmSteps.length - 1, (idx === -1 ? 2 : idx) + dir));
+                    state.gbfMod.Nm = nmSteps[nextIdx];
+                    autoAdjustTimebaseForSignal();
+                    resetSimulationHistory();
+                    redrawAllPanels();
+                }
+            });
+            knobNm.parent.rotation.x = -Math.PI / 2;
+            knobNm.parent.position.set(0.58, 0.924, 0.04);
+            group.add(knobNm.parent);
+            benchMeshes.knobNm = knobNm;
+
+            const sockOut = createBananaSocket(0xfacc15, 'gbfModOut', 'GBF 1 : Sortie u1(t) = um(t) + U0');
+            sockOut.position.set(0.0, 0.30, 0.70);
+            group.add(sockOut);
+            sockets.gbfModOut = sockOut;
+
+            scene.add(group);
+            return group;
+        }
+        createGbfModulantBox();
+
+        function createGbfCarrierBox() {
+            const group = new THREE.Group();
+            group.position.set(-2.22, 0.04, -1.65);
+
+            const box = new THREE.Mesh(
+                new THREE.BoxGeometry(1.85, 0.92, 1.38),
+                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.35 })
+            );
+            box.position.y = 0.46;
+            box.castShadow = true;
+            box.receiveShadow = true;
+            group.add(box);
+
+            const topCanvas = document.createElement('canvas');
+            topCanvas.width = 512;
+            topCanvas.height = 384;
+            const tCtx = topCanvas.getContext('2d');
+            const topTex = new THREE.CanvasTexture(topCanvas);
+            topTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+
+            function redrawGbfCarFace() {
+                tCtx.fillStyle = '#0f172a';
+                tCtx.fillRect(0, 0, 512, 384);
+                tCtx.strokeStyle = '#38bdf8';
+                tCtx.lineWidth = 6;
+                tCtx.strokeRect(8, 8, 496, 368);
+
+                tCtx.fillStyle = '#f8fafc';
+                tCtx.font = 'bold 21px "Inter", sans-serif';
+                tCtx.textAlign = 'center';
+                tCtx.fillText('GBF 2 : ONDE PORTEUSE u2(t)', 256, 38);
+
+                tCtx.fillStyle = '#38bdf8';
+                tCtx.font = 'bold 22px "JetBrains Mono", monospace';
+                tCtx.fillText(`u2(t) = ${state.gbfCar.Up.toFixed(1)}·cos(2π·Np·t)`, 256, 68);
+
+                tCtx.fillStyle = '#22d3ee';
+                tCtx.font = 'bold 16px "JetBrains Mono", monospace';
+                tCtx.fillText(`Np = ${formatFreqN(state.gbfCar.Np)} (Tp = ${formatTimeShort(1 / state.gbfCar.Np)})`, 256, 96);
+
+                const cols = [
+                    { x: 145, lbl: 'Amplitude Up', val: `${state.gbfCar.Up.toFixed(1)} V` },
+                    { x: 365, lbl: 'Fréquence Np', val: formatFreqN(state.gbfCar.Np) }
+                ];
+                cols.forEach(c => {
+                    tCtx.fillStyle = '#e2e8f0';
+                    tCtx.font = 'bold 15px "Inter", sans-serif';
+                    tCtx.fillText(c.lbl, c.x, 305);
+                    tCtx.fillStyle = '#38bdf8';
+                    tCtx.font = 'bold 20px "JetBrains Mono", monospace';
+                    tCtx.fillText(`[ ${c.val} ]`, c.x, 336);
+                });
+                topTex.needsUpdate = true;
+            }
+            redrawGbfCarFace();
+            benchMeshes.redrawGbfCarFace = redrawGbfCarFace;
+
+            const topPlate = new THREE.Mesh(
+                new THREE.PlaneGeometry(1.75, 1.28),
+                new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.4 })
+            );
+            topPlate.rotation.x = -Math.PI / 2;
+            topPlate.position.set(0, 0.922, 0);
+            group.add(topPlate);
+
+            const knobUp = createInteractiveKnob({
+                radius: 0.15, height: 0.14, accentColor: 0x38bdf8,
+                label: 'GBF 2 : Amplitude Porteuse Up',
+                getValueText: () => `Up = ${state.gbfCar.Up.toFixed(1)} V`,
+                onChange: (delta) => {
+                    state.gbfCar.Up = Math.max(1.0, Math.min(8.0, Math.round((state.gbfCar.Up + delta * 0.4) * 10) / 10));
+                    resetSimulationHistory();
+                    redrawAllPanels();
+                }
+            });
+            knobUp.parent.rotation.x = -Math.PI / 2;
+            knobUp.parent.position.set(-0.42, 0.924, 0.04);
+            group.add(knobUp.parent);
+            benchMeshes.knobUp = knobUp;
+
+            const knobNp = createInteractiveKnob({
+                radius: 0.15, height: 0.14, accentColor: 0x22d3ee,
+                stepMode: true,
+                label: 'GBF 2 : Fréquence Porteuse Np',
+                getValueText: () => `Np = ${formatFreqN(state.gbfCar.Np)} (Tp = ${formatTimeShort(1 / state.gbfCar.Np)})`,
+                onChange: (dir) => {
+                    const npSteps = [5000, 8000, 10000, 15000, 20000];
+                    const idx = npSteps.indexOf(state.gbfCar.Np);
+                    const nextIdx = Math.max(0, Math.min(npSteps.length - 1, (idx === -1 ? 2 : idx) + dir));
+                    state.gbfCar.Np = npSteps[nextIdx];
+                    resetSimulationHistory();
+                    redrawAllPanels();
+                }
+            });
+            knobNp.parent.rotation.x = -Math.PI / 2;
+            knobNp.parent.position.set(0.42, 0.924, 0.04);
+            group.add(knobNp.parent);
+            benchMeshes.knobNp = knobNp;
+
+            const sockCarOut = createBananaSocket(0x38bdf8, 'gbfCarOut', 'GBF 2 : Sortie Porteuse u2(t)');
+            sockCarOut.position.set(0.0, 0.30, 0.70);
+            group.add(sockCarOut);
+            sockets.gbfCarOut = sockCarOut;
+
+            scene.add(group);
+            return group;
+        }
+        createGbfCarrierBox();
+
+        function createEnvelopeDetectorBox() {
+            const group = new THREE.Group();
+            group.position.set(0.0, 0.04, -1.65);
+
+            const box = new THREE.Mesh(
+                new THREE.BoxGeometry(1.96, 0.92, 1.38),
+                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.35 })
+            );
+            box.position.y = 0.46;
+            box.castShadow = true;
+            box.receiveShadow = true;
+            group.add(box);
+
+            const topCanvas = document.createElement('canvas');
+            topCanvas.width = 512;
+            topCanvas.height = 384;
+            const tCtx = topCanvas.getContext('2d');
+            const topTex = new THREE.CanvasTexture(topCanvas);
+            topTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+
+            function redrawEnvBoxFace() {
+                tCtx.fillStyle = '#0f172a';
+                tCtx.fillRect(0, 0, 512, 384);
+                tCtx.strokeStyle = '#34d399';
+                tCtx.lineWidth = 6;
+                tCtx.strokeRect(8, 8, 496, 368);
+
+                tCtx.fillStyle = '#f8fafc';
+                tCtx.font = 'bold 20px "Inter", sans-serif';
+                tCtx.textAlign = 'center';
+                tCtx.fillText('BOÎTE DÉTECTEUR (R1 // C1)', 256, 38);
+
+                const m = getAMMetrics();
+                tCtx.fillStyle = '#34d399';
+                tCtx.font = 'bold 20px "JetBrains Mono", monospace';
+                tCtx.fillText(`R1=${formatResLabel(m.R1)} | C1=${formatCapLabel(m.C1)}`, 256, 68);
+
+                tCtx.fillStyle = m.envQuality === 'OPTIMALE' ? '#10b981' : '#fbbf24';
+                tCtx.font = 'bold 15px "JetBrains Mono", monospace';
+                tCtx.fillText(`τ1 = R1·C1 = ${formatTimeShort(m.tau1)} (${m.envQuality})`, 256, 96);
+
+                const cols = [
+                    { x: 135, lbl: 'R1 (×10kΩ)', val: `${state.envBox.r1_10k * 10} kΩ` },
+                    { x: 375, lbl: 'C1 (×10nF)', val: `${state.envBox.c1_10n * 10} nF` }
+                ];
+                cols.forEach(c => {
+                    tCtx.fillStyle = '#e2e8f0';
+                    tCtx.font = 'bold 15px "Inter", sans-serif';
+                    tCtx.fillText(c.lbl, c.x, 305);
+                    tCtx.fillStyle = '#34d399';
+                    tCtx.font = 'bold 20px "JetBrains Mono", monospace';
+                    tCtx.fillText(`[ ${c.val} ]`, c.x, 336);
+                });
+                topTex.needsUpdate = true;
+            }
+            redrawEnvBoxFace();
+            benchMeshes.redrawEnvBoxFace = redrawEnvBoxFace;
+
+            const topPlate = new THREE.Mesh(
+                new THREE.PlaneGeometry(1.86, 1.28),
+                new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.4 })
+            );
+            topPlate.rotation.x = -Math.PI / 2;
+            topPlate.position.set(0, 0.922, 0);
+            group.add(topPlate);
+
+            const knobR1 = createInteractiveKnob({
+                radius: 0.15, height: 0.14, accentColor: 0x34d399,
+                stepMode: true,
+                label: 'Détecteur Enveloppe : Résistance R1',
+                getValueText: () => {
+                    const m = getAMMetrics();
+                    return `R1 = ${formatResLabel(m.R1)} → τ1 = ${formatTimeShort(m.tau1)} (${m.envQuality})`;
+                },
+                onChange: (dir) => {
+                    state.envBox.r1_10k = Math.max(1, Math.min(9, state.envBox.r1_10k + dir));
+                    resetSimulationHistory();
+                    redrawAllPanels();
+                }
+            });
+            knobR1.parent.rotation.x = -Math.PI / 2;
+            knobR1.parent.position.set(-0.46, 0.924, 0.04);
+            group.add(knobR1.parent);
+            benchMeshes.knobR1 = knobR1;
+
+            const knobC1 = createInteractiveKnob({
+                radius: 0.15, height: 0.14, accentColor: 0xa855f7,
+                stepMode: true,
+                label: 'Détecteur Enveloppe : Capacité C1',
+                getValueText: () => {
+                    const m = getAMMetrics();
+                    return `C1 = ${formatCapLabel(m.C1)} → τ1 = ${formatTimeShort(m.tau1)} (${m.envQuality})`;
+                },
+                onChange: (dir) => {
+                    state.envBox.c1_10n = Math.max(1, Math.min(9, state.envBox.c1_10n + dir));
+                    resetSimulationHistory();
+                    redrawAllPanels();
+                }
+            });
+            knobC1.parent.rotation.x = -Math.PI / 2;
+            knobC1.parent.position.set(0.46, 0.924, 0.04);
+            group.add(knobC1.parent);
+            benchMeshes.knobC1 = knobC1;
+
+            const sockR1A = createBananaSocket(0x34d399, 'boxR1_A', 'Boîte R1/C1 : Borne 1 de R1');
+            sockR1A.position.set(-0.72, 0.30, 0.70);
+            group.add(sockR1A);
+            sockets.boxR1_A = sockR1A;
+
+            const sockR1B = createBananaSocket(0x34d399, 'boxR1_B', 'Boîte R1/C1 : Borne 2 de R1');
+            sockR1B.position.set(-0.26, 0.30, 0.70);
+            group.add(sockR1B);
+            sockets.boxR1_B = sockR1B;
+
+            const sockC1A = createBananaSocket(0xa855f7, 'boxC1_A', 'Boîte R1/C1 : Borne 1 de C1');
+            sockC1A.position.set(0.26, 0.30, 0.70);
+            group.add(sockC1A);
+            sockets.boxC1_A = sockC1A;
+
+            const sockC1B = createBananaSocket(0xa855f7, 'boxC1_B', 'Boîte R1/C1 : Borne 2 de C1');
+            sockC1B.position.set(0.72, 0.30, 0.70);
+            group.add(sockC1B);
+            sockets.boxC1_B = sockC1B;
+
+            scene.add(group);
+            return group;
+        }
+        createEnvelopeDetectorBox();
+
+        function createHighPassFilterBox() {
+            const group = new THREE.Group();
+            group.position.set(2.22, 0.04, -1.65);
+            group.rotation.y = -0.04;
+
+            const box = new THREE.Mesh(
+                new THREE.BoxGeometry(1.96, 0.92, 1.38),
+                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.35 })
+            );
+            box.position.y = 0.46;
+            box.castShadow = true;
+            box.receiveShadow = true;
+            group.add(box);
+
+            const topCanvas = document.createElement('canvas');
+            topCanvas.width = 512;
+            topCanvas.height = 384;
+            const tCtx = topCanvas.getContext('2d');
+            const topTex = new THREE.CanvasTexture(topCanvas);
+            topTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+
+            function redrawHpBoxFace() {
+                tCtx.fillStyle = '#0f172a';
+                tCtx.fillRect(0, 0, 512, 384);
+                tCtx.strokeStyle = '#fb923c';
+                tCtx.lineWidth = 6;
+                tCtx.strokeRect(8, 8, 496, 368);
+
+                tCtx.fillStyle = '#f8fafc';
+                tCtx.font = 'bold 20px "Inter", sans-serif';
+                tCtx.textAlign = 'center';
+                tCtx.fillText('FILTRE PASSE-HAUT (C2, R2)', 256, 38);
+
+                const m = getAMMetrics();
+                tCtx.fillStyle = '#fb923c';
+                tCtx.font = 'bold 20px "JetBrains Mono", monospace';
+                tCtx.fillText(`C2=${formatCapLabel(m.C2)} | R2=${formatResLabel(m.R2)}`, 256, 68);
+
+                tCtx.fillStyle = '#38bdf8';
+                tCtx.font = 'bold 15px "JetBrains Mono", monospace';
+                tCtx.fillText(`τ2 = R2·C2 = ${formatTimeShort(m.tau2)} (Élimine U0)`, 256, 96);
+
+                const cols = [
+                    { x: 135, lbl: 'C2 (×1µF)',  val: `${state.hpBox.c2_1u} µF` },
+                    { x: 375, lbl: 'R2 (×10kΩ)', val: `${state.hpBox.r2_10k * 10} kΩ` }
+                ];
+                cols.forEach(c => {
+                    tCtx.fillStyle = '#e2e8f0';
+                    tCtx.font = 'bold 15px "Inter", sans-serif';
+                    tCtx.fillText(c.lbl, c.x, 305);
+                    tCtx.fillStyle = '#fb923c';
+                    tCtx.font = 'bold 20px "JetBrains Mono", monospace';
+                    tCtx.fillText(`[ ${c.val} ]`, c.x, 336);
+                });
+                topTex.needsUpdate = true;
+            }
+            redrawHpBoxFace();
+            benchMeshes.redrawHpBoxFace = redrawHpBoxFace;
+
+            const topPlate = new THREE.Mesh(
+                new THREE.PlaneGeometry(1.86, 1.28),
+                new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.4 })
+            );
+            topPlate.rotation.x = -Math.PI / 2;
+            topPlate.position.set(0, 0.922, 0);
+            group.add(topPlate);
+
+            const knobC2 = createInteractiveKnob({
+                radius: 0.15, height: 0.14, accentColor: 0xfb923c,
+                stepMode: true,
+                label: 'Filtre Passe-Haut : Capacité C2',
+                getValueText: () => {
+                    const m = getAMMetrics();
+                    return `C2 = ${formatCapLabel(m.C2)} → τ2 = ${formatTimeShort(m.tau2)}`;
+                },
+                onChange: (dir) => {
+                    state.hpBox.c2_1u = Math.max(1, Math.min(9, state.hpBox.c2_1u + dir));
+                    resetSimulationHistory();
+                    redrawAllPanels();
+                }
+            });
+            knobC2.parent.rotation.x = -Math.PI / 2;
+            knobC2.parent.position.set(-0.46, 0.924, 0.04);
+            group.add(knobC2.parent);
+            benchMeshes.knobC2 = knobC2;
+
+            const knobR2 = createInteractiveKnob({
+                radius: 0.15, height: 0.14, accentColor: 0x2dd4bf,
+                stepMode: true,
+                label: 'Filtre Passe-Haut : Résistance R2',
+                getValueText: () => {
+                    const m = getAMMetrics();
+                    return `R2 = ${formatResLabel(m.R2)} → τ2 = ${formatTimeShort(m.tau2)}`;
+                },
+                onChange: (dir) => {
+                    state.hpBox.r2_10k = Math.max(1, Math.min(9, state.hpBox.r2_10k + dir));
+                    resetSimulationHistory();
+                    redrawAllPanels();
+                }
+            });
+            knobR2.parent.rotation.x = -Math.PI / 2;
+            knobR2.parent.position.set(0.46, 0.924, 0.04);
+            group.add(knobR2.parent);
+            benchMeshes.knobR2 = knobR2;
+
+            const sockC2A = createBananaSocket(0xfb923c, 'boxC2_A', 'Boîte C2/R2 : Borne 1 de C2');
+            sockC2A.position.set(-0.72, 0.30, 0.70);
+            group.add(sockC2A);
+            sockets.boxC2_A = sockC2A;
+
+            const sockC2B = createBananaSocket(0xfb923c, 'boxC2_B', 'Boîte C2/R2 : Borne 2 de C2');
+            sockC2B.position.set(-0.26, 0.30, 0.70);
+            group.add(sockC2B);
+            sockets.boxC2_B = sockC2B;
+
+            const sockR2A = createBananaSocket(0x2dd4bf, 'boxR2_A', 'Boîte C2/R2 : Borne 1 de R2');
+            sockR2A.position.set(0.26, 0.30, 0.70);
+            group.add(sockR2A);
+            sockets.boxR2_A = sockR2A;
+
+            const sockR2B = createBananaSocket(0x2dd4bf, 'boxR2_B', 'Boîte C2/R2 : Borne 2 de R2');
+            sockR2B.position.set(0.72, 0.30, 0.70);
+            group.add(sockR2B);
+            sockets.boxR2_B = sockR2B;
+
+            scene.add(group);
+            return group;
+        }
+        createHighPassFilterBox();
+
+        // =========================================================================
+        // 12. GESTIONNAIRE DE CÂBLES BANANES & BNC 3D À MAIN LIBRE
+        // =========================================================================
+        const cableGroup = new THREE.Group();
+        scene.add(cableGroup);
+        const wireHitMeshes = [];
+
+        function getSocketWorldTip(socketId) {
+            const entry = socketRegistry[socketId];
+            if (!entry) return new THREE.Vector3();
+            scene.updateMatrixWorld(true);
+            const pt = entry.tipLocalOffset.clone();
+            entry.group.localToWorld(pt);
+            return pt;
+        }
+
+        function getSocketExitDir(socketId) {
+            const entry = socketRegistry[socketId];
+            if (!entry) return new THREE.Vector3(0, 0.2, 0);
+            const dir = new THREE.Vector3(0, 0, 1);
+            dir.applyQuaternion(entry.group.getWorldQuaternion(new THREE.Quaternion()));
+            return dir.normalize();
+        }
+
+        function createPlugCap(colorHex, position, dir) {
+            const plug = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.042, 0.048, 0.15, 14).rotateX(Math.PI / 2),
+                new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.2 })
+            );
+            plug.position.copy(position).addScaledVector(dir, 0.045);
+            plug.lookAt(position.clone().add(dir));
+            plug.castShadow = true;
+            return plug;
+        }
+
+        function buildCableTube(points, colorHex, radius = 0.022) {
+            const curve = new THREE.CatmullRomCurve3(points);
+            const geo = new THREE.TubeGeometry(curve, isTouchDevice ? 28 : 44, radius, 8, false);
+            const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.45, metalness: 0.1 });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.castShadow = true;
+            return mesh;
+        }
+
+        function computeCableControlPoints(fromId, toId) {
+            const pA = getSocketWorldTip(fromId);
+            const pB = getSocketWorldTip(toId);
+            const dA = getSocketExitDir(fromId);
+            const dB = getSocketExitDir(toId);
+
+            const ctrlA = pA.clone().addScaledVector(dA, 0.26);
+            const ctrlB = pB.clone().addScaledVector(dB, 0.26);
+            const mid = pA.clone().add(pB).multiplyScalar(0.5);
+            const dist = pA.distanceTo(pB);
+            mid.y = Math.max(0.24, Math.min(0.62, 0.20 + dist * 0.06));
+
+            return [pA, ctrlA, mid, ctrlB, pB];
+        }
+
+        function rebuildWireMesh(wireObj) {
+            if (wireObj.mesh) cableGroup.remove(wireObj.mesh);
+            if (wireObj.plugA) cableGroup.remove(wireObj.plugA);
+            if (wireObj.plugB) cableGroup.remove(wireObj.plugB);
+
+            const pts = computeCableControlPoints(wireObj.from, wireObj.to);
+            const tube = buildCableTube(pts, wireObj.color);
+            tube.userData = { type: 'wire', wireId: wireObj.id };
+            cableGroup.add(tube);
+
+            const plugA = createPlugCap(wireObj.color, pts[0], getSocketExitDir(wireObj.from));
+            const plugB = createPlugCap(wireObj.color, pts[pts.length - 1], getSocketExitDir(wireObj.to));
+            cableGroup.add(plugA);
+            cableGroup.add(plugB);
+
+            wireObj.mesh = tube;
+            wireObj.plugA = plugA;
+            wireObj.plugB = plugB;
+        }
+
+        function syncWireHitMeshes() {
+            wireHitMeshes.length = 0;
+            wiringState.wires.forEach(w => {
+                if (w.mesh) wireHitMeshes.push(w.mesh);
+            });
+        }
+
+        function addOrToggleWire(fromId, toId, customColor = null) {
+            if (!fromId || !toId || fromId === toId) return;
+            const key = wireKey(fromId, toId);
+            const existingIdx = wiringState.wires.findIndex(w => wireKey(w.from, w.to) === key);
+
+            if (existingIdx !== -1) {
+                removeWireById(wiringState.wires[existingIdx].id);
+                showToast('Fil débranché');
+                return;
+            }
+
+            const color = customColor !== null
+                ? customColor
+                : (socketRegistry[fromId]?.colorHex || socketRegistry[toId]?.colorHex || 0x38bdf8);
+
+            const wireObj = {
+                id: `${key}_${Date.now()}_${Math.random()}`,
+                from: fromId,
+                to: toId,
+                color,
+                mesh: null,
+                plugA: null,
+                plugB: null
+            };
+            rebuildWireMesh(wireObj);
+            wiringState.wires.push(wireObj);
+            syncWireHitMeshes();
+
+            evaluateCircuitWiring(true);
+            resetSimulationHistory();
+            syncTopTabsAndDockUI();
+        }
+
+        function removeWireById(wireId) {
+            const idx = wiringState.wires.findIndex(w => w.id === wireId);
+            if (idx === -1) return;
+            const w = wiringState.wires[idx];
+            if (w.mesh) cableGroup.remove(w.mesh);
+            if (w.plugA) cableGroup.remove(w.plugA);
+            if (w.plugB) cableGroup.remove(w.plugB);
+            wiringState.wires.splice(idx, 1);
+            syncWireHitMeshes();
+            evaluateCircuitWiring(false);
+            resetSimulationHistory();
+            syncTopTabsAndDockUI();
+        }
+
+        function clearAllWires() {
+            cancelPendingWire();
+            while (wiringState.wires.length > 0) {
+                const w = wiringState.wires.pop();
+                if (w.mesh) cableGroup.remove(w.mesh);
+                if (w.plugA) cableGroup.remove(w.plugA);
+                if (w.plugB) cableGroup.remove(w.plugB);
+            }
+            syncWireHitMeshes();
+            evaluateCircuitWiring(false);
+            resetSimulationHistory();
+            syncTopTabsAndDockUI();
+            showToast('Tous les câbles ont été retirés — Prêt pour le câblage à main libre');
+        }
+
+        function autoWireCircuit() {
+            cancelPendingWire();
+            while (wiringState.wires.length > 0) {
+                const w = wiringState.wires.pop();
+                if (w.mesh) cableGroup.remove(w.mesh);
+                if (w.plugA) cableGroup.remove(w.plugA);
+                if (w.plugB) cableGroup.remove(w.plugB);
+            }
+
+            const pairs = [
+                ['gbfModOut', 'schE1',    0xfacc15],
+                ['gbfCarOut', 'schE2',    0x38bdf8],
+                ['schY1',     'scopeCh1', 0xfacc15],
+                ['schY2',     'scopeCh2', 0x22d3ee],
+                ['schM',      'scopeGnd', 0xf8fafc]
+            ];
+
+            if (state.expMode === 'DEMOD_ENVELOPE' || state.expMode === 'DEMOD_COMPLETE') {
+                pairs.push(
+                    ['boxR1_A', 'schR1_A', 0x34d399],
+                    ['boxR1_B', 'schR1_B', 0x34d399],
+                    ['boxC1_A', 'schC1_A', 0xa855f7],
+                    ['boxC1_B', 'schC1_B', 0xa855f7]
+                );
+            }
+            if (state.expMode === 'DEMOD_COMPLETE') {
+                pairs.push(
+                    ['boxC2_A', 'schC2_A', 0xfb923c],
+                    ['boxC2_B', 'schC2_B', 0xfb923c],
+                    ['boxR2_A', 'schR2_A', 0x2dd4bf],
+                    ['boxR2_B', 'schR2_B', 0x2dd4bf]
+                );
+            }
+
+            pairs.forEach(([a, b, col]) => {
+                const wObj = {
+                    id: `${wireKey(a, b)}_${Math.random()}`,
+                    from: a,
+                    to: b,
+                    color: col,
+                    mesh: null,
+                    plugA: null,
+                    plugB: null
+                };
+                rebuildWireMesh(wObj);
+                wiringState.wires.push(wObj);
+            });
+
+            syncWireHitMeshes();
+            evaluateCircuitWiring(true);
+            resetSimulationHistory();
+            syncTopTabsAndDockUI();
+        }
+
+        function updateWirePreview(targetWorldPos) {
+            if (!wiringState.pendingFrom) return;
+            const pA = getSocketWorldTip(wiringState.pendingFrom);
+            const dA = getSocketExitDir(wiringState.pendingFrom);
+            const ctrlA = pA.clone().addScaledVector(dA, 0.25);
+            const mid = pA.clone().add(targetWorldPos).multiplyScalar(0.5);
+            mid.y = Math.max(0.32, mid.y + 0.22);
+
+            if (wiringState.previewMesh) {
+                cableGroup.remove(wiringState.previewMesh);
+                wiringState.previewMesh.geometry.dispose();
+            }
+            const col = socketRegistry[wiringState.pendingFrom]?.colorHex || 0x38bdf8;
+            wiringState.previewMesh = buildCableTube([pA, ctrlA, mid, targetWorldPos], col, 0.020);
+            cableGroup.add(wiringState.previewMesh);
+        }
+
+        function cancelPendingWire() {
+            wiringState.pendingFrom = null;
+            if (wiringState.previewMesh) {
+                cableGroup.remove(wiringState.previewMesh);
+                wiringState.previewMesh.geometry.dispose();
+                wiringState.previewMesh = null;
+            }
+        }
+
+        // =========================================================================
+        // 13. MISE À JOUR DE L'ÉCRAN DE L'OSCILLOSCOPE DSO-2050
+        // =========================================================================
+        let simTime = 0;
+        let isTriggered = false;
+
+        function updateScopeScreen(dt) {
+            if (state.scope.running || !state.scope.power) {
+                simTime += dt;
+                stepSimulationTo(simTime);
+            }
+
+            const w = scopeCanvas.width;
+            const h = scopeCanvas.height;
+
+            if (!state.scope.power) {
+                scopeCtx.fillStyle = '#04070d';
+                scopeCtx.fillRect(0, 0, w, h);
+                scopeScreenTex.needsUpdate = true;
+                return;
+            }
+
+            scopeCtx.fillStyle = '#06101c';
+            scopeCtx.fillRect(0, 0, w, h);
+
+            const marginL = 62;
+            const marginR = 24;
+            const marginT = 48;
+            const marginB = 76;
+            const gridW = w - marginL - marginR;
+            const gridH = h - marginT - marginB;
+            const cols = 10;
+            const rows = 8;
+            const divW = gridW / cols;
+            const divH = gridH / rows;
+
+            scopeCtx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+            scopeCtx.lineWidth = 1;
+            for (let c = 0; c <= cols; c++) {
+                const x = marginL + c * divW;
+                scopeCtx.beginPath(); scopeCtx.moveTo(x, marginT); scopeCtx.lineTo(x, marginT + gridH); scopeCtx.stroke();
+            }
+            for (let r = 0; r <= rows; r++) {
+                const y = marginT + r * divH;
+                scopeCtx.beginPath(); scopeCtx.moveTo(marginL, y); scopeCtx.lineTo(marginL + gridW, y); scopeCtx.stroke();
+            }
+
+            scopeCtx.strokeStyle = 'rgba(203, 213, 225, 0.38)';
+            scopeCtx.lineWidth = 1.5;
+            const midX = marginL + gridW / 2;
+            const midY = marginT + gridH / 2;
+            scopeCtx.beginPath(); scopeCtx.moveTo(midX, marginT); scopeCtx.lineTo(midX, marginT + gridH); scopeCtx.stroke();
+            scopeCtx.beginPath(); scopeCtx.moveTo(marginL, midY); scopeCtx.lineTo(marginL + gridW, midY); scopeCtx.stroke();
+
+            const tDiv = tDivOptions[state.scope.tDivIndex].value;
+            const totalTime = tDiv * cols;
+            const vDiv = vDivOptions[state.scope.vDivIndex].value;
+            const ch2VDiv = vDivOptions[state.scope.ch2VDivIndex].value;
+            const metrics = getAMMetrics();
+            const labels = getChannelLabels();
+            const activeSignals = wiringState.status.modulatorReady;
+
+            let tEnd = simTime;
+            if (activeSignals && state.scope.coupling !== 'GND') {
+                isTriggered = true;
+                if (metrics.Tm > 0) {
+                    tEnd = Math.floor(simTime / metrics.Tm) * metrics.Tm + metrics.Tm * 0.25;
+                    if (tEnd > simTime) tEnd -= metrics.Tm;
+                }
+            } else {
+                isTriggered = false;
+            }
+
+            const tStart = tEnd + (state.scope.hPos + 3.5) * tDiv - totalTime;
+            const centerY = midY - state.scope.vPos * divH;
+            const ch2CenterY = midY - state.scope.ch2VPos * divH;
+
+            if (state.scope.ch1Enabled && centerY >= marginT && centerY <= marginT + gridH) {
+                scopeCtx.fillStyle = '#facc15';
+                scopeCtx.beginPath();
+                scopeCtx.moveTo(marginL - 2, centerY);
+                scopeCtx.lineTo(marginL - 14, centerY - 7);
+                scopeCtx.lineTo(marginL - 14, centerY + 7);
+                scopeCtx.closePath();
+                scopeCtx.fill();
+                scopeCtx.font = 'bold 12px "JetBrains Mono", monospace';
+                scopeCtx.textAlign = 'right';
+                scopeCtx.fillText('Y1=0', marginL - 16, centerY + 4);
+            }
+
+            if (state.scope.ch2Enabled && ch2CenterY >= marginT && ch2CenterY <= marginT + gridH) {
+                scopeCtx.fillStyle = state.scope.ch2Invert ? '#f472b6' : '#22d3ee';
+                scopeCtx.beginPath();
+                scopeCtx.moveTo(marginL - 2, ch2CenterY);
+                scopeCtx.lineTo(marginL - 12, ch2CenterY - 5);
+                scopeCtx.lineTo(marginL - 12, ch2CenterY + 5);
+                scopeCtx.closePath();
+                scopeCtx.fill();
+                if (Math.abs(ch2CenterY - centerY) > 16 || !state.scope.ch1Enabled) {
+                    scopeCtx.font = 'bold 12px "JetBrains Mono", monospace';
+                    scopeCtx.textAlign = 'right';
+                    scopeCtx.fillText('Y2=0', marginL - 16, ch2CenterY + 4);
+                }
+            }
+
+            const samples = isTouchDevice ? 720 : 1000;
+            if (state.scope.ch1Enabled) {
+                scopeCtx.save();
+                scopeCtx.beginPath();
+                scopeCtx.rect(marginL, marginT, gridW, gridH);
+                scopeCtx.clip();
+
+                scopeCtx.strokeStyle = '#facc15';
+                scopeCtx.lineWidth = 2.4;
+                scopeCtx.shadowColor = '#facc15';
+                scopeCtx.shadowBlur = 5;
+                scopeCtx.beginPath();
+
+                for (let i = 0; i <= samples; i++) {
+                    const frac = i / samples;
+                    const t = tStart + frac * totalTime;
+                    if (t > simTime) break;
+                    let v1 = 0;
+                    if (state.scope.coupling !== 'GND') {
+                        v1 = sampleHistoryAt(t).y1;
+                    }
+                    const px = marginL + frac * gridW;
+                    const py = centerY - (v1 / vDiv) * divH;
+                    if (i === 0) scopeCtx.moveTo(px, py);
+                    else scopeCtx.lineTo(px, py);
+                }
+                scopeCtx.stroke();
+                scopeCtx.restore();
+            }
+
+            if (state.scope.ch2Enabled) {
+                const invSign = state.scope.ch2Invert ? -1 : 1;
+                scopeCtx.save();
+                scopeCtx.beginPath();
+                scopeCtx.rect(marginL, marginT, gridW, gridH);
+                scopeCtx.clip();
+
+                scopeCtx.strokeStyle = state.scope.ch2Invert ? '#f472b6' : '#22d3ee';
+                scopeCtx.lineWidth = 2.5;
+                scopeCtx.shadowColor = state.scope.ch2Invert ? '#f472b6' : '#22d3ee';
+                scopeCtx.shadowBlur = 6;
+                scopeCtx.beginPath();
+
+                for (let i = 0; i <= samples; i++) {
+                    const frac = i / samples;
+                    const t = tStart + frac * totalTime;
+                    if (t > simTime) break;
+                    let v2 = 0;
+                    if (state.scope.coupling !== 'GND') {
+                        v2 = sampleHistoryAt(t).y2 * invSign;
+                    }
+                    const px = marginL + frac * gridW;
+                    const py = ch2CenterY - (v2 / ch2VDiv) * divH;
+                    if (i === 0) scopeCtx.moveTo(px, py);
+                    else scopeCtx.lineTo(px, py);
+                }
+                scopeCtx.stroke();
+                scopeCtx.restore();
+            }
+
+            // Mode XY (Trapèze de modulation AM lorsque X = u1(t) et Y = uS(t))
+            if (state.scope.xyMode) {
+                const invSign = state.scope.ch2Invert ? -1 : 1;
+                scopeCtx.save();
+                scopeCtx.beginPath();
+                scopeCtx.rect(marginL, marginT, gridW, gridH);
+                scopeCtx.clip();
+                scopeCtx.strokeStyle = '#34d399';
+                scopeCtx.lineWidth = 2.4;
+                scopeCtx.shadowColor = '#34d399';
+                scopeCtx.shadowBlur = 7;
+                scopeCtx.beginPath();
+                for (let i = 0; i <= samples; i++) {
+                    const frac = i / samples;
+                    const t = tStart + frac * totalTime;
+                    if (t > simTime) break;
+                    const s = sampleHistoryAt(t);
+                    const px = midX + (s.y1 / vDiv) * divW;
+                    const py = ch2CenterY - ((s.y2 * invSign) / ch2VDiv) * divH;
+                    if (i === 0) scopeCtx.moveTo(px, py);
+                    else scopeCtx.lineTo(px, py);
+                }
+                scopeCtx.stroke();
+                scopeCtx.restore();
+            }
+
+            if (state.scope.cursorsOn) {
+                const cx1 = marginL + state.scope.cursorX1 * gridW;
+                const cx2 = marginL + state.scope.cursorX2 * gridW;
+                scopeCtx.save();
+                scopeCtx.strokeStyle = '#10b981';
+                scopeCtx.lineWidth = 1.5;
+                scopeCtx.setLineDash([5, 4]);
+                scopeCtx.beginPath();
+                scopeCtx.moveTo(cx1, marginT); scopeCtx.lineTo(cx1, marginT + gridH);
+                scopeCtx.moveTo(cx2, marginT); scopeCtx.lineTo(cx2, marginT + gridH);
+                scopeCtx.stroke();
+                scopeCtx.setLineDash([]);
+
+                scopeCtx.fillStyle = '#10b981';
+                scopeCtx.font = 'bold 13px "JetBrains Mono", monospace';
+                scopeCtx.textAlign = 'center';
+                scopeCtx.fillText('X1', cx1, marginT + 14);
+                scopeCtx.fillText('X2', cx2, marginT + 14);
+
+                const dtSec = Math.abs(state.scope.cursorX2 - state.scope.cursorX1) * totalTime;
+                const freqNStr = dtSec > 0 ? formatFreqN(1.0 / dtSec) : '---';
+                scopeCtx.fillStyle = 'rgba(6, 20, 16, 0.88)';
+                scopeCtx.fillRect(marginL + gridW - 295, marginT + 8, 285, 24);
+                scopeCtx.fillStyle = '#34d399';
+                scopeCtx.textAlign = 'right';
+                scopeCtx.fillText(`Δt=${formatTimeShort(dtSec)} | N=1/Δt=${freqNStr}`, marginL + gridW - 14, marginT + 25);
+                scopeCtx.restore();
+            }
+
+            scopeCtx.textAlign = 'left';
+            if (state.scope.running) {
+                scopeCtx.fillStyle = '#10b981';
+                scopeCtx.fillRect(marginL, 14, 72, 26);
+                scopeCtx.fillStyle = '#061410';
+                scopeCtx.font = 'bold 16px "JetBrains Mono", monospace';
+                scopeCtx.fillText(' RUN ', marginL + 10, 32);
+            } else {
+                scopeCtx.fillStyle = '#ef4444';
+                scopeCtx.fillRect(marginL, 14, 72, 26);
+                scopeCtx.fillStyle = '#ffffff';
+                scopeCtx.font = 'bold 16px "JetBrains Mono", monospace';
+                scopeCtx.fillText(' STOP', marginL + 8, 32);
+            }
+
+            scopeCtx.fillStyle = isTriggered ? '#38bdf8' : '#fb923c';
+            scopeCtx.font = 'bold 16px "JetBrains Mono", monospace';
+            scopeCtx.fillText(isTriggered ? "Trig'd" : 'Auto', marginL + 88, 32);
+
+            scopeCtx.fillStyle = '#e2e8f0';
+            scopeCtx.fillText('H: ' + tDivOptions[state.scope.tDivIndex].label + '/div', marginL + 170, 32);
+
+            scopeCtx.fillStyle = '#22d3ee';
+            scopeCtx.fillText(labels.title, marginL + 365, 32);
+
+            const st = wiringState.status;
+            scopeCtx.fillStyle = st.fullyConnected ? '#34d399' : '#fbbf24';
+            scopeCtx.textAlign = 'right';
+            scopeCtx.fillText(st.fullyConnected ? 'CÂBLAGE:OK' : `CÂBLES:${st.connectedCount}/${st.totalRequired}`, marginL + gridW, 32);
+
+            const bottomY = marginT + gridH + 14;
+            scopeCtx.fillStyle = state.scope.ch1Enabled ? '#facc15' : '#334155';
+            scopeCtx.fillRect(marginL, bottomY, 150, 48);
+            scopeCtx.fillStyle = state.scope.ch1Enabled ? '#090d16' : '#94a3b8';
+            scopeCtx.textAlign = 'left';
+            scopeCtx.font = 'bold 14px "JetBrains Mono", monospace';
+            scopeCtx.fillText(`Y1: ${labels.y1}`, marginL + 8, bottomY + 20);
+            scopeCtx.fillText(wiringState.status.ch1Ready ? (vDiv.toFixed(2) + ' V/div') : 'Non câblée', marginL + 8, bottomY + 40);
+
+            const ch2Col = !state.scope.ch2Enabled ? '#334155' : (state.scope.ch2Invert ? '#f472b6' : '#22d3ee');
+            scopeCtx.fillStyle = ch2Col;
+            scopeCtx.fillRect(marginL + 158, bottomY, 148, 48);
+            scopeCtx.fillStyle = state.scope.ch2Enabled ? '#090d16' : '#94a3b8';
+            const ch2Prefix = state.scope.ch2Invert ? '-' : '';
+            scopeCtx.fillText(`Y2: ${ch2Prefix}${labels.y2}`, marginL + 166, bottomY + 20);
+            scopeCtx.fillText(wiringState.status.ch2Ready ? (ch2VDiv.toFixed(2) + ' V/div') : 'Non câblée', marginL + 166, bottomY + 40);
+
+            const measBoxes = [
+                {
+                    label: 'Taux m = Um/U0',
+                    val: `${metrics.m.toFixed(2)} (${metrics.m <= 1 ? 'OK' : 'SURMOD'})`,
+                    col: metrics.m <= 1 ? '#10b981' : '#f43f5e'
+                },
+                {
+                    label: 'Fréq. Nm / Np',
+                    val: `${formatFreqN(metrics.Nm)} / ${formatFreqN(metrics.Np)}`,
+                    col: '#38bdf8'
+                },
+                {
+                    label: 'τ1=R1C1 / τ2=R2C2',
+                    val: `${formatTimeShort(metrics.tau1)} / ${formatTimeShort(metrics.tau2)}`,
+                    col: '#c084fc'
+                },
+                {
+                    label: 'Masse GND Osc.',
+                    val: wiringState.status.gndReady ? 'CONNECTÉE' : 'À RELIER',
+                    col: wiringState.status.gndReady ? '#34d399' : '#f43f5e'
+                }
+            ];
+
+            measBoxes.forEach((mBox, idx) => {
+                const bx = marginL + 314 + idx * 156;
+                scopeCtx.fillStyle = '#0f172a';
+                scopeCtx.strokeStyle = '#334155';
+                scopeCtx.lineWidth = 1.5;
+                scopeCtx.fillRect(bx, bottomY, 148, 48);
+                scopeCtx.strokeRect(bx, bottomY, 148, 48);
+
+                scopeCtx.fillStyle = '#94a3b8';
+                scopeCtx.font = '11px "Inter", sans-serif';
+                scopeCtx.fillText(mBox.label, bx + 6, bottomY + 18);
+
+                scopeCtx.fillStyle = mBox.col;
+                scopeCtx.font = 'bold 12px "JetBrains Mono", monospace';
+                scopeCtx.fillText(mBox.val, bx + 6, bottomY + 40);
+            });
+
+            scopeScreenTex.needsUpdate = true;
+        }
+
+        // =========================================================================
+        // 14. ANIMATION MÉCANIQUE DES POTENTIOMÈTRES & HALOS DES BORNES 3D
+        // =========================================================================
+        function animateHardware(dt, elapsedSec) {
+            interactiveButtons.forEach(btn => {
+                if (btn.pressTimer > 0) btn.pressTimer = Math.max(0, btn.pressTimer - dt);
+                const restZ = btn.restZ !== undefined ? btn.restZ : 0;
+                const targetZ = restZ - (btn.pressTimer > 0 ? 0.025 : 0);
+                btn.capMesh.position.z += (targetZ - btn.capMesh.position.z) * 0.35;
+                if (btn.isActiveFn) {
+                    const active = btn.isActiveFn();
+                    btn.capMat.emissive.setHex(active ? btn.activeColor : 0x000000);
+                    btn.capMat.emissiveIntensity = active ? 0.45 : 0;
+                }
+            });
+
+            const pulse = 0.55 + 0.45 * Math.sin(elapsedSec * 7.0);
+            Object.values(socketRegistry).forEach(s => {
+                if (!s.halo.visible) return;
+                if (wiringState.pendingFrom === s.id) {
+                    s.haloMat.color.setHex(0xfacc15);
+                    s.haloMat.opacity = 0.95;
+                } else if (wiringState.pendingFrom) {
+                    s.haloMat.color.setHex(0x38bdf8);
+                    s.haloMat.opacity = pulse * 0.75;
+                } else {
+                    s.haloMat.opacity = 0.0;
+                }
+            });
+
+            if (scopeMeshes.knobVDiv && scopeMeshes.knobTDiv && scopeMeshes.knobVPos && scopeMeshes.knobTrig) {
+                scopeMeshes.knobVDiv.rotation.z += (-(state.scope.vDivIndex / (vDivOptions.length - 1)) * Math.PI * 1.5 + 0.75 * Math.PI - scopeMeshes.knobVDiv.rotation.z) * 0.18;
+                scopeMeshes.knobTDiv.rotation.z += (-(state.scope.tDivIndex / (tDivOptions.length - 1)) * Math.PI * 1.5 + 0.75 * Math.PI - scopeMeshes.knobTDiv.rotation.z) * 0.18;
+                scopeMeshes.knobVPos.rotation.z += (-((state.scope.vPos + 3.5) / 7.0) * Math.PI * 1.5 + 0.75 * Math.PI - scopeMeshes.knobVPos.rotation.z) * 0.18;
+                scopeMeshes.knobTrig.rotation.z += (-((state.scope.trigLevel + 14.0) / 28.0) * Math.PI * 1.5 + 0.75 * Math.PI - scopeMeshes.knobTrig.rotation.z) * 0.18;
+            }
+            if (scopeMeshes.knobCh2VDiv && scopeMeshes.knobCh2VPos) {
+                scopeMeshes.knobCh2VDiv.rotation.z += (-(state.scope.ch2VDivIndex / (vDivOptions.length - 1)) * Math.PI * 1.5 + 0.75 * Math.PI - scopeMeshes.knobCh2VDiv.rotation.z) * 0.18;
+                scopeMeshes.knobCh2VPos.rotation.z += (-((state.scope.ch2VPos + 3.5) / 7.0) * Math.PI * 1.5 + 0.75 * Math.PI - scopeMeshes.knobCh2VPos.rotation.z) * 0.18;
+            }
+            if (scopeMeshes.knobHPos && scopeMeshes.knobCurs1 && scopeMeshes.knobCurs2) {
+                scopeMeshes.knobHPos.rotation.z += (-((state.scope.hPos + 5.0) / 10.0) * Math.PI * 1.5 + 0.75 * Math.PI - scopeMeshes.knobHPos.rotation.z) * 0.18;
+                scopeMeshes.knobCurs1.rotation.z += (-(state.scope.cursorX1) * Math.PI * 1.5 + 0.75 * Math.PI - scopeMeshes.knobCurs1.rotation.z) * 0.18;
+                scopeMeshes.knobCurs2.rotation.z += (-(state.scope.cursorX2) * Math.PI * 1.5 + 0.75 * Math.PI - scopeMeshes.knobCurs2.rotation.z) * 0.18;
+            }
+
+            if (benchMeshes.knobUm) benchMeshes.knobUm.rotation.z = -(state.gbfMod.Um / 5.0) * Math.PI * 1.5 + 0.75 * Math.PI;
+            if (benchMeshes.knobU0) benchMeshes.knobU0.rotation.z = -(state.gbfMod.U0 / 5.0) * Math.PI * 1.5 + 0.75 * Math.PI;
+            if (benchMeshes.knobUp) benchMeshes.knobUp.rotation.z = -(state.gbfCar.Up / 8.0) * Math.PI * 1.5 + 0.75 * Math.PI;
+            if (benchMeshes.knobR1) benchMeshes.knobR1.rotation.z = -(state.envBox.r1_10k / 9.0) * Math.PI * 1.5 + 0.75 * Math.PI;
+            if (benchMeshes.knobC1) benchMeshes.knobC1.rotation.z = -(state.envBox.c1_10n / 9.0) * Math.PI * 1.5 + 0.75 * Math.PI;
+            if (benchMeshes.knobC2) benchMeshes.knobC2.rotation.z = -(state.hpBox.c2_1u / 9.0) * Math.PI * 1.5 + 0.75 * Math.PI;
+            if (benchMeshes.knobR2) benchMeshes.knobR2.rotation.z = -(state.hpBox.r2_10k / 9.0) * Math.PI * 1.5 + 0.75 * Math.PI;
+        }
+
+        function autoSetScope(silent = false) {
+            if (state.expMode === 'AM_MODULATION') {
+                state.scope.vDivIndex = 2;
+                state.scope.ch2VDivIndex = 2;
+                state.scope.vPos = 2.0;
+                state.scope.ch2VPos = -1.5;
+            } else if (state.expMode === 'DEMOD_ENVELOPE') {
+                state.scope.vDivIndex = 2;
+                state.scope.ch2VDivIndex = 2;
+                state.scope.vPos = 0.0;
+                state.scope.ch2VPos = 0.0;
+            } else {
+                state.scope.vDivIndex = 2;
+                state.scope.ch2VDivIndex = 1;
+                state.scope.vPos = 1.8;
+                state.scope.ch2VPos = -1.8;
+            }
+            state.scope.hPos = -3.5;
+            autoAdjustTimebaseForSignal();
+            state.scope.coupling = 'DC';
+            state.scope.running = true;
+            if (!silent) {
+                const m = getAMMetrics();
+                showToast(`Auto-Set : m = ${m.m.toFixed(2)} | Nm = ${formatFreqN(m.Nm)} | Np = ${formatFreqN(m.Np)}`);
+            }
+        }
+
+        // =========================================================================
+        // 15. INTERACTIONS SOURIS / TACTILE / CÂBLAGE À MAIN LIBRE / CAMÉRAS
+        // =========================================================================
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Escape') {
+                cancelPendingWire();
+                toggleSchematicModal(false);
+                toggleTheoryModal(false);
+            } else if (e.code === 'Space' && e.target === document.body) {
+                e.preventDefault();
+                if (state.scope.power) {
+                    state.scope.running = !state.scope.running;
+                    state.scope.singleWaiting = false;
+                    showToast(state.scope.running ? 'Acquisition : RUN' : 'Acquisition : STOP (Pause)');
+                }
+            }
+        });
+
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+        const benchPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.30);
+        const planeIntersectPt = new THREE.Vector3();
+
+        let activeKnobDrag = null;
+        let activeWireDrag = false;
+        let activePointerId = null;
+        let stepAccum = 0;
+        let hudHideTimer = null;
+
+        const hudTooltip = document.getElementById('hud-tooltip');
+        const hudLabel = document.getElementById('hud-label');
+        const hudValue = document.getElementById('hud-value');
+
+        function getVisibleSocketHitMeshes() {
+            return socketHitMeshes.filter(m => m.visible);
+        }
+
+        function getHitTargets() {
+            const targets = [...getVisibleSocketHitMeshes()];
+            interactiveButtons.forEach(b => b.group.traverse(o => { if (o.isMesh && o.visible) targets.push(o); }));
+            interactiveKnobs.forEach(k => {
+                let p = k.group;
+                let vis = true;
+                while (p) {
+                    if (!p.visible) { vis = false; break; }
+                    p = p.parent;
+                }
+                if (vis) {
+                    k.group.traverse(o => { if (o.isMesh) targets.push(o); });
+                }
+            });
+            return targets;
+        }
+
+        function updatePointerNDC(clientX, clientY) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        }
+
+        function showHudInfo(label, value, autoHideMs = 0) {
+            hudLabel.textContent = label;
+            hudValue.textContent = value;
+            hudTooltip.style.opacity = '1';
+            clearTimeout(hudHideTimer);
+            if (autoHideMs > 0) {
+                hudHideTimer = setTimeout(hideHudInfo, autoHideMs);
+            }
+        }
+
+        function hideHudInfo() {
+            hudTooltip.style.opacity = '0';
+        }
+
+        renderer.domElement.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            if (wiringState.pendingFrom) {
+                cancelPendingWire();
+                hideHudInfo();
+                return;
+            }
+            updatePointerNDC(e.clientX, e.clientY);
+            raycaster.setFromCamera(pointer, camera);
+            const wireHits = raycaster.intersectObjects(wireHitMeshes, false);
+            if (wireHits.length > 0 && wireHits[0].object.userData.wireId) {
+                removeWireById(wireHits[0].object.userData.wireId);
+                showToast('Fil retiré');
+            }
+        });
+
+        function onPointerDown(e) {
+            if (e.button === 2) return;
+
+            if (activePointerId !== null && activePointerId !== e.pointerId) {
+                if (activeKnobDrag) {
+                    activeKnobDrag = null;
+                    activePointerId = null;
+                    controls.enabled = true;
+                }
+                return;
+            }
+
+            updatePointerNDC(e.clientX, e.clientY);
+            raycaster.setFromCamera(pointer, camera);
+
+            const socketHits = raycaster.intersectObjects(getVisibleSocketHitMeshes(), false);
+            if (socketHits.length > 0) {
+                const hitSocketId = socketHits[0].object.userData.socketId;
+                const hitSocketLabel = socketHits[0].object.userData.label;
+
+                if (!wiringState.pendingFrom) {
+                    wiringState.pendingFrom = hitSocketId;
+                    activeWireDrag = true;
+                    activePointerId = e.pointerId;
+                    controls.enabled = false;
+                    updateWirePreview(getSocketWorldTip(hitSocketId));
+                    showHudInfo('Départ câble', hitSocketLabel);
+                    return;
+                } else {
+                    const fromId = wiringState.pendingFrom;
+                    cancelPendingWire();
+                    activeWireDrag = false;
+                    activePointerId = null;
+                    controls.enabled = true;
+                    if (fromId !== hitSocketId) {
+                        addOrToggleWire(fromId, hitSocketId);
+                        showHudInfo('Liaison établie', `${socketRegistry[fromId].label} ↔ ${hitSocketLabel}`, 2000);
+                    }
+                    return;
+                }
+            }
+
+            if (wiringState.pendingFrom) {
+                cancelPendingWire();
+                hideHudInfo();
+            }
+
+            const hits = raycaster.intersectObjects(getHitTargets(), false);
+            for (const hit of hits) {
+                let obj = hit.object;
+                while (obj && !obj.userData.type) obj = obj.parent;
+                if (!obj) continue;
+
+                if (obj.userData.type === 'button') {
+                    controls.enabled = false;
+                    obj.userData.trigger();
+                    showHudInfo(obj.userData.label, obj.userData.getValueText(), isTouchDevice ? 2200 : 0);
+                    setTimeout(() => { controls.enabled = true; }, 100);
+                    return;
+                }
+
+                if (obj.userData.type === 'knob') {
+                    controls.enabled = false;
+                    activePointerId = e.pointerId;
+                    activeKnobDrag = {
+                        userData: obj.userData,
+                        lastX: e.clientX,
+                        lastY: e.clientY
+                    };
+                    stepAccum = 0;
+                    showHudInfo(obj.userData.label, obj.userData.getValueText());
+                    return;
+                }
+            }
+        }
+
+        function onPointerMove(e) {
+            if (wiringState.pendingFrom) {
+                updatePointerNDC(e.clientX, e.clientY);
+                raycaster.setFromCamera(pointer, camera);
+
+                const socketHits = raycaster.intersectObjects(getVisibleSocketHitMeshes(), false);
+                if (socketHits.length > 0) {
+                    const targetId = socketHits[0].object.userData.socketId;
+                    updateWirePreview(getSocketWorldTip(targetId));
+                    showHudInfo('Relier vers', socketHits[0].object.userData.label);
+                } else if (raycaster.ray.intersectPlane(benchPlane, planeIntersectPt)) {
+                    updateWirePreview(planeIntersectPt);
+                }
+                return;
+            }
+
+            if (activeKnobDrag && e.pointerId === activePointerId) {
+                const dy = activeKnobDrag.lastY - e.clientY;
+                const dx = e.clientX - activeKnobDrag.lastX;
+                activeKnobDrag.lastY = e.clientY;
+                activeKnobDrag.lastX = e.clientX;
+
+                const delta = Math.abs(dy) >= Math.abs(dx) ? dy : dx;
+
+                if (activeKnobDrag.userData.stepMode) {
+                    stepAccum += delta;
+                    const threshold = isTouchDevice ? 14 : 18;
+                    if (Math.abs(stepAccum) >= threshold) {
+                        const dir = stepAccum > 0 ? 1 : -1;
+                        stepAccum -= dir * threshold;
+                        activeKnobDrag.userData.onChange(dir);
+                    }
+                } else {
+                    activeKnobDrag.userData.onChange(delta * (isTouchDevice ? 0.15 : 0.12));
+                }
+                showHudInfo(activeKnobDrag.userData.label, activeKnobDrag.userData.getValueText());
+                return;
+            }
+
+            if (e.pointerType === 'touch') return;
+
+            updatePointerNDC(e.clientX, e.clientY);
+            raycaster.setFromCamera(pointer, camera);
+
+            const socketHits = raycaster.intersectObjects(getVisibleSocketHitMeshes(), false);
+            if (socketHits.length > 0) {
+                renderer.domElement.style.cursor = 'crosshair';
+                showHudInfo(socketHits[0].object.userData.label, 'Cliquer ou glisser vers une autre borne');
+                return;
+            }
+
+            const hits = raycaster.intersectObjects(getHitTargets(), false);
+            for (const hit of hits) {
+                let obj = hit.object;
+                while (obj && !obj.userData.type) obj = obj.parent;
+                if (obj && obj.userData.type) {
+                    renderer.domElement.style.cursor = obj.userData.type === 'knob' ? 'ns-resize' : 'pointer';
+                    showHudInfo(obj.userData.label, obj.userData.getValueText());
+                    return;
+                }
+            }
+
+            const wireHits = raycaster.intersectObjects(wireHitMeshes, false);
+            if (wireHits.length > 0) {
+                renderer.domElement.style.cursor = 'pointer';
+                showHudInfo('Câble de liaison', 'Clic droit pour débrancher ce fil');
+                return;
+            }
+
+            renderer.domElement.style.cursor = 'grab';
+            hideHudInfo();
+        }
+
+        function releasePointerDrag(e) {
+            if (activeWireDrag && wiringState.pendingFrom && (!e || e.pointerId === activePointerId)) {
+                updatePointerNDC(e.clientX, e.clientY);
+                raycaster.setFromCamera(pointer, camera);
+                const socketHits = raycaster.intersectObjects(getVisibleSocketHitMeshes(), false);
+                if (socketHits.length > 0) {
+                    const targetId = socketHits[0].object.userData.socketId;
+                    const fromId = wiringState.pendingFrom;
+                    if (fromId !== targetId) {
+                        cancelPendingWire();
+                        addOrToggleWire(fromId, targetId);
+                        showHudInfo('Liaison établie', `${socketRegistry[fromId].label} ↔ ${socketRegistry[targetId].label}`, 2000);
+                    }
+                }
+                activeWireDrag = false;
+                activePointerId = null;
+                controls.enabled = true;
+                return;
+            }
+
+            if (activeKnobDrag && (!e || e.pointerId === activePointerId)) {
+                activeKnobDrag = null;
+                activePointerId = null;
+                controls.enabled = true;
+                if (isTouchDevice) {
+                    clearTimeout(hudHideTimer);
+                    hudHideTimer = setTimeout(hideHudInfo, 1800);
+                }
+            } else if (!activeKnobDrag) {
+                controls.enabled = true;
+            }
+        }
+
+        function onWheel(e) {
+            updatePointerNDC(e.clientX, e.clientY);
+            raycaster.setFromCamera(pointer, camera);
+            const hits = raycaster.intersectObjects(getHitTargets(), false);
+
+            for (const hit of hits) {
+                let obj = hit.object;
+                while (obj && !obj.userData.type) obj = obj.parent;
+                if (obj && obj.userData.type === 'knob') {
+                    e.preventDefault();
+                    const dir = e.deltaY < 0 ? 1 : -1;
+                    obj.userData.onChange(obj.userData.stepMode ? dir : dir * 2.2);
+                    showHudInfo(obj.userData.label, obj.userData.getValueText());
+                    return;
+                }
+            }
+        }
+
+        renderer.domElement.addEventListener('pointerdown', onPointerDown);
+        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('pointerup', releasePointerDrag);
+        window.addEventListener('pointercancel', releasePointerDrag);
+        renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
+
+        let currentViewName = 'overview';
+        let camAnim = null;
+
+        function computeResponsiveCameraPose(view) {
+            const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+            const isPortrait = aspect < 1.0;
+            const portraitScale = isPortrait ? Math.min(1.85, Math.max(1.12, 1.05 / Math.sqrt(aspect))) : 1.0;
+
+            const baseViews = {
+                overview: {
+                    pos: new THREE.Vector3(0.0, 5.8 * (isPortrait ? 1.15 : 1.0), 12.8 * portraitScale),
+                    target: new THREE.Vector3(0.0, isPortrait ? 0.85 : 0.95, -0.35)
+                },
+                paillasse: {
+                    pos: new THREE.Vector3(-0.50, 4.45 * (isPortrait ? 1.12 : 1.0), 4.75 * portraitScale),
+                    target: new THREE.Vector3(-0.50, 0.22, 1.05)
+                },
+                decades: {
+                    pos: new THREE.Vector3(-1.15, 4.25 * (isPortrait ? 1.12 : 1.0), 4.10 * portraitScale),
+                    target: new THREE.Vector3(-1.15, 0.45, -0.65)
+                },
+                scope: {
+                    pos: new THREE.Vector3(
+                        isPortrait ? 6.05 : 5.35,
+                        isPortrait ? 1.75 : 1.95,
+                        3.65 * (isPortrait ? Math.min(1.55, 1.0 / Math.sqrt(aspect)) : 1.0)
+                    ),
+                    target: new THREE.Vector3(6.25, isPortrait ? 1.22 : 1.30, -0.85)
+                }
+            };
+            return baseViews[view] || baseViews.overview;
+        }
+
+        function setCameraView(view) {
+            currentViewName = view;
+            const pose = computeResponsiveCameraPose(view);
+
+            camAnim = {
+                endPos: pose.pos.clone(),
+                endTarget: pose.target.clone(),
+                progress: 0
+            };
+
+            document.querySelectorAll('.cam-btn').forEach(btn => {
+                btn.className = 'cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition';
+            });
+            const activeBtn = document.getElementById('cam-' + view);
+            if (activeBtn) {
+                activeBtn.className = 'cam-btn shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-sky-600/40 text-sky-200 border border-sky-500/50 hover:bg-sky-600/60 active:scale-95 transition';
+            }
+        }
+
+        function handleResize() {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            camera.aspect = w / Math.max(1, h);
+            camera.fov = w < h ? 46 : 40;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.75 : 2));
+        }
+        window.addEventListener('resize', handleResize);
+        window.addEventListener('orientationchange', () => {
+            setTimeout(() => {
+                handleResize();
+                setCameraView(currentViewName);
+            }, 150);
+        });
+
+        let prevClock = performance.now();
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min(0.05, (now - prevClock) / 1000);
+            prevClock = now;
+
+            if (camAnim) {
+                camAnim.progress = Math.min(1, camAnim.progress + dt * 2.2);
+                const ease = 1 - Math.pow(1 - camAnim.progress, 3);
+                camera.position.lerp(camAnim.endPos, ease * 0.25 + 0.05);
+                controls.target.lerp(camAnim.endTarget, ease * 0.25 + 0.05);
+                if (camAnim.progress >= 1) camAnim = null;
+            }
+
+            controls.update();
+            animateHardware(dt, now * 0.001);
+            updateScopeScreen(dt);
+            renderer.render(scene, camera);
+        }
+
+        // Initialisation : oscilloscope éteint (OFF) et maquette décâblée au démarrage
+        handleResize();
+        setCameraView('overview');
+        selectExperimentMode('AM_MODULATION', true);
+        clearAllWires();
+        state.scope.power = false;
+        syncTopTabsAndDockUI();
+        animate(performance.now());
+    </script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>Banc d'Essai 3D — Induction de Faraday : Solénoïde & Bobine Induite • Y1 & Y2</title>
+    <title>Banc d'Essai 3D — Induction de Faraday : Câblage Libre • Courant & Champ B</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,7 +30,7 @@
             font-family: 'JetBrains Mono', monospace;
         }
         .glass-panel {
-            background: rgba(15, 23, 42, 0.82);
+            background: rgba(15, 23, 42, 0.84);
             backdrop-filter: blur(12px);
             -webkit-backdrop-filter: blur(12px);
             border: 1px solid rgba(148, 163, 184, 0.24);
@@ -75,10 +75,10 @@
                 <div class="min-w-0">
                     <h1 class="text-xs sm:text-sm font-semibold tracking-wide text-slate-100 truncate">
                         Induction de Faraday 3D
-                        <span class="text-sky-400 font-mono-tech text-[10px] sm:text-xs ml-1 hidden xs:inline">Y1 (u_R0 ∝ i₁) • Y2 (e = −dΦ/dt)</span>
+                        <span class="text-sky-400 font-mono-tech text-[10px] sm:text-xs ml-1 hidden xs:inline">Câblage Libre • Y1 & Y2</span>
                     </h1>
                     <p class="text-[11px] text-slate-400 hidden md:block">
-                        Allumez GBF & Scope (PWR) • Bobine initialement dehors (e = 0) : glissez-la dans le solénoïde pour induire e(t)
+                        Cliquez/glissez entre deux bornes pour câbler (double-clic sur un fil pour le retirer) • Réglez Pos x, N₂, n₁, θ
                     </p>
                 </div>
             </div>
@@ -88,6 +88,27 @@
         </div>
 
         <div class="glass-panel p-1 sm:p-1.5 rounded-xl flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar pointer-events-auto max-w-full">
+            <!-- Bouton dédié : Sens du courant i & Champ magnétique B -->
+            <button onclick="toggleVectorsOverlay()" id="btn-vectors" class="shrink-0 px-2.5 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-semibold bg-amber-500/30 text-amber-200 border border-amber-400/60 hover:bg-amber-500/45 active:scale-95 transition flex items-center gap-1.5">
+                <span id="vec-dot" class="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+                <span>Sens I &amp; B</span>
+            </button>
+            <button onclick="toggleVectorPause()" id="btn-vec-pause" class="shrink-0 px-2.5 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-semibold bg-slate-800/90 text-sky-200 border border-sky-500/50 hover:bg-slate-700 active:scale-95 transition flex items-center gap-1">
+                <span id="vec-pause-icon">⏸</span>
+                <span id="vec-pause-label">Pause Sens</span>
+            </button>
+
+            <!-- Boutons de gestion du câblage libre -->
+            <button onclick="autoWireCircuit()" class="shrink-0 px-2.5 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-medium bg-emerald-600/30 text-emerald-200 border border-emerald-500/50 hover:bg-emerald-600/45 active:scale-95 transition">
+                Auto-Câbler
+            </button>
+            <button onclick="clearAllWires()" class="shrink-0 px-2.5 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-medium bg-rose-600/25 text-rose-200 border border-rose-500/40 hover:bg-rose-600/40 active:scale-95 transition">
+                Effacer Fils
+            </button>
+
+            <div class="h-4 w-px bg-slate-700 mx-0.5 shrink-0"></div>
+
+            <!-- Vues caméra -->
             <button onclick="setCameraView('overview')" id="cam-overview" class="cam-btn shrink-0 px-2.5 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-medium bg-sky-600/40 text-sky-200 border border-sky-500/50 hover:bg-sky-600/60 active:scale-95 transition">
                 Ensemble
             </button>
@@ -95,13 +116,32 @@
                 GBF
             </button>
             <button onclick="setCameraView('circuit')" id="cam-circuit" class="cam-btn shrink-0 px-2.5 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
-                Solénoïde & Bobine
+                Solénoïde &amp; Bobine
             </button>
             <button onclick="setCameraView('scope')" id="cam-scope" class="cam-btn shrink-0 px-2.5 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
                 Oscilloscope
             </button>
         </div>
     </header>
+
+    <!-- Légende dynamique Sens du courant & Champ magnétique -->
+    <div id="vector-legend" class="fixed top-24 sm:top-16 left-2 sm:left-3 z-20 glass-panel px-3 py-2 rounded-xl text-[11px] font-mono-tech pointer-events-none transition-opacity duration-200 flex flex-col gap-1 max-w-[92vw]">
+        <div class="flex items-center gap-2">
+            <span class="inline-block w-3 h-1.5 rounded bg-amber-400"></span>
+            <span class="text-amber-300 font-semibold">I₁(t)</span>
+            <span id="legend-i1" class="text-slate-300">: 0.0 mA</span>
+        </div>
+        <div class="flex items-center gap-2">
+            <span class="inline-block w-3 h-1.5 rounded bg-sky-400"></span>
+            <span class="text-sky-300 font-semibold">B₁(t)</span>
+            <span id="legend-b1" class="text-slate-300">: 0.00 mT</span>
+        </div>
+        <div class="flex items-center gap-2">
+            <span class="inline-block w-3 h-1.5 rounded bg-emerald-400"></span>
+            <span class="text-emerald-300 font-semibold">i₂(t) Lenz</span>
+            <span id="legend-i2" class="text-slate-300">: e = 0.00 V</span>
+        </div>
+    </div>
 
     <div id="hud-tooltip" class="fixed safe-bottom left-1/2 -translate-x-1/2 z-20 glass-panel px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl sm:rounded-full text-[11px] sm:text-xs font-mono-tech text-slate-200 opacity-0 transition-opacity duration-150 pointer-events-none flex items-center gap-2 shadow-xl max-w-[94vw]">
         <span id="hud-dot" class="w-2 h-2 rounded-full bg-sky-400 shrink-0"></span>
@@ -116,7 +156,7 @@
 
     <script>
         // =========================================================================
-        // 1. ÉTAT GLOBAL DU BANC D'ESSAI (GBF, SOLÉNOÏDE & BOBINE DE FARADAY, SCOPE)
+        // 1. ÉTAT GLOBAL DU BANC D'ESSAI (CÂBLAGE LIBRE, GBF, SOLÉNOÏDE & SCOPE)
         // =========================================================================
         const MU_0 = 4.0 * Math.PI * 1e-7;
 
@@ -138,7 +178,8 @@
                 r2_cm: 2.2,
                 angleDeg: 0,
                 y1Source: 'UR0',
-                showFieldLines: true
+                showVectors: true,
+                vectorPaused: false
             },
             scope: {
                 power: false,
@@ -183,7 +224,77 @@
         ];
 
         // =========================================================================
-        // 2. MODÈLE PHYSIQUE DE L'INDUCTION DE FARADAY
+        // 2. ANALYSE TOPOLOGIQUE DU CÂBLAGE LIBRE (GRAPHES DE CONNEXION)
+        // =========================================================================
+        const userWires = []; // { id, fromId, toId, colorHex, mesh, curve }
+
+        function buildAdjacencyGraph() {
+            const adj = {};
+            Object.keys(terminals).forEach(k => { adj[k] = []; });
+            userWires.forEach(w => {
+                if (adj[w.fromId] && adj[w.toId]) {
+                    adj[w.fromId].push(w.toId);
+                    adj[w.toId].push(w.fromId);
+                }
+            });
+            return adj;
+        }
+
+        function areTerminalsConnected(startId, targetId, blockedSet = new Set()) {
+            if (!startId || !targetId || blockedSet.has(startId) || blockedSet.has(targetId)) return false;
+            if (startId === targetId) return true;
+            const adj = buildAdjacencyGraph();
+            const visited = new Set([startId]);
+            const queue = [startId];
+            while (queue.length > 0) {
+                const curr = queue.shift();
+                const neighbors = adj[curr] || [];
+                for (const nxt of neighbors) {
+                    if (nxt === targetId) return true;
+                    if (!visited.has(nxt) && !blockedSet.has(nxt)) {
+                        visited.add(nxt);
+                        queue.push(nxt);
+                    }
+                }
+            }
+            return false;
+        }
+
+        // Vérifie les boucles électriques réellement câblées par l'utilisateur
+        function getWiringStatus() {
+            // 1) Circuit primaire du solénoïde : gbfOut -> solIn et solMass -> gbfRet (sans court-circuit direct gbfOut-gbfRet)
+            const gbfShorted = areTerminalsConnected('gbfOut', 'gbfRet', new Set(['solIn', 'solMass']));
+            const primaryFed = !gbfShorted &&
+                areTerminalsConnected('gbfOut', 'solIn', new Set(['gbfRet', 'solMass'])) &&
+                areTerminalsConnected('solMass', 'gbfRet', new Set(['gbfOut', 'solIn']));
+
+            // 2) Voie Y1 (CH1) de l'oscilloscope :
+            //    - Soit sur u_R0 (solY1 <-> scopeCh1 et masse commune solMass <-> scopeGnd1/gbfRet)
+            //    - Soit directement sur le GBF (gbfOut <-> scopeCh1 et gbfRet <-> scopeGnd1)
+            const commonGnd1 = areTerminalsConnected('scopeGnd1', 'solMass') || areTerminalsConnected('scopeGnd1', 'gbfRet');
+            const ch1OnR0 = commonGnd1 && areTerminalsConnected('solY1', 'scopeCh1', new Set(['scopeGnd1', 'solMass']));
+            const ch1OnGbf = areTerminalsConnected('gbfRet', 'scopeGnd1') && areTerminalsConnected('gbfOut', 'scopeCh1', new Set(['scopeGnd1', 'gbfRet']));
+
+            // 3) Voie Y2 (CH2) de l'oscilloscope sur la bobine de Faraday :
+            //    faradayHi <-> scopeCh2 et faradayLo <-> scopeGnd2 (ou masse commune)
+            const faradayShorted = areTerminalsConnected('faradayHi', 'faradayLo', new Set(['scopeCh2', 'scopeGnd2']));
+            const ch2Connected = !faradayShorted &&
+                areTerminalsConnected('faradayHi', 'scopeCh2', new Set(['faradayLo', 'scopeGnd2'])) &&
+                (areTerminalsConnected('faradayLo', 'scopeGnd2', new Set(['faradayHi', 'scopeCh2'])) ||
+                 (areTerminalsConnected('faradayLo', 'scopeGnd1', new Set(['faradayHi', 'scopeCh2'])) &&
+                  areTerminalsConnected('scopeGnd1', 'scopeGnd2')));
+
+            return {
+                gbfShorted,
+                primaryFed,
+                ch1OnR0,
+                ch1OnGbf,
+                ch2Connected
+            };
+        }
+
+        // =========================================================================
+        // 3. MODÈLE PHYSIQUE DE L'INDUCTION DE FARADAY
         // =========================================================================
         function getSpatialCouplingFactor() {
             const ins = Math.max(0.0, Math.min(1.0, state.experiment.insertion));
@@ -217,8 +328,9 @@
         }
 
         function evaluateFaradaySystem(t) {
-            if (!state.gbf.power || !state.experiment.active) {
-                return { uGBF: 0, i1: 0, di1dt: 0, B1_mT: 0, uR0: 0, uSol: 0, eInduced: 0, vY1: 0, vY2: 0 };
+            const wiring = getWiringStatus();
+            if (!state.gbf.power || !state.experiment.active || wiring.gbfShorted) {
+                return { uGBF: 0, i1: 0, di1dt: 0, B1_mT: 0, uR0: 0, uSol: 0, eInduced: 0, vY1: 0, vY2: 0, wiring };
             }
 
             const N = Math.max(1.0, state.gbf.frequency);
@@ -232,13 +344,13 @@
             const wf = state.gbf.waveform || 'SIN';
 
             let uGBF = 0.0;
-            let i1 = 0.0;
+            let i1Raw = 0.0;
 
             if (wf === 'SIN') {
                 uGBF = uMax * Math.sin(omega * t);
                 const Z1 = Math.hypot(rTot, omega * L1);
                 const phi1 = Math.atan2(omega * L1, rTot);
-                i1 = (uMax / Z1) * Math.sin(omega * t - phi1);
+                i1Raw = (uMax / Z1) * Math.sin(omega * t - phi1);
             } else if (wf === 'SQR') {
                 let tMod = t % T;
                 if (tMod < 0) tMod += T;
@@ -248,11 +360,11 @@
 
                 if (tMod < 0.5 * T) {
                     uGBF = uMax;
-                    i1 = (uMax / rTot) - ((uMax / rTot) + iPeak) * Math.exp(-tMod / tau1);
+                    i1Raw = (uMax / rTot) - ((uMax / rTot) + iPeak) * Math.exp(-tMod / tau1);
                 } else {
                     uGBF = -uMax;
                     const dtHalf = tMod - 0.5 * T;
-                    i1 = -(uMax / rTot) + ((uMax / rTot) + iPeak) * Math.exp(-dtHalf / tau1);
+                    i1Raw = -(uMax / rTot) + ((uMax / rTot) + iPeak) * Math.exp(-dtHalf / tau1);
                 }
             } else {
                 let tShifted = (t + 0.25 * T) % T;
@@ -271,24 +383,37 @@
                     uGBF = sUp * tRel;
                     const iPart = (uGBF - sUp * tau1) / rTot;
                     const iPart0 = (-uMax - sUp * tau1) / rTot;
-                    i1 = iPart + (-I1 - iPart0) * Math.exp(-dtSeg / tau1);
+                    i1Raw = iPart + (-I1 - iPart0) * Math.exp(-dtSeg / tau1);
                 } else {
                     const dtSeg = tRel - 0.25 * T;
                     uGBF = uMax + sDn * dtSeg;
                     const iPart = (uGBF - sDn * tau1) / rTot;
                     const iPart0 = (uMax - sDn * tau1) / rTot;
-                    i1 = iPart + (I1 - iPart0) * Math.exp(-dtSeg / tau1);
+                    i1Raw = iPart + (I1 - iPart0) * Math.exp(-dtSeg / tau1);
                 }
             }
 
-            const di1dt = (uGBF - rTot * i1) / L1;
+            // Si le circuit primaire GBF <-> Solénoïde n'est pas fermé, i1 = 0 et B1 = 0
+            const i1 = wiring.primaryFed ? i1Raw : 0.0;
+            const di1dt = wiring.primaryFed ? ((uGBF - rTot * i1) / L1) : 0.0;
             const uR0 = r0 * i1;
-            const uSol = uGBF - uR0;
+            const uSol = wiring.primaryFed ? (uGBF - uR0) : 0.0;
             const B1_mT = MU_0 * state.experiment.n1 * i1 * 1000.0;
             const M = getMutualInductanceH();
             const eInduced = -M * di1dt;
-            const vY1 = state.experiment.y1Source === 'UGBF' ? uGBF : uR0;
-            const vY2 = state.scope.ch2Invert ? (-eInduced) : eInduced;
+
+            // Tensions effectivement mesurées sur les voies Y1 et Y2 selon le câblage libre
+            let vY1 = 0.0;
+            if (wiring.ch1OnR0) {
+                vY1 = uR0;
+            } else if (wiring.ch1OnGbf) {
+                vY1 = uGBF;
+            }
+
+            let vY2 = 0.0;
+            if (wiring.ch2Connected) {
+                vY2 = state.scope.ch2Invert ? (-eInduced) : eInduced;
+            }
 
             let noiseVal = 0;
             if (state.scope.noise) {
@@ -304,13 +429,15 @@
                 uSol: uSol + noiseVal,
                 eInduced: eInduced + noiseVal,
                 vY1: vY1 + noiseVal,
-                vY2: vY2 + noiseVal
+                vY2: vY2 + noiseVal,
+                wiring
             };
         }
 
         function getSystemPeakMetrics() {
-            if (!state.gbf.power || !state.experiment.active) {
-                return { i1Max: 0, B1Max_mT: 0, uY1Max: 0, eMax: 0 };
+            const wiring = getWiringStatus();
+            if (!state.gbf.power || !state.experiment.active || wiring.gbfShorted) {
+                return { i1Max: 0, B1Max_mT: 0, uY1Max: 0, eMax: 0, eMeasMax: 0, wiring };
             }
             const N = Math.max(1.0, state.gbf.frequency);
             const T = 1.0 / N;
@@ -319,14 +446,16 @@
             let B1Max_mT = 0;
             let uY1Max = 0;
             let eMax = 0;
+            let eMeasMax = 0;
             for (let k = 0; k < samples; k++) {
                 const res = evaluateFaradaySystem((k / samples) * T);
                 if (Math.abs(res.i1) > i1Max) i1Max = Math.abs(res.i1);
                 if (Math.abs(res.B1_mT) > B1Max_mT) B1Max_mT = Math.abs(res.B1_mT);
                 if (Math.abs(res.vY1) > uY1Max) uY1Max = Math.abs(res.vY1);
                 if (Math.abs(res.eInduced) > eMax) eMax = Math.abs(res.eInduced);
+                if (Math.abs(res.vY2) > eMeasMax) eMeasMax = Math.abs(res.vY2);
             }
-            return { i1Max, B1Max_mT, uY1Max, eMax };
+            return { i1Max, B1Max_mT, uY1Max, eMax, eMeasMax, wiring };
         }
 
         function refreshAllInstrumentLabels() {
@@ -347,15 +476,54 @@
             clearTimeout(showToast._timer);
             showToast._timer = setTimeout(() => {
                 toast.style.opacity = '0';
-            }, 3000);
+            }, 3200);
         }
 
         function showMobileHelp() {
-            showToast('1. Touchez PWR (GBF & Scope) • 2. Glissez la bobine dans le solénoïde • 3. Pincez pour zoomer');
+            showToast('1. Reliez les bornes en cliquant/glissant (ou Auto-Câbler) • 2. Allumez GBF & Scope • 3. Glissez la bobine');
+        }
+
+        function toggleVectorsOverlay() {
+            state.experiment.showVectors = !state.experiment.showVectors;
+            const btn = document.getElementById('btn-vectors');
+            const dot = document.getElementById('vec-dot');
+            const legend = document.getElementById('vector-legend');
+            if (state.experiment.showVectors) {
+                btn.className = 'shrink-0 px-2.5 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-semibold bg-amber-500/30 text-amber-200 border border-amber-400/60 hover:bg-amber-500/45 active:scale-95 transition flex items-center gap-1.5';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]';
+                legend.style.opacity = '1';
+                showToast('Sens du courant I(t) et du champ magnétique B(t) affichés');
+            } else {
+                btn.className = 'shrink-0 px-2.5 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-medium bg-slate-800/80 text-slate-300 border border-slate-700 hover:bg-slate-700 active:scale-95 transition flex items-center gap-1.5';
+                dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+                legend.style.opacity = '0';
+                showToast('Flèches de courant et champ magnétique masquées');
+            }
+            if (circuitMeshes.fieldGroup) circuitMeshes.fieldGroup.visible = state.experiment.showVectors;
+            if (circuitMeshes.primaryCurrentGroup) circuitMeshes.primaryCurrentGroup.visible = state.experiment.showVectors;
+            if (circuitMeshes.faradayCurrentGroup) circuitMeshes.faradayCurrentGroup.visible = state.experiment.showVectors;
+        }
+
+        function toggleVectorPause() {
+            state.experiment.vectorPaused = !state.experiment.vectorPaused;
+            const btn = document.getElementById('btn-vec-pause');
+            const icon = document.getElementById('vec-pause-icon');
+            const label = document.getElementById('vec-pause-label');
+            if (state.experiment.vectorPaused) {
+                btn.className = 'shrink-0 px-2.5 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-semibold bg-amber-600/35 text-amber-200 border border-amber-400/60 hover:bg-amber-600/50 active:scale-95 transition flex items-center gap-1';
+                icon.textContent = '▶';
+                label.textContent = 'Play Sens';
+                showToast('Animation des sens I(t) et B(t) mise en pause');
+            } else {
+                btn.className = 'shrink-0 px-2.5 py-1.5 sm:px-3 rounded-lg text-[11px] sm:text-xs font-semibold bg-slate-800/90 text-sky-200 border border-sky-500/50 hover:bg-slate-700 active:scale-95 transition flex items-center gap-1';
+                icon.textContent = '⏸';
+                label.textContent = 'Pause Sens';
+                showToast('Animation des sens I(t) et B(t) relancée');
+            }
         }
 
         // =========================================================================
-        // 3. INITIALISATION THREE.JS & DÉCOR DE PAILLASSE ESD
+        // 4. INITIALISATION THREE.JS & DÉCOR DE PAILLASSE ESD (CONSERVÉ À L'IDENTIQUE)
         // =========================================================================
         const container = document.getElementById('canvas-container');
         const scene = new THREE.Scene();
@@ -439,7 +607,7 @@
             mCtx.fillStyle = 'rgba(148, 163, 184, 0.35)';
             mCtx.font = '600 14px "JetBrains Mono", monospace';
             mCtx.textAlign = 'left';
-            mCtx.fillText('INDUCTION DE FARADAY • SOLÉNOÏDE (Y1: u_R0 ∝ i₁) & BOBINE INDUITE (Y2: e = −dΦ/dt)', 36, 480);
+            mCtx.fillText('INDUCTION DE FARADAY • CÂBLAGE LIBRE : SOLÉNOÏDE (Y1) & BOBINE INDUITE (Y2)', 36, 480);
 
             mCtx.textAlign = 'right';
             mCtx.fillStyle = 'rgba(148, 163, 184, 0.45)';
@@ -492,11 +660,13 @@
         createBench();
 
         // =========================================================================
-        // 4. FABRIQUE DE BOUTONS, POTENTIOMÈTRES ET CONNECTEURS 3D INTERACTIFS
+        // 5. FABRIQUE DE BOUTONS, POTENTIOMÈTRES ET BORNES DE CÂBLAGE LIBRE
         // =========================================================================
         const interactiveButtons = [];
         const interactiveKnobs = [];
         const interactiveSliders = [];
+        const terminals = {};        // id -> { id, label, colorHex, socketGroup, ringMat, hitMesh, isDynamic }
+        const terminalHitMeshes = [];
 
         function makeButtonLabelTexture(text, subText, fgColor = '#f8fafc') {
             const canvas = document.createElement('canvas');
@@ -686,7 +856,51 @@
             return rotPivot;
         }
 
-        function createBncConnector() {
+        // Enregistre une borne interactive pour le câblage à main libre
+        function registerTerminal(id, label, colorHex, socketGroup, isDynamic = false) {
+            const haloMat = new THREE.MeshBasicMaterial({
+                color: colorHex === 0x0f172a ? 0x94a3b8 : colorHex,
+                transparent: true,
+                opacity: 0.35,
+                side: THREE.DoubleSide
+            });
+            const halo = new THREE.Mesh(
+                new THREE.RingGeometry(0.11, 0.145, 24),
+                haloMat
+            );
+            halo.position.z = 0.06;
+            socketGroup.add(halo);
+
+            const hitMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(0.22, 14, 14),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            hitMesh.position.z = 0.08;
+            hitMesh.userData = {
+                type: 'terminal',
+                terminalId: id,
+                label: `Borne ${label}`,
+                getValueText: () => {
+                    const count = userWires.filter(w => w.fromId === id || w.toId === id).length;
+                    return count > 0 ? `${count} fil(s) connecté(s) — Cliquer/glisser pour câbler` : 'Libre — Cliquer ou glisser vers une autre borne';
+                }
+            };
+            socketGroup.add(hitMesh);
+            terminalHitMeshes.push(hitMesh);
+
+            terminals[id] = {
+                id,
+                label,
+                colorHex,
+                socketGroup,
+                haloMat,
+                halo,
+                hitMesh,
+                isDynamic
+            };
+        }
+
+        function createBncConnector(id, label, colorHex) {
             const group = new THREE.Group();
             const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 });
 
@@ -700,6 +914,13 @@
             barrel.position.z = 0.12;
             group.add(barrel);
 
+            const collar = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.125, 0.125, 0.05, 24).rotateX(Math.PI / 2),
+                new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35 })
+            );
+            collar.position.z = 0.04;
+            group.add(collar);
+
             const insGeo = new THREE.CylinderGeometry(0.072, 0.072, 0.25, 16);
             insGeo.rotateX(Math.PI / 2);
             const ins = new THREE.Mesh(insGeo, new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 }));
@@ -712,10 +933,11 @@
             pin.position.z = 0.12;
             group.add(pin);
 
+            if (id) registerTerminal(id, label, colorHex, group, false);
             return group;
         }
 
-        function createBananaSocket(colorHex) {
+        function createBananaSocket(colorHex, id = null, label = '', isDynamic = false) {
             const group = new THREE.Group();
             const collar = new THREE.Mesh(
                 new THREE.CylinderGeometry(0.095, 0.105, 0.05, 20).rotateX(Math.PI / 2),
@@ -738,11 +960,12 @@
             hole.position.z = 0.042;
             group.add(hole);
 
+            if (id) registerTerminal(id, label, colorHex, group, isDynamic);
             return group;
         }
 
         // =========================================================================
-        // 5. GBF 3D INTERACTIF À GAUCHE (SIN EN 1ER LIEU)
+        // 6. GBF 3D INTERACTIF À GAUCHE
         // =========================================================================
         const gbfMeshes = {};
         const sockets = {};
@@ -851,7 +1074,7 @@
                 onClick: () => {
                     state.gbf.power = !state.gbf.power;
                     refreshAllInstrumentLabels();
-                    showToast(state.gbf.power ? 'GBF allumé : alimentation du grand solénoïde' : 'GBF mis hors tension');
+                    showToast(state.gbf.power ? 'GBF allumé' : 'GBF mis hors tension');
                 }
             });
             btnPower.position.set(-1.36, 0.34, zFront);
@@ -931,12 +1154,12 @@
             gbfMeshes.knobAmp.parent.position.set(1.18, 1.20, zFront);
             gbfGroup.add(gbfMeshes.knobAmp.parent);
 
-            const sockOut = createBananaSocket(0xef4444);
+            const sockOut = createBananaSocket(0xef4444, 'gbfOut', 'GBF Sortie (+i₁)');
             sockOut.position.set(0.70, 0.36, zFront);
             gbfGroup.add(sockOut);
             sockets.gbfOut = sockOut;
 
-            const sockRet = createBananaSocket(0x0f172a);
+            const sockRet = createBananaSocket(0x0f172a, 'gbfRet', 'GBF Masse (0V)');
             sockRet.position.set(1.28, 0.36, zFront);
             gbfGroup.add(sockRet);
             sockets.gbfRet = sockRet;
@@ -947,7 +1170,7 @@
         const gbfObject = createTriangularGBF();
 
         // =========================================================================
-        // 6. OSCILLOSCOPE NUMÉRIQUE 3D DSO-2050 À DROITE
+        // 7. OSCILLOSCOPE NUMÉRIQUE 3D DSO-2050 À DROITE
         // =========================================================================
         const scopeMeshes = {};
         const scopeCanvas = document.createElement('canvas');
@@ -1026,11 +1249,9 @@
             sCtx.fillText('LEVEL', 705, 410);
 
             sCtx.fillStyle = '#facc15';
-            sCtx.fillText('CH1 ON/OFF', 785, 492);
+            sCtx.fillText('CH1 / GND1', 735, 492);
             sCtx.fillStyle = '#22d3ee';
-            sCtx.fillText('CH2 ON/OFF', 882, 492);
-            sCtx.fillStyle = '#f472b6';
-            sCtx.fillText('INV CH2', 966, 492);
+            sCtx.fillText('CH2 / GND2', 892, 492);
 
             const silkTex = new THREE.CanvasTexture(silkCanvas);
             silkTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -1291,15 +1512,26 @@
             scopeMeshes.knobTrig.parent.position.set(0.84, 0.72, zFront);
             scopeGroup.add(scopeMeshes.knobTrig.parent);
 
-            const bncCh1 = createBncConnector();
-            bncCh1.position.set(0.96, 0.34, zFront);
+            // Bornes d'entrée CH1, GND1, CH2, GND2 pour câblage libre
+            const bncCh1 = createBncConnector('scopeCh1', 'Scope Voie Y1 (CH1)', 0xfacc15);
+            bncCh1.position.set(0.82, 0.34, zFront);
             scopeGroup.add(bncCh1);
             scopeMeshes.bncCh1 = bncCh1;
 
-            const bncCh2 = createBncConnector();
-            bncCh2.position.set(1.62, 0.34, zFront);
+            const sockGnd1 = createBananaSocket(0x0f172a, 'scopeGnd1', 'Scope Masse Y1 (GND1)');
+            sockGnd1.position.set(1.16, 0.34, zFront);
+            scopeGroup.add(sockGnd1);
+            sockets.scopeGnd1 = sockGnd1;
+
+            const bncCh2 = createBncConnector('scopeCh2', 'Scope Voie Y2 (CH2)', 0x22d3ee);
+            bncCh2.position.set(1.52, 0.34, zFront);
             scopeGroup.add(bncCh2);
             scopeMeshes.bncCh2 = bncCh2;
+
+            const sockGnd2 = createBananaSocket(0x0f172a, 'scopeGnd2', 'Scope Masse Y2 (GND2)');
+            sockGnd2.position.set(1.86, 0.34, zFront);
+            scopeGroup.add(sockGnd2);
+            sockets.scopeGnd2 = sockGnd2;
 
             scene.add(scopeGroup);
             return scopeGroup;
@@ -1310,25 +1542,48 @@
         scopeObject.rotation.y = -0.20;
 
         // =========================================================================
-        // 7. DISPOSITIF EXPÉRIMENTAL DE FARADAY : GRAND SOLÉNOÏDE & PETITE BOBINE
+        // 8. DISPOSITIF EXPÉRIMENTAL DE FARADAY (SANS PLATINE DE CONNEXION)
+        //    + INDICATEURS 3D DU SENS DU COURANT I ET DU CHAMP MAGNÉTIQUE B
         // =========================================================================
         const circuitMeshes = {};
         const fieldArrowMeshes = [];
+        const primaryCurrentArrows = [];
+        const faradayCurrentArrows = [];
 
         const SOLENOID_CENTER_X = -0.85;
         const SOLENOID_LENGTH = 2.50;
         const FARADAY_X_IN = -0.85;
         const FARADAY_X_OUT = 1.78;
 
+        function createFlowArrow3D(colorHex, scale = 1.0) {
+            const g = new THREE.Group();
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex });
+            const shaftLen = 0.36 * scale;
+            const headLen = 0.18 * scale;
+            const shaft = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.017 * scale, 0.017 * scale, shaftLen, 12).rotateZ(Math.PI / 2),
+                mat
+            );
+            shaft.position.x = -0.05 * scale;
+            g.add(shaft);
+            const cone = new THREE.Mesh(
+                new THREE.ConeGeometry(0.058 * scale, headLen, 16).rotateZ(-Math.PI / 2),
+                mat
+            );
+            cone.position.x = shaftLen * 0.5 + headLen * 0.35 - 0.05 * scale;
+            g.add(cone);
+            return g;
+        }
+
         function createFaradayBenchRig() {
             const rigGroup = new THREE.Group();
             rigGroup.position.set(0, 0.04, -0.52);
 
             const baseBed = new THREE.Mesh(
-                new THREE.BoxGeometry(5.15, 0.22, 1.48),
+                new THREE.BoxGeometry(6.35, 0.28, 1.66),
                 new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.25 })
             );
-            baseBed.position.set(0.32, 0.11, 0);
+            baseBed.position.set(0.85, 0.14, 0.08);
             baseBed.castShadow = true;
             baseBed.receiveShadow = true;
             rigGroup.add(baseBed);
@@ -1371,7 +1626,7 @@
                 new THREE.MeshBasicMaterial({ map: rulerTex })
             );
             rulerPlane.rotation.x = -Math.PI / 2;
-            rulerPlane.position.set(0.32, 0.222, 0.50);
+            rulerPlane.position.set(0.32, 0.282, 0.52);
             rigGroup.add(rulerPlane);
 
             const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.22 });
@@ -1380,13 +1635,13 @@
                     new THREE.CylinderGeometry(0.032, 0.032, 4.85, 16).rotateZ(Math.PI / 2),
                     railMat
                 );
-                guideRail.position.set(0.32, 0.30, zOff);
+                guideRail.position.set(0.32, 0.36, zOff);
                 rigGroup.add(guideRail);
             });
 
             // A) GRAND SOLÉNOÏDE INDUCTEUR
             const solGroup = new THREE.Group();
-            solGroup.position.set(SOLENOID_CENTER_X, 0.92, 0);
+            solGroup.position.set(SOLENOID_CENTER_X, 0.98, 0);
 
             const flangeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.3 });
             const leftFlange = new THREE.Mesh(
@@ -1397,7 +1652,7 @@
             leftFlange.castShadow = true;
             solGroup.add(leftFlange);
 
-            const rightRingGeo = new THREE.RingGeometry(0.44, 0.68, 36);
+            const rightRingGeo = new THREE.RingGeometry(0.46, 0.68, 36);
             const rightFlangeFront = new THREE.Mesh(rightRingGeo, flangeMat);
             rightFlangeFront.rotation.y = Math.PI / 2;
             rightFlangeFront.position.x = SOLENOID_LENGTH / 2 + 0.04;
@@ -1407,6 +1662,13 @@
             rightFlangeBack.rotation.y = -Math.PI / 2;
             rightFlangeBack.position.x = SOLENOID_LENGTH / 2 - 0.04;
             solGroup.add(rightFlangeBack);
+
+            const rightInnerSleeve = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.46, 0.46, 0.08, 36, 1, true).rotateZ(Math.PI / 2),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.3, side: THREE.BackSide })
+            );
+            rightInnerSleeve.position.x = SOLENOID_LENGTH / 2;
+            solGroup.add(rightInnerSleeve);
 
             const rightRim = new THREE.Mesh(
                 new THREE.TorusGeometry(0.68, 0.04, 14, 36).rotateY(Math.PI / 2),
@@ -1456,25 +1718,26 @@
                 solGroup.add(turnMesh);
             }
 
+            // VECTEURS CHAMP MAGNÉTIQUE B₁(t) À L'INTÉRIEUR DU SOLÉNOÏDE
             const fieldGroup = new THREE.Group();
             const arrowShaftMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
             const arrowHeadMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
-            [-0.75, 0.0, 0.75].forEach(axX => {
+            [-0.78, 0.0, 0.78].forEach(axX => {
                 [-0.14, 0.14].forEach(axY => {
                     const arrowUnit = new THREE.Group();
                     arrowUnit.position.set(axX, axY, 0);
 
                     const shaft = new THREE.Mesh(
-                        new THREE.CylinderGeometry(0.012, 0.012, 0.42, 8).rotateZ(Math.PI / 2),
+                        new THREE.CylinderGeometry(0.014, 0.014, 0.46, 10).rotateZ(Math.PI / 2),
                         arrowShaftMat
                     );
                     arrowUnit.add(shaft);
 
                     const cone = new THREE.Mesh(
-                        new THREE.ConeGeometry(0.036, 0.11, 10).rotateZ(-Math.PI / 2),
+                        new THREE.ConeGeometry(0.042, 0.13, 12).rotateZ(-Math.PI / 2),
                         arrowHeadMat
                     );
-                    cone.position.x = 0.24;
+                    cone.position.x = 0.27;
                     arrowUnit.add(cone);
 
                     fieldGroup.add(arrowUnit);
@@ -1483,6 +1746,27 @@
             });
             solGroup.add(fieldGroup);
             circuitMeshes.fieldGroup = fieldGroup;
+
+            // VECTEURS DU SENS DU COURANT I₁(t) SUR LES SPIRES DU SOLÉNOÏDE (RÈGLE DE LA MAIN DROITE)
+            const primaryCurrentGroup = new THREE.Group();
+            const spireXPositions = [-0.85, -0.25, 0.35, 0.90];
+            spireXPositions.forEach(sx => {
+                // Flèche tangentielle sur la face avant (+z), descendant vers -y quand i1 > 0 (main droite => B1 vers +x)
+                const frontArrow = createFlowArrow3D(0xfbbf24, 1.0);
+                frontArrow.position.set(sx, 0.0, 0.56);
+                frontArrow.rotation.z = -Math.PI / 2; // pointe vers -y
+                primaryCurrentGroup.add(frontArrow);
+                primaryCurrentArrows.push(frontArrow);
+
+                // Flèche tangentielle en haut (+y) venant vers l'avant (+z) quand i1 > 0
+                const topArrow = createFlowArrow3D(0xfbbf24, 0.92);
+                topArrow.position.set(sx, 0.56, 0.04);
+                topArrow.rotation.y = -Math.PI / 2; // pointe vers +z
+                primaryCurrentGroup.add(topArrow);
+                primaryCurrentArrows.push(topArrow);
+            });
+            solGroup.add(primaryCurrentGroup);
+            circuitMeshes.primaryCurrentGroup = primaryCurrentGroup;
 
             const solCanvas = document.createElement('canvas');
             solCanvas.width = 640;
@@ -1519,20 +1803,116 @@
             solSign.position.set(0, 0.94, 0);
             solGroup.add(solSign);
 
-            const sockSolIn = createBananaSocket(0xef4444);
-            sockSolIn.position.set(-1.95, 0.11, 0.75);
+            // Bornes du solénoïde + boutons de variation de n1, N2 et θ sur le socle des rails
+            const zFrontSocle = 0.915;
+
+            const sockSolIn = createBananaSocket(0xef4444, 'solIn', 'Solénoïde Entrée (+i₁)');
+            sockSolIn.position.set(-2.05, 0.14, zFrontSocle);
             rigGroup.add(sockSolIn);
             sockets.solIn = sockSolIn;
 
-            const sockSolY1 = createBananaSocket(0xfacc15);
-            sockSolY1.position.set(-1.15, 0.11, 0.75);
+            const sockSolY1 = createBananaSocket(0xfacc15, 'solY1', 'Solénoïde Mesure u_R0 (Y1)');
+            sockSolY1.position.set(-1.42, 0.14, zFrontSocle);
             rigGroup.add(sockSolY1);
             sockets.solY1 = sockSolY1;
 
-            const sockSolMass = createBananaSocket(0x0f172a);
-            sockSolMass.position.set(-0.35, 0.11, 0.75);
+            const sockSolMass = createBananaSocket(0x0f172a, 'solMass', 'Solénoïde Masse (0V)');
+            sockSolMass.position.set(-0.79, 0.14, zFrontSocle);
             rigGroup.add(sockSolMass);
             sockets.solMass = sockSolMass;
+
+            // Sérigraphie sur le socle à côté des bornes pour n1, N2 et Angle θ
+            const socleCtrlCanvas = document.createElement('canvas');
+            socleCtrlCanvas.width = 768;
+            socleCtrlCanvas.height = 96;
+            const scCtx = socleCtrlCanvas.getContext('2d');
+            const socleCtrlTex = new THREE.CanvasTexture(socleCtrlCanvas);
+            socleCtrlTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+
+            function redrawBoardPlate() {
+                scCtx.fillStyle = '#0f172a';
+                scCtx.fillRect(0, 0, 768, 96);
+                scCtx.strokeStyle = '#38bdf8';
+                scCtx.lineWidth = 3;
+                scCtx.strokeRect(2, 2, 764, 92);
+
+                scCtx.font = 'bold 17px "JetBrains Mono", monospace';
+                scCtx.textAlign = 'left';
+
+                scCtx.fillStyle = '#fbbf24';
+                scCtx.fillText(`SOLÉN. n₁`, 16, 38);
+                scCtx.fillStyle = '#e2e8f0';
+                scCtx.fillText(`${state.experiment.n1} sp/m`, 16, 68);
+
+                scCtx.fillStyle = '#38bdf8';
+                scCtx.fillText(`SPIRES n₂`, 276, 38);
+                scCtx.fillStyle = '#e2e8f0';
+                scCtx.fillText(`${state.experiment.N2} sp`, 276, 68);
+
+                scCtx.fillStyle = '#f472b6';
+                scCtx.fillText(`ANGLE θ`, 536, 38);
+                scCtx.fillStyle = '#e2e8f0';
+                scCtx.fillText(`${state.experiment.angleDeg}°`, 536, 68);
+
+                socleCtrlTex.needsUpdate = true;
+            }
+            redrawBoardPlate();
+            circuitMeshes.redrawBoardPlate = redrawBoardPlate;
+
+            const socleCtrlPlate = new THREE.Mesh(
+                new THREE.PlaneGeometry(4.10, 0.26),
+                new THREE.MeshBasicMaterial({ map: socleCtrlTex })
+            );
+            socleCtrlPlate.position.set(1.80, 0.14, zFrontSocle + 0.002);
+            rigGroup.add(socleCtrlPlate);
+
+            // Bouton variation densité de spires du solénoïde n1 (sur le socle à côté des bornes)
+            const knobN1 = createInteractiveKnob({
+                radius: 0.10, height: 0.11, accentColor: 0xfbbf24,
+                stepMode: true,
+                label: 'Solénoïde n₁',
+                getValueText: () => `${state.experiment.n1} sp/m | B₁=${getSystemPeakMetrics().B1Max_mT.toFixed(2)}mT`,
+                onChange: (dir) => {
+                    state.experiment.n1 = Math.max(400, Math.min(2000, state.experiment.n1 + dir * 200));
+                    refreshAllInstrumentLabels();
+                }
+            });
+            knobN1.parent.position.set(0.84, 0.14, zFrontSocle + 0.004);
+            rigGroup.add(knobN1.parent);
+            circuitMeshes.knob_n1 = knobN1;
+
+            // Bouton variation du nombre de spires N2 (sur le socle à côté des bornes)
+            const knobN2 = createInteractiveKnob({
+                radius: 0.10, height: 0.11, accentColor: 0x38bdf8,
+                stepMode: true,
+                label: 'Spires n₂ (Petite bobine)',
+                getValueText: () => `${state.experiment.N2} sp | e_max=${getSystemPeakMetrics().eMax.toFixed(2)}V`,
+                onChange: (dir) => {
+                    state.experiment.N2 = Math.max(200, Math.min(1200, state.experiment.N2 + dir * 100));
+                    refreshAllInstrumentLabels();
+                }
+            });
+            knobN2.parent.position.set(2.22, 0.14, zFrontSocle + 0.004);
+            rigGroup.add(knobN2.parent);
+            circuitMeshes.knob_N2 = knobN2;
+
+            // Bouton rotation de la petite bobine Angle θ (sur le socle à côté des bornes)
+            const knobTheta = createInteractiveKnob({
+                radius: 0.10, height: 0.11, accentColor: 0xf472b6,
+                stepMode: true,
+                label: 'Angle θ',
+                getValueText: () => `${state.experiment.angleDeg}° (cos=${Math.cos(state.experiment.angleDeg * Math.PI / 180).toFixed(2)}) | e=${getSystemPeakMetrics().eMax.toFixed(2)}V`,
+                onChange: (dir) => {
+                    let next = state.experiment.angleDeg + dir * 15;
+                    if (next > 90) next = 0;
+                    if (next < 0) next = 90;
+                    state.experiment.angleDeg = next;
+                    refreshAllInstrumentLabels();
+                }
+            });
+            knobTheta.parent.position.set(3.56, 0.14, zFrontSocle + 0.004);
+            rigGroup.add(knobTheta.parent);
+            circuitMeshes.knob_theta = knobTheta;
 
             rigGroup.add(solGroup);
 
@@ -1544,7 +1924,7 @@
                 new THREE.BoxGeometry(0.46, 0.16, 0.66),
                 new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35, metalness: 0.3 })
             );
-            sliderBlock.position.set(0, 0.30, 0);
+            sliderBlock.position.set(0, 0.36, 0);
             sliderBlock.castShadow = true;
             faradayCarriage.add(sliderBlock);
 
@@ -1552,35 +1932,64 @@
                 new THREE.CylinderGeometry(0.026, 0.026, 0.54, 16),
                 new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.25 })
             );
-            stemMesh.position.set(0, 0.62, 0);
+            stemMesh.position.set(0, 0.68, 0);
             stemMesh.castShadow = true;
             faradayCarriage.add(stemMesh);
 
             const faradayCoilPivot = new THREE.Group();
-            faradayCoilPivot.position.set(0, 0.92, 0);
+            faradayCoilPivot.position.set(0, 0.98, 0);
             faradayCarriage.add(faradayCoilPivot);
             circuitMeshes.faradayCoilPivot = faradayCoilPivot;
 
-            const smallFlangeMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.3, metalness: 0.3 });
-            const smallFlangeGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.035, 28).rotateZ(Math.PI / 2);
+            const smallFlangeMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.3, metalness: 0.3, side: THREE.DoubleSide });
+            const smallHoleR = 0.17;
+            const smallOuterR = 0.28;
+            const smallFlangeRingGeo = new THREE.RingGeometry(smallHoleR, smallOuterR, 32);
 
-            const sfLeft = new THREE.Mesh(smallFlangeGeo, smallFlangeMat);
-            sfLeft.position.x = -0.22;
-            faradayCoilPivot.add(sfLeft);
-
-            const sfRight = new THREE.Mesh(smallFlangeGeo, smallFlangeMat);
-            sfRight.position.x = 0.22;
-            faradayCoilPivot.add(sfRight);
+            [-0.22, 0.22].forEach(fx => {
+                [-0.017, 0.017].forEach(dx => {
+                    const face = new THREE.Mesh(smallFlangeRingGeo, smallFlangeMat);
+                    face.rotation.y = Math.PI / 2;
+                    face.position.x = fx + dx;
+                    faradayCoilPivot.add(face);
+                });
+                const outerBand = new THREE.Mesh(
+                    new THREE.CylinderGeometry(smallOuterR, smallOuterR, 0.034, 32, 1, true).rotateZ(Math.PI / 2),
+                    smallFlangeMat
+                );
+                outerBand.position.x = fx;
+                faradayCoilPivot.add(outerBand);
+                const innerBand = new THREE.Mesh(
+                    new THREE.CylinderGeometry(smallHoleR, smallHoleR, 0.034, 32, 1, true).rotateZ(Math.PI / 2),
+                    smallFlangeMat
+                );
+                innerBand.position.x = fx;
+                faradayCoilPivot.add(innerBand);
+            });
 
             const smallCopperMat = new THREE.MeshStandardMaterial({
                 color: 0xf59e0b,
                 emissive: 0xd97706,
                 emissiveIntensity: 0.25,
                 metalness: 0.85,
-                roughness: 0.2
+                roughness: 0.2,
+                side: THREE.DoubleSide
             });
+            const smallInnerMandrel = new THREE.Mesh(
+                new THREE.CylinderGeometry(smallHoleR, smallHoleR, 0.44, 32, 1, true).rotateZ(Math.PI / 2),
+                new THREE.MeshPhysicalMaterial({
+                    color: 0xbae6fd,
+                    transparent: true,
+                    opacity: 0.32,
+                    roughness: 0.15,
+                    side: THREE.DoubleSide,
+                    depthWrite: false
+                })
+            );
+            faradayCoilPivot.add(smallInnerMandrel);
+
             const smallCore = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.24, 0.24, 0.42, 28).rotateZ(Math.PI / 2),
+                new THREE.CylinderGeometry(0.24, 0.24, 0.42, 32, 1, true).rotateZ(Math.PI / 2),
                 smallCopperMat
             );
             smallCore.castShadow = true;
@@ -1593,15 +2002,68 @@
                 faradayCoilPivot.add(st);
             }
 
-            const sockFaradayHi = createBananaSocket(0x22d3ee);
-            sockFaradayHi.position.set(0.14, 0.30, 0.34);
+            // VECTEURS DU COURANT INDUIT i₂(t) (LOI DE LENZ) SUR LA BOBINE DE FARADAY
+            const faradayCurrentGroup = new THREE.Group();
+            const fFrontArrow = createFlowArrow3D(0x34d399, 0.86);
+            fFrontArrow.position.set(0, 0.0, 0.32);
+            fFrontArrow.rotation.z = -Math.PI / 2; // pointe vers -y quand i2 > 0
+            faradayCurrentGroup.add(fFrontArrow);
+            faradayCurrentArrows.push(fFrontArrow);
+
+            const fTopArrow = createFlowArrow3D(0x34d399, 0.80);
+            fTopArrow.position.set(0, 0.33, 0.03);
+            fTopArrow.rotation.y = -Math.PI / 2; // pointe vers +z quand i2 > 0
+            faradayCurrentGroup.add(fTopArrow);
+            faradayCurrentArrows.push(fTopArrow);
+
+            faradayCoilPivot.add(faradayCurrentGroup);
+            circuitMeshes.faradayCurrentGroup = faradayCurrentGroup;
+
+            // Bornes mobiles de la bobine de Faraday (câblage libre)
+            const sockFaradayHi = createBananaSocket(0x22d3ee, 'faradayHi', 'Bobine Faraday (+e)', true);
+            sockFaradayHi.position.set(0.14, 0.36, 0.34);
             faradayCarriage.add(sockFaradayHi);
             sockets.faradayHi = sockFaradayHi;
 
-            const sockFaradayLo = createBananaSocket(0x0f172a);
-            sockFaradayLo.position.set(-0.14, 0.30, 0.34);
+            const sockFaradayLo = createBananaSocket(0x0f172a, 'faradayLo', 'Bobine Faraday (Masse)', true);
+            sockFaradayLo.position.set(-0.14, 0.36, 0.34);
             faradayCarriage.add(sockFaradayLo);
             sockets.faradayLo = sockFaradayLo;
+
+            // Bouton rotatif n₂ embarqué directement sur le chariot de la petite bobine (côté droit)
+            const knobN2Carriage = createInteractiveKnob({
+                radius: 0.085, height: 0.09, accentColor: 0x38bdf8,
+                stepMode: true,
+                label: 'Spires n₂ (Petite bobine)',
+                getValueText: () => `n₂ = ${state.experiment.N2} sp | e_max = ${getSystemPeakMetrics().eMax.toFixed(2)} V`,
+                onChange: (dir) => {
+                    state.experiment.N2 = Math.max(200, Math.min(1200, state.experiment.N2 + dir * 100));
+                    refreshAllInstrumentLabels();
+                }
+            });
+            knobN2Carriage.parent.position.set(0.24, 0.36, 0.0);
+            knobN2Carriage.parent.rotation.y = Math.PI / 2;
+            faradayCarriage.add(knobN2Carriage.parent);
+            circuitMeshes.knob_N2_carriage = knobN2Carriage;
+
+            // Bouton rotatif Angle θ embarqué directement sur le chariot de la petite bobine (côté gauche)
+            const knobThetaCarriage = createInteractiveKnob({
+                radius: 0.085, height: 0.09, accentColor: 0xf472b6,
+                stepMode: true,
+                label: 'Rotation θ (Petite bobine)',
+                getValueText: () => `θ = ${state.experiment.angleDeg}° (cos=${Math.cos(state.experiment.angleDeg * Math.PI / 180).toFixed(2)}) | e_max = ${getSystemPeakMetrics().eMax.toFixed(2)} V`,
+                onChange: (dir) => {
+                    let next = state.experiment.angleDeg + dir * 15;
+                    if (next > 90) next = 0;
+                    if (next < 0) next = 90;
+                    state.experiment.angleDeg = next;
+                    refreshAllInstrumentLabels();
+                }
+            });
+            knobThetaCarriage.parent.position.set(-0.24, 0.36, 0.0);
+            knobThetaCarriage.parent.rotation.y = -Math.PI / 2;
+            faradayCarriage.add(knobThetaCarriage.parent);
+            circuitMeshes.knob_theta_carriage = knobThetaCarriage;
 
             const dragHitBox = new THREE.Mesh(
                 new THREE.BoxGeometry(0.95, 1.15, 1.00),
@@ -1674,416 +2136,216 @@
         createFaradayBenchRig();
 
         // =========================================================================
-        // 8. PUPITRE CENTRAL DE COMMANDE 3D
+        // 10. SYSTÈME DE CÂBLAGE À MAIN LIBRE 3D (SOURIS / TACTILE / RAYCAST)
         // =========================================================================
-        function createCentralControlConsole() {
-            const group = new THREE.Group();
-            group.position.set(0.15, 0.04, 1.42);
+        const wireGroup = new THREE.Group();
+        scene.add(wireGroup);
 
-            const box = new THREE.Mesh(
-                new THREE.BoxGeometry(4.30, 0.44, 1.18),
-                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.25 })
-            );
-            box.position.y = 0.22;
-            box.castShadow = true;
-            box.receiveShadow = true;
-            group.add(box);
+        const CABLE_Y = 0.075;
+        let pendingTerminalId = null;
+        let previewWireMesh = null;
+        const groundDragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.15);
 
-            const boardCanvas = document.createElement('canvas');
-            boardCanvas.width = 1024;
-            boardCanvas.height = 320;
-            const bCtx = boardCanvas.getContext('2d');
-            const boardTex = new THREE.CanvasTexture(boardCanvas);
-            boardTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-
-            function redrawBoardPlate() {
-                bCtx.fillStyle = '#0f172a';
-                bCtx.fillRect(0, 0, 1024, 320);
-                bCtx.strokeStyle = '#38bdf8';
-                bCtx.lineWidth = 4;
-                bCtx.strokeRect(6, 6, 1012, 308);
-
-                bCtx.fillStyle = '#f8fafc';
-                bCtx.font = 'bold 20px "Inter", sans-serif';
-                bCtx.textAlign = 'center';
-                bCtx.fillText('PUPITRE DE COMMANDE • INDUCTION DE FARADAY : e(t) = −dΦ/dt = −M(x,θ)·di₁/dt', 512, 34);
-
-                bCtx.font = 'bold 15px "JetBrains Mono", monospace';
-                bCtx.fillStyle = '#22d3ee';
-                bCtx.fillText(`POSITION x (${(state.experiment.insertion * 100).toFixed(0)}%)`, 145, 168);
-
-                bCtx.fillStyle = '#38bdf8';
-                bCtx.fillText(`SPIRES N₂ (${state.experiment.N2})`, 390, 168);
-
-                bCtx.fillStyle = '#fbbf24';
-                bCtx.fillText(`SOLÉNOÏDE n₁ (${state.experiment.n1})`, 635, 168);
-
-                bCtx.fillStyle = '#f472b6';
-                bCtx.fillText(`ANGLE θ (${state.experiment.angleDeg}°)`, 880, 168);
-
-                boardTex.needsUpdate = true;
-            }
-            redrawBoardPlate();
-            circuitMeshes.redrawBoardPlate = redrawBoardPlate;
-
-            const topPlate = new THREE.Mesh(
-                new THREE.PlaneGeometry(4.20, 1.10),
-                new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.4 })
-            );
-            topPlate.rotation.x = -Math.PI / 2;
-            topPlate.position.set(0, 0.442, 0);
-            group.add(topPlate);
-
-            const knobPos = createInteractiveKnob({
-                radius: 0.13, height: 0.13, accentColor: 0x22d3ee,
-                label: 'Position x',
-                getValueText: () => {
-                    const pct = (state.experiment.insertion * 100).toFixed(0);
-                    const mMh = getMutualInductanceH() * 1000;
-                    return `${pct}% | M=${mMh.toFixed(2)}mH | e=${getSystemPeakMetrics().eMax.toFixed(2)}V`;
-                },
-                onChange: (delta) => {
-                    state.experiment.insertion = Math.max(0.0, Math.min(1.0, state.experiment.insertion + delta * 0.035));
-                    refreshAllInstrumentLabels();
-                }
-            });
-            knobPos.parent.rotation.x = -Math.PI / 2;
-            knobPos.parent.position.set(-1.55, 0.444, -0.22);
-            group.add(knobPos.parent);
-            circuitMeshes.knob_pos = knobPos;
-
-            const knobN2 = createInteractiveKnob({
-                radius: 0.13, height: 0.13, accentColor: 0x38bdf8,
-                stepMode: true,
-                label: 'Spires N₂',
-                getValueText: () => `${state.experiment.N2} sp | e_max=${getSystemPeakMetrics().eMax.toFixed(2)}V`,
-                onChange: (dir) => {
-                    state.experiment.N2 = Math.max(200, Math.min(1200, state.experiment.N2 + dir * 100));
-                    refreshAllInstrumentLabels();
-                }
-            });
-            knobN2.parent.rotation.x = -Math.PI / 2;
-            knobN2.parent.position.set(-0.52, 0.444, -0.22);
-            group.add(knobN2.parent);
-            circuitMeshes.knob_N2 = knobN2;
-
-            const knobN1 = createInteractiveKnob({
-                radius: 0.13, height: 0.13, accentColor: 0xfbbf24,
-                stepMode: true,
-                label: 'Solénoïde n₁',
-                getValueText: () => `${state.experiment.n1} sp/m | B₁=${getSystemPeakMetrics().B1Max_mT.toFixed(2)}mT`,
-                onChange: (dir) => {
-                    state.experiment.n1 = Math.max(400, Math.min(2000, state.experiment.n1 + dir * 200));
-                    refreshAllInstrumentLabels();
-                }
-            });
-            knobN1.parent.rotation.x = -Math.PI / 2;
-            knobN1.parent.position.set(0.52, 0.444, -0.22);
-            group.add(knobN1.parent);
-            circuitMeshes.knob_n1 = knobN1;
-
-            const knobTheta = createInteractiveKnob({
-                radius: 0.13, height: 0.13, accentColor: 0xf472b6,
-                stepMode: true,
-                label: 'Angle θ',
-                getValueText: () => `${state.experiment.angleDeg}° (cos=${Math.cos(state.experiment.angleDeg * Math.PI / 180).toFixed(2)}) | e=${getSystemPeakMetrics().eMax.toFixed(2)}V`,
-                onChange: (dir) => {
-                    state.experiment.angleDeg = Math.max(0, Math.min(90, state.experiment.angleDeg + dir * 15));
-                    refreshAllInstrumentLabels();
-                }
-            });
-            knobTheta.parent.rotation.x = -Math.PI / 2;
-            knobTheta.parent.position.set(1.55, 0.444, -0.22);
-            group.add(knobTheta.parent);
-            circuitMeshes.knob_theta = knobTheta;
-
-            const actionButtons = [
-                {
-                    text: 'ENTRER', sub: 'Pos = 100%', x: -1.52, color: 0x10b981,
-                    label: 'Bobine',
-                    getVal: () => 'Enfoncement = 100%',
-                    isAct: () => state.experiment.insertion > 0.96,
-                    action: () => {
-                        state.experiment.insertion = 1.0;
-                        refreshAllInstrumentLabels();
-                        showToast('Bobine de Faraday introduite au cœur du solénoïde : e(t) apparaît !');
-                    }
-                },
-                {
-                    text: 'SORTIR', sub: 'Pos = 0%', x: -0.52, color: 0xf59e0b,
-                    label: 'Bobine',
-                    getVal: () => 'Enfoncement = 0% (e = 0)',
-                    isAct: () => state.experiment.insertion < 0.04,
-                    action: () => {
-                        state.experiment.insertion = 0.0;
-                        refreshAllInstrumentLabels();
-                        showToast('Bobine de Faraday sortie du solénoïde : e(t) = 0 V');
-                    }
-                },
-                {
-                    text: 'Y1 : u_R0 / u_G', sub: 'Signal Y1', x: 0.52, color: 0xfacc15,
-                    label: 'Signal Y1',
-                    getVal: () => state.experiment.y1Source === 'UR0' ? 'u_R0(t) = R0·i₁(t)' : 'u_GBF(t)',
-                    isAct: () => state.experiment.y1Source === 'UR0',
-                    action: () => {
-                        state.experiment.y1Source = state.experiment.y1Source === 'UR0' ? 'UGBF' : 'UR0';
-                        showToast(state.experiment.y1Source === 'UR0'
-                            ? 'Y1 affiche u_R0(t) = R0·i₁(t)'
-                            : 'Y1 affiche u_GBF(t)');
-                    }
-                },
-                {
-                    text: 'CHAMP B(t)', sub: 'Lignes 3D', x: 1.52, color: 0x38bdf8,
-                    label: 'Vecteurs B(t)',
-                    getVal: () => state.experiment.showFieldLines ? 'VISIBLES' : 'MASQUÉS',
-                    isAct: () => state.experiment.showFieldLines,
-                    action: () => {
-                        state.experiment.showFieldLines = !state.experiment.showFieldLines;
-                        if (circuitMeshes.fieldGroup) circuitMeshes.fieldGroup.visible = state.experiment.showFieldLines;
-                        showToast(state.experiment.showFieldLines ? 'Vecteurs B(t) affichés' : 'Vecteurs B(t) masqués');
-                    }
-                }
-            ];
-
-            actionButtons.forEach(item => {
-                const btn = createInteractiveButton({
-                    width: 0.86, height: 0.32, depth: 0.06,
-                    text: item.text, subText: item.sub,
-                    baseColor: 0x334155, activeColor: item.color,
-                    label: item.label,
-                    getValueText: item.getVal,
-                    isActiveFn: item.isAct,
-                    onClick: item.action
-                });
-                btn.rotation.x = -Math.PI / 2;
-                btn.position.set(item.x, 0.444, 0.30);
-                group.add(btn);
-            });
-
-            const sockRelayY2 = createBananaSocket(0x22d3ee);
-            sockRelayY2.position.set(1.85, 0.22, 0.60);
-            group.add(sockRelayY2);
-            sockets.relayY2 = sockRelayY2;
-
-            const sockRelayMass = createBananaSocket(0x0f172a);
-            sockRelayMass.position.set(1.30, 0.22, 0.60);
-            group.add(sockRelayMass);
-            sockets.relayMass = sockRelayMass;
-
-            scene.add(group);
-            return group;
-        }
-        createCentralControlConsole();
-
-        // =========================================================================
-        // 9. CÂBLAGE 3D COMPLET (CONTOURNEMENT EXTÉRIEUR DU SOCLE & SUIVI CONTINU)
-        // =========================================================================
-        const staticCableGroup = new THREE.Group();
-        const dynamicCableGroup = new THREE.Group();
-
-        // Courbe "centripetal" : pas de dépassement entre les points de passage,
-        // donc le câble ne s'enfonce plus dans la paillasse ni dans les solides.
-        const CABLE_Y = 0.075;      // câble posé sur le tapis (surface y = 0.04, rayon 0.025)
-        const CABLE_Y_OVER = 0.135; // câble qui enjambe un autre câble posé
-
-        function buildCableTube(points, colorHex, radius = 0.025) {
-            const rough = new THREE.CatmullRomCurve3(points, false, 'centripetal');
-            // On échantillonne la courbe et on interdit toute descente sous le tapis (y < 0.07),
-            // ce qui supprime les creux d'interpolation entre deux points de passage.
-            const dense = rough.getSpacedPoints(220).map(p => { p.y = Math.max(p.y, 0.07); return p; });
-            const curve = new THREE.CatmullRomCurve3(dense, false, 'centripetal');
-            const geo = new THREE.TubeGeometry(curve, 220, radius, 10, false);
-            const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.45, metalness: 0.1 });
-            const mesh = new THREE.Mesh(geo, mat);
-            mesh.castShadow = true;
-            return mesh;
+        function chooseWireColor(fromId, toId) {
+            const pair = [fromId, toId];
+            if (pair.includes('gbfOut') || pair.includes('solIn')) return 0xef4444; // Rouge (+i1)
+            if (pair.includes('solY1') || pair.includes('scopeCh1')) return 0xfacc15; // Jaune (Y1)
+            if (pair.includes('faradayHi') || pair.includes('scopeCh2')) return 0x22d3ee; // Cyan (Y2)
+            return 0x1e293b; // Noir/gris foncé (Masse)
         }
 
-        function buildStaticCables() {
-            while (staticCableGroup.children.length > 0) {
-                staticCableGroup.remove(staticCableGroup.children[0]);
+        function computeFreehandCableCurve(pStart, pEnd, fromId, toId) {
+            const outA = new THREE.Vector3(0, 0, 1);
+            const outB = new THREE.Vector3(0, 0, 1);
+
+            if (fromId && terminals[fromId]) {
+                terminals[fromId].socketGroup.getWorldDirection(outA);
             }
+            if (toId && terminals[toId]) {
+                terminals[toId].socketGroup.getWorldDirection(outB);
+            }
+
+            const tailA = pStart.clone().addScaledVector(outA, 0.28);
+            const tailB = pEnd.clone().addScaledVector(outB, 0.28);
+
+            const dist = pStart.distanceTo(pEnd);
+            const sag = Math.min(0.45, Math.max(0.08, dist * 0.14));
+
+            // Points intermédiaires naturels posés vers la paillasse sans traverser le socle
+            const mid1 = tailA.clone().lerp(tailB, 0.32);
+            const mid2 = tailA.clone().lerp(tailB, 0.68);
+
+            // Si le câble passe dans la zone arrière du socle (z < 0.25), le maintenir au-dessus du socle (y >= 0.32)
+            const floorA = (mid1.z < 0.42 && mid1.x > -2.35 && mid1.x < 4.08) ? 0.36 : CABLE_Y;
+            const floorB = (mid2.z < 0.42 && mid2.x > -2.35 && mid2.x < 4.08) ? 0.36 : CABLE_Y;
+
+            mid1.y = Math.max(floorA, Math.min(tailA.y, tailB.y) - sag);
+            mid2.y = Math.max(floorB, Math.min(tailA.y, tailB.y) - sag);
+
+            const rough = new THREE.CatmullRomCurve3([pStart, tailA, mid1, mid2, tailB, pEnd], false, 'centripetal');
+            const dense = rough.getSpacedPoints(120).map(pt => {
+                const minH = (pt.z < 0.40 && pt.x > -2.32 && pt.x < 4.05) ? 0.34 : 0.068;
+                if (pt.y < minH) pt.y = minH;
+                return pt;
+            });
+            return new THREE.CatmullRomCurve3(dense, false, 'centripetal');
+        }
+
+        function rebuildWireGeometry(wireObj) {
             scene.updateMatrixWorld(true);
+            const pA = new THREE.Vector3();
+            const pB = new THREE.Vector3();
+            terminals[wireObj.fromId].socketGroup.getWorldPosition(pA);
+            terminals[wireObj.toId].socketGroup.getWorldPosition(pB);
 
-            const pGbfOut = new THREE.Vector3();
-            const pGbfRet = new THREE.Vector3();
-            const pSolIn = new THREE.Vector3();
-            const pSolY1 = new THREE.Vector3();
-            const pSolMass = new THREE.Vector3();
-            const pRelayY2 = new THREE.Vector3();
-            const pRelayMass = new THREE.Vector3();
-            const pScopeCh1 = new THREE.Vector3();
-            const pScopeCh2 = new THREE.Vector3();
+            const curve = computeFreehandCableCurve(pA, pB, wireObj.fromId, wireObj.toId);
+            if (wireObj.mesh.geometry) wireObj.mesh.geometry.dispose();
+            wireObj.mesh.geometry = new THREE.TubeGeometry(curve, 120, 0.024, 10, false);
 
-            sockets.gbfOut.getWorldPosition(pGbfOut);
-            sockets.gbfRet.getWorldPosition(pGbfRet);
-            sockets.solIn.getWorldPosition(pSolIn);
-            sockets.solY1.getWorldPosition(pSolY1);
-            sockets.solMass.getWorldPosition(pSolMass);
-            sockets.relayY2.getWorldPosition(pRelayY2);
-            sockets.relayMass.getWorldPosition(pRelayMass);
-            scopeMeshes.bncCh1.getWorldPosition(pScopeCh1);
-            scopeMeshes.bncCh2.getWorldPosition(pScopeCh2);
+            wireObj.plugA.position.copy(pA);
+            wireObj.plugB.position.copy(pB);
+        }
 
-            const gbfDir = new THREE.Vector3(0, 0, 1).applyQuaternion(gbfObject.quaternion);
-            const scopeDir = new THREE.Vector3(0, 0, 1).applyQuaternion(scopeObject.quaternion);
+        function createBananaPlugTip(colorHex) {
+            const plug = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.046, 0.046, 0.14, 14).rotateX(Math.PI / 2),
+                new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.2 })
+            );
+            return plug;
+        }
 
-            const V = (x, y, z) => new THREE.Vector3(x, y, z);
-            const gbfTail = (p, d) => p.clone().addScaledVector(gbfDir, d).add(V(0, -0.14, 0));
-            const scopeApproach = (p) => [
-                p.clone().addScaledVector(scopeDir, 0.75).add(V(0, -0.15, 0)),
-                p.clone().addScaledVector(scopeDir, 0.22)
-            ];
+        function addWireConnection(fromId, toId, customColor = null, silent = false) {
+            if (!fromId || !toId || fromId === toId) return false;
+            const exists = userWires.some(w =>
+                (w.fromId === fromId && w.toId === toId) || (w.fromId === toId && w.toId === fromId)
+            );
+            if (exists) {
+                if (!silent) showToast('Ces deux bornes sont déjà reliées.');
+                return false;
+            }
 
-            // Couloir libre entre le socle des rails (z ≤ 0.22) et le pupitre (z ≥ 0.83) : z ∈ [0.30 ; 0.78]
-            // Tous les câbles restent posés sur le tapis (y ≥ 0.075) et contournent le pupitre.
+            const colorHex = customColor !== null ? customColor : chooseWireColor(fromId, toId);
+            const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.42, metalness: 0.12 });
+            const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+            mesh.castShadow = true;
 
-            // 1) GBF (+i1) -> solénoïde IN  (rouge)
-            staticCableGroup.add(buildCableTube([
-                pGbfOut,
-                gbfTail(pGbfOut, 0.35),
-                V(-4.15, CABLE_Y, 0.92),
-                V(-3.10, CABLE_Y, 0.74),
-                V(-2.60, CABLE_Y, 0.62),
-                pSolIn.clone().add(V(-0.22, -0.02, 0.32)),
-                pSolIn
-            ], 0xef4444));
+            const plugA = createBananaPlugTip(colorHex);
+            const plugB = createBananaPlugTip(colorHex);
 
-            // 2) Solénoïde MASSE -> GBF retour (noir) : longe le couloir puis s'éloigne vers la GBF
-            staticCableGroup.add(buildCableTube([
-                pSolMass,
-                V(-0.38, CABLE_Y_OVER, 0.36),
-                V(-0.55, CABLE_Y_OVER, 0.44),
-                V(-0.80, CABLE_Y, 0.62),
-                V(-2.20, CABLE_Y, 0.64),
-                V(-2.55, CABLE_Y, 0.90),
-                V(-2.95, CABLE_Y, 1.20),
-                V(-3.85, CABLE_Y, 1.55),
-                gbfTail(pGbfRet, 0.42),
-                pGbfRet
-            ], 0x0f172a));
+            const wireObj = {
+                id: 'wire_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                fromId,
+                toId,
+                colorHex,
+                mesh,
+                plugA,
+                plugB
+            };
 
-            // 3) Solénoïde Y1 -> oscilloscope CH1 (jaune) : couloir vers la droite, devant la bobine mobile, puis devant le scope
-            const ch1 = scopeApproach(pScopeCh1);
-            staticCableGroup.add(buildCableTube([
-                pSolY1,
-                V(-1.12, 0.10, 0.34),
-                V(-0.90, CABLE_Y, 0.42),
-                V(1.00, CABLE_Y, 0.42),
-                V(2.80, CABLE_Y, 0.46),
-                V(2.82, CABLE_Y, 1.10),
-                V(3.40, CABLE_Y, 1.22),
-                V(4.60, CABLE_Y, 1.62),
-                V(5.80, CABLE_Y, 2.05),
-                ch1[0],
-                ch1[1]
-            ], 0xfacc15));
+            mesh.userData = {
+                type: 'wire',
+                wireObj,
+                label: `Fil ${terminals[fromId].label} ↔ ${terminals[toId].label}`,
+                getValueText: () => 'Double-cliquez sur le fil pour le débrancher'
+            };
 
-            // 4) Relais Y2 -> oscilloscope CH2 (cyan) : passe en arc au-dessus des câbles de la bobine mobile
-            const ch2 = scopeApproach(pScopeCh2);
-            staticCableGroup.add(buildCableTube([
-                pRelayY2,
-                V(pRelayY2.x + 0.12, 0.28, 2.12),
-                V(2.60, 0.29, 2.08),
-                V(3.10, 0.26, 2.06),
-                V(3.50, 0.14, 2.26),
-                V(3.90, CABLE_Y, 2.50),
-                V(5.50, CABLE_Y, 2.65),
-                V(6.70, CABLE_Y, 2.45),
-                ch2[0],
-                ch2[1]
-            ], 0x22d3ee));
+            rebuildWireGeometry(wireObj);
+            wireGroup.add(mesh);
+            wireGroup.add(plugA);
+            wireGroup.add(plugB);
+            userWires.push(wireObj);
 
-            // 5) Solénoïde MASSE -> relais MASSE (noir) : contourne le pupitre par la gauche (il ne le traverse plus)
-            staticCableGroup.add(buildCableTube([
-                pSolMass,
-                V(-0.42, CABLE_Y_OVER, 0.40),
-                V(-0.65, CABLE_Y, 0.75),
-                V(-2.00, CABLE_Y, 0.75),
-                V(-2.20, CABLE_Y, 0.95),
-                V(-2.20, CABLE_Y, 1.60),
-                V(-2.00, CABLE_Y, 2.30),
-                V(-1.50, CABLE_Y, 2.48),
-                V(0.00, CABLE_Y, 2.48),
-                V(1.15, CABLE_Y, 2.42),
-                pRelayMass.clone().add(V(-0.02, -0.05, 0.14)),
-                pRelayMass
-            ], 0x0f172a));
+            refreshAllInstrumentLabels();
+            if (!silent) {
+                showToast(`Fil connecté : ${terminals[fromId].label} ↔ ${terminals[toId].label}`);
+            }
+            return true;
+        }
 
-            scene.add(staticCableGroup);
+        function removeWireConnection(wireObj) {
+            const idx = userWires.indexOf(wireObj);
+            if (idx === -1) return;
+            userWires.splice(idx, 1);
+            if (wireObj.mesh.geometry) wireObj.mesh.geometry.dispose();
+            if (wireObj.mesh.material) wireObj.mesh.material.dispose();
+            wireGroup.remove(wireObj.mesh);
+            wireGroup.remove(wireObj.plugA);
+            wireGroup.remove(wireObj.plugB);
+            refreshAllInstrumentLabels();
+            showToast(`Fil débranché (${terminals[wireObj.fromId].label} ↔ ${terminals[wireObj.toId].label})`);
+        }
+
+        function clearAllWires() {
+            while (userWires.length > 0) {
+                const w = userWires.pop();
+                if (w.mesh.geometry) w.mesh.geometry.dispose();
+                if (w.mesh.material) w.mesh.material.dispose();
+                wireGroup.remove(w.mesh);
+                wireGroup.remove(w.plugA);
+                wireGroup.remove(w.plugB);
+            }
+            cancelPendingWire();
+            refreshAllInstrumentLabels();
+            showToast('Tous les câbles ont été retirés — paillasse prête pour le câblage libre');
+        }
+
+        function autoWireCircuit() {
+            clearAllWires();
+            // Câblage complet du TP d'induction de Faraday (sans platine intermédiaire)
+            addWireConnection('gbfOut', 'solIn', 0xef4444, true);
+            addWireConnection('solMass', 'gbfRet', 0x1e293b, true);
+            addWireConnection('solY1', 'scopeCh1', 0xfacc15, true);
+            addWireConnection('solMass', 'scopeGnd1', 0x1e293b, true);
+            addWireConnection('faradayHi', 'scopeCh2', 0x22d3ee, true);
+            addWireConnection('faradayLo', 'scopeGnd2', 0x1e293b, true);
+            refreshAllInstrumentLabels();
+            showToast('Câblage complet du banc de Faraday installé (6 fils)');
+        }
+
+        function updatePreviewWire(targetWorldPoint) {
+            if (!pendingTerminalId || !terminals[pendingTerminalId]) return;
+            scene.updateMatrixWorld(true);
+            const pStart = new THREE.Vector3();
+            terminals[pendingTerminalId].socketGroup.getWorldPosition(pStart);
+
+            const curve = computeFreehandCableCurve(pStart, targetWorldPoint, pendingTerminalId, null);
+            if (!previewWireMesh) {
+                previewWireMesh = new THREE.Mesh(
+                    new THREE.TubeGeometry(curve, 64, 0.022, 8, false),
+                    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.78 })
+                );
+                scene.add(previewWireMesh);
+            } else {
+                previewWireMesh.geometry.dispose();
+                previewWireMesh.geometry = new THREE.TubeGeometry(curve, 64, 0.022, 8, false);
+            }
+        }
+
+        function cancelPendingWire() {
+            pendingTerminalId = null;
+            if (previewWireMesh) {
+                previewWireMesh.geometry.dispose();
+                scene.remove(previewWireMesh);
+                previewWireMesh = null;
+            }
         }
 
         let lastCarriageX = null;
-        function updateDynamicFaradayCables() {
+        function updateDynamicFreehandWires() {
             if (!circuitMeshes.faradayCarriage) return;
             const currentX = circuitMeshes.faradayCarriage.position.x;
             if (lastCarriageX !== null && Math.abs(currentX - lastCarriageX) < 0.0005) return;
             lastCarriageX = currentX;
 
-            while (dynamicCableGroup.children.length > 0) {
-                const old = dynamicCableGroup.children[0];
-                if (old.geometry) old.geometry.dispose();
-                dynamicCableGroup.remove(old);
-            }
-
-            scene.updateMatrixWorld(true);
-            const pFarHi = new THREE.Vector3();
-            const pFarLo = new THREE.Vector3();
-            const pRelY2 = new THREE.Vector3();
-            const pRelMass = new THREE.Vector3();
-
-            sockets.faradayHi.getWorldPosition(pFarHi);
-            sockets.faradayLo.getWorldPosition(pFarLo);
-            sockets.relayY2.getWorldPosition(pRelY2);
-            sockets.relayMass.getWorldPosition(pRelMass);
-
-            const W = (x, y, z) => new THREE.Vector3(x, y, z);
-
-            // Les deux câbles sortent de la bobine mobile, passent AU-DESSUS du socle des rails
-            // (dessus du socle : y = 0.26) puis contournent son coin avant-droit (x = 2.895, z = 0.22)
-            // avant de redescendre sur le tapis.
-            dynamicCableGroup.add(buildCableTube([
-                pFarHi,
-                pFarHi.clone().add(W(0.05, 0.01, 0.15)),
-                W(pFarHi.x + 0.25, 0.335, 0.36),
-                W(Math.max(pFarHi.x + 0.90, 2.40), 0.31, 0.46),
-                W(3.16, 0.30, 0.54),
-                W(3.16, 0.25, 0.85),
-                W(3.16, 0.14, 1.35),
-                W(3.16, CABLE_Y, 1.85),
-                W(3.14, CABLE_Y, 2.42),
-                W(2.75, CABLE_Y, 2.52),
-                W(2.35, CABLE_Y, 2.50),
-                W(2.18, CABLE_Y_OVER, 2.30),
-                W(2.06, 0.17, 2.14),
-                pRelY2
-            ], 0x22d3ee, 0.022));
-
-            dynamicCableGroup.add(buildCableTube([
-                pFarLo,
-                pFarLo.clone().add(W(0.04, 0.00, 0.18)),
-                W(pFarLo.x + 0.30, 0.31, 0.42),
-                W(Math.max(pFarLo.x + 0.80, 2.30), 0.29, 0.60),
-                W(3.04, 0.27, 0.66),
-                W(3.04, 0.22, 0.95),
-                W(3.04, 0.12, 1.45),
-                W(3.04, CABLE_Y, 1.80),
-                W(3.05, CABLE_Y, 2.20),
-                W(2.75, CABLE_Y, 2.30),
-                W(2.20, CABLE_Y, 2.30),
-                W(1.70, CABLE_Y, 2.30),
-                pRelMass.clone().add(W(0.02, -0.05, 0.14)),
-                pRelMass
-            ], 0x0f172a, 0.022));
-
-            if (!dynamicCableGroup.parent) scene.add(dynamicCableGroup);
+            userWires.forEach(w => {
+                if (terminals[w.fromId].isDynamic || terminals[w.toId].isDynamic) {
+                    rebuildWireGeometry(w);
+                }
+            });
         }
 
-        buildStaticCables();
-        updateDynamicFaradayCables();
-
         // =========================================================================
-        // 10. RENDU DES ÉCRANS LCD (GBF & OSCILLOSCOPE DSO-2050)
+        // 11. RENDU DES ÉCRANS LCD (GBF & OSCILLOSCOPE DSO-2050)
         // =========================================================================
         function updateGbfScreen() {
             const w = gbfCanvas.width;
@@ -2130,9 +2392,19 @@
             gbfCtx.fillText(`U_max = ${state.gbf.uMax.toFixed(2)} V`, 16, 120);
 
             const peaks = getSystemPeakMetrics();
-            gbfCtx.fillStyle = '#22d3ee';
-            gbfCtx.font = 'bold 20px "JetBrains Mono", monospace';
-            gbfCtx.fillText(`I₁,max = ${(peaks.i1Max * 1000).toFixed(1)} mA  |  B₁,max = ${peaks.B1Max_mT.toFixed(2)} mT`, 16, 160);
+            if (peaks.wiring.gbfShorted) {
+                gbfCtx.fillStyle = '#ef4444';
+                gbfCtx.font = 'bold 20px "JetBrains Mono", monospace';
+                gbfCtx.fillText('⚠ ALERTE : COURT-CIRCUIT SUR SORTIE GBF !', 16, 160);
+            } else if (!peaks.wiring.primaryFed) {
+                gbfCtx.fillStyle = '#fb923c';
+                gbfCtx.font = 'bold 19px "JetBrains Mono", monospace';
+                gbfCtx.fillText('CIRCUIT OUVERT (Reliez GBF ↔ Solénoïde)', 16, 160);
+            } else {
+                gbfCtx.fillStyle = '#22d3ee';
+                gbfCtx.font = 'bold 20px "JetBrains Mono", monospace';
+                gbfCtx.fillText(`I₁,max = ${(peaks.i1Max * 1000).toFixed(1)} mA  |  B₁,max = ${peaks.B1Max_mT.toFixed(2)} mT`, 16, 160);
+            }
 
             gbfCtx.strokeStyle = '#fbbf24';
             gbfCtx.lineWidth = 3;
@@ -2245,7 +2517,7 @@
             const trigLevel = state.scope.trigLevel;
 
             const peaks = getSystemPeakMetrics();
-            const canTrig = state.scope.coupling !== 'GND' && state.gbf.power && peaks.uY1Max >= Math.abs(trigLevel);
+            const canTrig = state.scope.coupling !== 'GND' && state.gbf.power && peaks.uY1Max >= Math.abs(trigLevel) && peaks.uY1Max > 1e-4;
             if (state.scope.running) {
                 if (canTrig) {
                     isTriggered = true;
@@ -2439,7 +2711,8 @@
             scopeCtx.textAlign = 'left';
             scopeCtx.font = 'bold 13px "JetBrains Mono", monospace';
             if (state.scope.ch1Enabled) {
-                scopeCtx.fillText(state.experiment.y1Source === 'UR0' ? 'Y1: u_R0 (∝ i₁)' : 'Y1: u_GBF(t)', marginL + 8, bottomY + 20);
+                const y1Txt = peaks.wiring.ch1OnR0 ? 'Y1: u_R0 (∝ i₁)' : (peaks.wiring.ch1OnGbf ? 'Y1: u_GBF(t)' : 'Y1: NON CÂBLÉE');
+                scopeCtx.fillText(y1Txt, marginL + 8, bottomY + 20);
                 scopeCtx.fillText(vDiv.toFixed(2) + ' V/div', marginL + 8, bottomY + 40);
             } else {
                 scopeCtx.fillText('Y1: OFF', marginL + 8, bottomY + 20);
@@ -2450,15 +2723,16 @@
             scopeCtx.fillStyle = ch2Col;
             scopeCtx.fillRect(marginL + 162, bottomY, 152, 48);
             scopeCtx.fillStyle = state.scope.ch2Enabled ? '#090d16' : '#94a3b8';
-            scopeCtx.fillText(state.scope.ch2Enabled ? (state.scope.ch2Invert ? 'Y2: −e(t) [INV]' : 'Y2: e = −dΦ/dt') : 'Y2: OFF', marginL + 170, bottomY + 20);
+            const y2Txt = !peaks.wiring.ch2Connected ? 'Y2: NON CÂBLÉE' : (state.scope.ch2Invert ? 'Y2: −e(t) [INV]' : 'Y2: e = −dΦ/dt');
+            scopeCtx.fillText(state.scope.ch2Enabled ? y2Txt : 'Y2: OFF', marginL + 170, bottomY + 20);
             scopeCtx.fillText(state.scope.ch2Enabled ? (ch2VDiv.toFixed(2) + ' V/div') : 'Désactivée', marginL + 170, bottomY + 40);
 
             const mMh = getMutualInductanceH() * 1000;
             const measBoxes = [
-                { label: 'Y1_max (Primaire)', val: `${peaks.uY1Max.toFixed(2)} V`, col: '#facc15' },
-                { label: 'e_max (Faraday)',   val: `${peaks.eMax.toFixed(2)} V`,   col: '#22d3ee' },
-                { label: 'Mutuelle M(x,θ)',   val: `${mMh.toFixed(2)} mH`,         col: '#34d399' },
-                { label: 'Champ B₁,max',      val: `${peaks.B1Max_mT.toFixed(2)} mT`, col: '#f472b6' }
+                { label: 'Y1_max (Mesurée)', val: `${peaks.uY1Max.toFixed(2)} V`, col: '#facc15' },
+                { label: 'Y2_max (Faraday)', val: `${peaks.eMeasMax.toFixed(2)} V`, col: '#22d3ee' },
+                { label: 'Mutuelle M(x,θ)',  val: `${mMh.toFixed(2)} mH`,         col: '#34d399' },
+                { label: 'Champ B₁,max',     val: `${peaks.B1Max_mT.toFixed(2)} mT`, col: '#f472b6' }
             ];
 
             measBoxes.forEach((m, idx) => {
@@ -2482,8 +2756,12 @@
         }
 
         // =========================================================================
-        // 11. ANIMATION DU MATÉRIEL 3D, COULISSEMENT DE LA BOBINE & CHAMP B(t)
+        // 12. ANIMATION DU MATÉRIEL 3D, COULISSEMENT & FLÈCHES COURANT I / CHAMP B
         // =========================================================================
+        const legendI1 = document.getElementById('legend-i1');
+        const legendB1 = document.getElementById('legend-b1');
+        const legendI2 = document.getElementById('legend-i2');
+
         function animateHardware(dt) {
             interactiveButtons.forEach(btn => {
                 if (btn.pressTimer > 0) btn.pressTimer = Math.max(0, btn.pressTimer - dt);
@@ -2493,6 +2771,18 @@
                     const active = btn.isActiveFn();
                     btn.capMat.emissive.setHex(active ? btn.activeColor : 0x000000);
                     btn.capMat.emissiveIntensity = active ? 0.45 : 0;
+                }
+            });
+
+            // Mise en surbrillance des bornes lors du câblage libre
+            Object.values(terminals).forEach(t => {
+                if (pendingTerminalId === t.id) {
+                    t.haloMat.opacity = 0.95;
+                    t.halo.scale.setScalar(1.3);
+                } else {
+                    const connected = userWires.some(w => w.fromId === t.id || w.toId === t.id);
+                    t.haloMat.opacity = connected ? 0.65 : 0.28;
+                    t.halo.scale.setScalar(1.0);
                 }
             });
 
@@ -2526,7 +2816,11 @@
             }
             if (circuitMeshes.knob_N2) {
                 const normN2 = (state.experiment.N2 - 200) / 1000;
-                circuitMeshes.knob_N2.rotation.z += (-normN2 * Math.PI * 1.5 + 0.75 * Math.PI - circuitMeshes.knob_N2.rotation.z) * 0.2;
+                const targetRotN2 = -normN2 * Math.PI * 1.5 + 0.75 * Math.PI;
+                circuitMeshes.knob_N2.rotation.z += (targetRotN2 - circuitMeshes.knob_N2.rotation.z) * 0.2;
+                if (circuitMeshes.knob_N2_carriage) {
+                    circuitMeshes.knob_N2_carriage.rotation.z = circuitMeshes.knob_N2.rotation.z;
+                }
             }
             if (circuitMeshes.knob_n1) {
                 const normN1 = (state.experiment.n1 - 400) / 1600;
@@ -2534,13 +2828,17 @@
             }
             if (circuitMeshes.knob_theta) {
                 const normTh = state.experiment.angleDeg / 90;
-                circuitMeshes.knob_theta.rotation.z += (-normTh * Math.PI * 1.5 + 0.75 * Math.PI - circuitMeshes.knob_theta.rotation.z) * 0.2;
+                const targetRotTh = -normTh * Math.PI * 1.5 + 0.75 * Math.PI;
+                circuitMeshes.knob_theta.rotation.z += (targetRotTh - circuitMeshes.knob_theta.rotation.z) * 0.2;
+                if (circuitMeshes.knob_theta_carriage) {
+                    circuitMeshes.knob_theta_carriage.rotation.z = circuitMeshes.knob_theta.rotation.z;
+                }
             }
 
             if (circuitMeshes.faradayCarriage) {
                 const targetX = FARADAY_X_OUT - state.experiment.insertion * (FARADAY_X_OUT - FARADAY_X_IN);
                 circuitMeshes.faradayCarriage.position.x += (targetX - circuitMeshes.faradayCarriage.position.x) * 0.22;
-                updateDynamicFaradayCables();
+                updateDynamicFreehandWires();
             }
 
             if (circuitMeshes.faradayCoilPivot) {
@@ -2548,13 +2846,53 @@
                 circuitMeshes.faradayCoilPivot.rotation.y += (targetRotY - circuitMeshes.faradayCoilPivot.rotation.y) * 0.22;
             }
 
-            if (state.experiment.showFieldLines && fieldArrowMeshes.length > 0) {
-                const visualPhase = state.gbf.power ? Math.sin(simTime * 5.0) : 0.0;
-                const mag = state.gbf.power ? Math.max(0.15, Math.abs(visualPhase)) : 0.05;
-                const dirSign = visualPhase >= 0 ? 1 : -1;
+            // Évaluation au ralenti visuel cohérent avec la physique réelle (avec Pause/Play des sens)
+            if (!state.experiment.vectorPaused) {
+                animateHardware._vecClock = (animateHardware._vecClock || 0) + dt * 0.015;
+            }
+            const visualT = animateHardware._vecClock || 0;
+            const inst = evaluateFaradaySystem(visualT);
+            const peaks = getSystemPeakMetrics();
+
+            // Animation des flèches du champ magnétique B₁(t) et des courants I₁(t) et i₂(t)
+            const hasPrimaryFlow = state.gbf.power && inst.wiring.primaryFed && peaks.i1Max > 1e-6;
+            const normI1 = hasPrimaryFlow ? (inst.i1 / peaks.i1Max) : 0.0;
+            const normE2 = (hasPrimaryFlow && peaks.eMax > 1e-5) ? (inst.eInduced / peaks.eMax) : 0.0;
+
+            if (state.experiment.showVectors) {
+                const dir1 = normI1 >= 0 ? 1 : -1;
+                const mag1 = hasPrimaryFlow ? (0.72 + 0.38 * Math.abs(normI1)) : 0.0;
+
                 fieldArrowMeshes.forEach(arrow => {
-                    arrow.scale.set(dirSign * mag, 0.7 + 0.3 * mag, 0.7 + 0.3 * mag);
+                    arrow.visible = hasPrimaryFlow && Math.abs(normI1) > 0.03;
+                    arrow.scale.set(dir1 * mag1, 0.88 + 0.16 * Math.abs(normI1), 0.88 + 0.16 * Math.abs(normI1));
                 });
+
+                primaryCurrentArrows.forEach(arrow => {
+                    arrow.visible = hasPrimaryFlow && Math.abs(normI1) > 0.03;
+                    arrow.scale.set(dir1 * mag1, 0.90 + 0.15 * Math.abs(normI1), 0.90 + 0.15 * Math.abs(normI1));
+                });
+
+                const hasInduced = hasPrimaryFlow && Math.abs(normE2) > 0.05;
+                const dir2 = normE2 >= 0 ? 1 : -1;
+                const mag2 = hasInduced ? (0.72 + 0.35 * Math.abs(normE2)) : 0.0;
+                faradayCurrentArrows.forEach(arrow => {
+                    arrow.visible = hasInduced;
+                    arrow.scale.set(dir2 * mag2, 0.92, 0.92);
+                });
+
+                if (legendI1 && legendB1 && legendI2) {
+                    if (!hasPrimaryFlow) {
+                        legendI1.textContent = ': 0.0 mA (circuit non alimenté)';
+                        legendB1.textContent = ': 0.00 mT';
+                        legendI2.textContent = ': e = 0.00 V';
+                    } else {
+                        const dirBStr = inst.B1_mT >= 0 ? '→ (+x)' : '← (−x)';
+                        legendI1.textContent = `: ${(inst.i1 * 1000).toFixed(1)} mA`;
+                        legendB1.textContent = `: ${inst.B1_mT.toFixed(2)} mT ${dirBStr}`;
+                        legendI2.textContent = `: e = ${inst.eInduced.toFixed(2)} V (${inst.eInduced >= 0 ? 'sens +' : 'sens −'})`;
+                    }
+                }
             }
         }
 
@@ -2576,7 +2914,7 @@
             }
 
             state.scope.vDivIndex = pickBestVDiv(peaks.uY1Max);
-            state.scope.ch2VDivIndex = pickBestVDiv(Math.max(0.15, peaks.eMax));
+            state.scope.ch2VDivIndex = pickBestVDiv(Math.max(0.15, peaks.eMeasMax));
             state.scope.vPos = 0.0;
             state.scope.ch2VPos = 0.0;
             state.scope.hPos = 0.0;
@@ -2600,12 +2938,14 @@
         }
 
         // =========================================================================
-        // 12. RAYCASTING, DRAG TACTILE / SOURIS, MOLETTE & CAMÉRA RESPONSIVE
+        // 13. RAYCASTING, CÂBLAGE À MAIN LIBRE, DRAG & CAMÉRA RESPONSIVE
         // =========================================================================
         const raycaster = new THREE.Raycaster();
         const pointer = new THREE.Vector2();
         let activeKnobDrag = null;
         let activeFaradayDrag = null;
+        let isDraggingWire = false;
+        let wireDragMoved = false;
         let stepAccum = 0;
         let hudHideTimer = null;
         const hudTooltip = document.getElementById('hud-tooltip');
@@ -2613,10 +2953,11 @@
         const hudValue = document.getElementById('hud-value');
 
         function getHitTargets() {
-            const targets = [];
+            const targets = [...terminalHitMeshes];
             interactiveButtons.forEach(b => b.group.traverse(o => { if (o.isMesh) targets.push(o); }));
             interactiveKnobs.forEach(k => k.group.traverse(o => { if (o.isMesh) targets.push(o); }));
             interactiveSliders.forEach(s => { if (s.isMesh) targets.push(s); });
+            userWires.forEach(w => { if (w.mesh) targets.push(w.mesh); });
             return targets;
         }
 
@@ -2643,16 +2984,56 @@
             hudTooltip.style.opacity = '0';
         }
 
+        function findTerminalUnderPointer() {
+            raycaster.setFromCamera(pointer, camera);
+            const hits = raycaster.intersectObjects(terminalHitMeshes, false);
+            if (hits.length > 0 && hits[0].object.userData.terminalId) {
+                return hits[0].object.userData.terminalId;
+            }
+            return null;
+        }
+
         function onPointerDown(e) {
             updatePointerNDC(e.clientX, e.clientY);
             raycaster.setFromCamera(pointer, camera);
-            const hits = raycaster.intersectObjects(getHitTargets(), false);
 
+            // 1) Priorité aux bornes de câblage libre
+            const termId = findTerminalUnderPointer();
+            if (termId) {
+                controls.enabled = false;
+                if (pendingTerminalId && pendingTerminalId !== termId) {
+                    addWireConnection(pendingTerminalId, termId);
+                    cancelPendingWire();
+                    setTimeout(() => { controls.enabled = true; }, 80);
+                    return;
+                }
+                pendingTerminalId = termId;
+                isDraggingWire = true;
+                wireDragMoved = false;
+                const pStart = new THREE.Vector3();
+                terminals[termId].socketGroup.getWorldPosition(pStart);
+                updatePreviewWire(pStart);
+                showHudInfo(`Départ fil (${terminals[termId].label})`, 'Glissez ou cliquez sur une 2e borne');
+                return;
+            }
+
+            // Si un fil était en cours de sélection et on clique ailleurs, on annule
+            if (pendingTerminalId) {
+                cancelPendingWire();
+            }
+
+            // 2) Commandes habituelles : priorité aux boutons et potentiomètres devant le chariot coulissant
+            const hits = raycaster.intersectObjects(getHitTargets(), false);
+            const resolvedHits = [];
             for (const hit of hits) {
                 let obj = hit.object;
                 while (obj && !obj.userData.type) obj = obj.parent;
-                if (!obj) continue;
+                if (obj && obj.userData.type) resolvedHits.push(obj);
+            }
+            const priorityOrder = { button: 1, knob: 2, faraday_drag: 3, wire: 4 };
+            resolvedHits.sort((a, b) => (priorityOrder[a.userData.type] || 9) - (priorityOrder[b.userData.type] || 9));
 
+            for (const obj of resolvedHits) {
                 if (obj.userData.type === 'button') {
                     controls.enabled = false;
                     obj.userData.trigger();
@@ -2663,7 +3044,13 @@
 
                 if (obj.userData.type === 'knob') {
                     controls.enabled = false;
-                    activeKnobDrag = { userData: obj.userData, lastY: e.clientY, pointerType: e.pointerType };
+                    activeKnobDrag = {
+                        userData: obj.userData,
+                        lastX: e.clientX,
+                        lastY: e.clientY,
+                        moved: false,
+                        pointerType: e.pointerType
+                    };
                     stepAccum = 0;
                     showHudInfo(obj.userData.label, obj.userData.getValueText());
                     return;
@@ -2679,6 +3066,29 @@
         }
 
         function onPointerMove(e) {
+            updatePointerNDC(e.clientX, e.clientY);
+
+            // Mise à jour du fil en cours de tirage (glissé ou mode deux-clics)
+            if (pendingTerminalId) {
+                if (isDraggingWire) wireDragMoved = true;
+                const hoveredTerm = findTerminalUnderPointer();
+                if (hoveredTerm && hoveredTerm !== pendingTerminalId) {
+                    const pTarget = new THREE.Vector3();
+                    terminals[hoveredTerm].socketGroup.getWorldPosition(pTarget);
+                    updatePreviewWire(pTarget);
+                    showHudInfo(`Relier à ${terminals[hoveredTerm].label}`, 'Relâchez ou cliquez pour valider');
+                } else {
+                    raycaster.setFromCamera(pointer, camera);
+                    const planePt = new THREE.Vector3();
+                    if (raycaster.ray.intersectPlane(groundDragPlane, planePt)) {
+                        planePt.x = Math.max(-8.5, Math.min(8.5, planePt.x));
+                        planePt.z = Math.max(-2.5, Math.min(3.5, planePt.z));
+                        updatePreviewWire(planePt);
+                    }
+                }
+                if (isDraggingWire) return;
+            }
+
             if (activeFaradayDrag) {
                 const dxPx = e.clientX - activeFaradayDrag.lastX;
                 activeFaradayDrag.lastX = e.clientX;
@@ -2689,12 +3099,16 @@
             }
 
             if (activeKnobDrag) {
+                const dx = e.clientX - activeKnobDrag.lastX;
                 const dy = activeKnobDrag.lastY - e.clientY;
+                activeKnobDrag.lastX = e.clientX;
                 activeKnobDrag.lastY = e.clientY;
+                const delta = Math.abs(dy) >= Math.abs(dx) ? dy : dx;
+                if (Math.abs(delta) > 2) activeKnobDrag.moved = true;
 
                 if (activeKnobDrag.userData.stepMode) {
-                    stepAccum += dy;
-                    const threshold = activeKnobDrag.pointerType === 'touch' ? 22 : 18;
+                    stepAccum += delta;
+                    const threshold = activeKnobDrag.pointerType === 'touch' ? 16 : 12;
                     if (Math.abs(stepAccum) >= threshold) {
                         const dir = stepAccum > 0 ? 1 : -1;
                         stepAccum -= dir * threshold;
@@ -2702,7 +3116,7 @@
                     }
                 } else {
                     const sens = activeKnobDrag.pointerType === 'touch' ? 0.15 : 0.12;
-                    activeKnobDrag.userData.onChange(dy * sens);
+                    activeKnobDrag.userData.onChange(delta * sens);
                 }
                 showHudInfo(activeKnobDrag.userData.label, activeKnobDrag.userData.getValueText());
                 return;
@@ -2710,16 +3124,22 @@
 
             if (e.pointerType === 'touch') return;
 
-            updatePointerNDC(e.clientX, e.clientY);
             raycaster.setFromCamera(pointer, camera);
             const hits = raycaster.intersectObjects(getHitTargets(), false);
-
+            const hoverObjs = [];
             for (const hit of hits) {
                 let obj = hit.object;
                 while (obj && !obj.userData.type) obj = obj.parent;
+                if (obj && obj.userData.type) hoverObjs.push(obj);
+            }
+            const pOrder = { terminal: 0, button: 1, knob: 2, faraday_drag: 3, wire: 4 };
+            hoverObjs.sort((a, b) => (pOrder[a.userData.type] || 9) - (pOrder[b.userData.type] || 9));
+
+            for (const obj of hoverObjs) {
                 if (obj && obj.userData.type) {
                     if (obj.userData.type === 'knob') renderer.domElement.style.cursor = 'ns-resize';
                     else if (obj.userData.type === 'faraday_drag') renderer.domElement.style.cursor = 'ew-resize';
+                    else if (obj.userData.type === 'terminal') renderer.domElement.style.cursor = 'crosshair';
                     else renderer.domElement.style.cursor = 'pointer';
                     showHudInfo(obj.userData.label, obj.userData.getValueText());
                     return;
@@ -2727,11 +3147,32 @@
             }
 
             renderer.domElement.style.cursor = 'grab';
-            hideHudInfo();
+            if (!pendingTerminalId) hideHudInfo();
         }
 
         function onPointerUp(e) {
+            if (isDraggingWire) {
+                isDraggingWire = false;
+                controls.enabled = true;
+                if (e && e.clientX !== undefined) {
+                    updatePointerNDC(e.clientX, e.clientY);
+                    const dropTerm = findTerminalUnderPointer();
+                    if (dropTerm && pendingTerminalId && dropTerm !== pendingTerminalId) {
+                        addWireConnection(pendingTerminalId, dropTerm);
+                        cancelPendingWire();
+                    } else if (wireDragMoved && !dropTerm) {
+                        // Relâché dans le vide après un glisser
+                        cancelPendingWire();
+                        hideHudInfo();
+                    }
+                }
+            }
+
             if (activeKnobDrag || activeFaradayDrag) {
+                if (activeKnobDrag && activeKnobDrag.userData.stepMode && !activeKnobDrag.moved) {
+                    activeKnobDrag.userData.onChange(1);
+                    showHudInfo(activeKnobDrag.userData.label, activeKnobDrag.userData.getValueText());
+                }
                 const wasTouch = (activeKnobDrag && activeKnobDrag.pointerType === 'touch') ||
                                  (activeFaradayDrag && activeFaradayDrag.pointerType === 'touch') ||
                                  (e && e.pointerType === 'touch');
@@ -2743,6 +3184,17 @@
                         hudTooltip.style.opacity = '0';
                     }, 2400);
                 }
+            }
+        }
+
+        // Double-clic sur un câble pour le débrancher
+        function onDoubleClick(e) {
+            updatePointerNDC(e.clientX, e.clientY);
+            raycaster.setFromCamera(pointer, camera);
+            const wireMeshes = userWires.map(w => w.mesh);
+            const hits = raycaster.intersectObjects(wireMeshes, false);
+            if (hits.length > 0 && hits[0].object.userData.wireObj) {
+                removeWireConnection(hits[0].object.userData.wireObj);
             }
         }
 
@@ -2779,6 +3231,7 @@
         window.addEventListener('pointermove', onPointerMove);
         window.addEventListener('pointerup', onPointerUp);
         window.addEventListener('pointercancel', onPointerUp);
+        renderer.domElement.addEventListener('dblclick', onDoubleClick);
         renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
 
         let camAnim = null;
@@ -2793,9 +3246,9 @@
                 circuit:  { pos: new THREE.Vector3(0.15, 3.85, 6.10),  target: new THREE.Vector3(0.15, 0.65, -0.10) },
                 scope:    { pos: new THREE.Vector3(4.35, 2.15, 6.15),  target: new THREE.Vector3(5.65, 1.30, -0.05) }
             } : {
-                overview: { pos: new THREE.Vector3(0.0, 5.4, 11.8),   target: new THREE.Vector3(0.0, 1.0, 0.25) },
+                overview: { pos: new THREE.Vector3(0.0, 4.9, 10.8),   target: new THREE.Vector3(0.0, 0.95, 0.0) },
                 gbf:      { pos: new THREE.Vector3(-4.85, 2.35, 4.55), target: new THREE.Vector3(-5.65, 0.85, 0.20) },
-                circuit:  { pos: new THREE.Vector3(0.15, 3.35, 4.65),  target: new THREE.Vector3(0.15, 0.65, -0.10) },
+                circuit:  { pos: new THREE.Vector3(0.35, 2.75, 4.10),  target: new THREE.Vector3(0.35, 0.65, -0.25) },
                 scope:    { pos: new THREE.Vector3(4.75, 1.95, 4.45),  target: new THREE.Vector3(5.65, 1.30, -0.05) }
             };
             if (!views[view]) return;
