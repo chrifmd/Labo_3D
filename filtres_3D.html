@@ -1466,15 +1466,13 @@
             sCtx.font = 'bold 13px "JetBrains Mono", monospace';
             sCtx.fillText('LEVEL', 705, 410);
 
-            // Légendes des 4 bornes de l'oscilloscope : CH1, GND1, GND2, CH2
-            sCtx.font = 'bold 12px "JetBrains Mono", monospace';
+            // Légendes des 3 bornes de l'oscilloscope : CH1, GND, CH2
             sCtx.fillStyle = '#facc15';
-            sCtx.fillText('CH1 (Ue)', 720, 494);
+            sCtx.fillText('CH1 (Ue)', 745, 494);
             sCtx.fillStyle = '#94a3b8';
-            sCtx.fillText('GND1', 804, 494);
-            sCtx.fillText('GND2', 884, 494);
+            sCtx.fillText('GND (MASSE)', 848, 494);
             sCtx.fillStyle = '#22d3ee';
-            sCtx.fillText('CH2 (Us)', 962, 494);
+            sCtx.fillText('CH2 (Us)', 948, 494);
 
             const silkTex = new THREE.CanvasTexture(silkCanvas);
             silkTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -1787,24 +1785,19 @@
             scopeMeshes.knobTrig.parent.position.set(0.84, 0.72, zFront);
             scopeGroup.add(scopeMeshes.knobTrig.parent);
 
-            // 4 bornes de l'oscilloscope : CH1 (Ue), GND1, GND2, CH2 (Us)
+            // 3 bornes de l'oscilloscope : CH1 (Ue), GND (Masse), CH2 (Us)
             const bncCh1 = createBncConnector('SCOPE_CH1', 'Oscilloscope CH1 (Entrée Ue)', 0xfacc15);
-            bncCh1.position.set(0.76, 0.34, zFront);
+            bncCh1.position.set(0.86, 0.34, zFront);
             scopeGroup.add(bncCh1);
             scopeMeshes.bncCh1 = bncCh1;
 
-            const sockScopeGnd = createBananaSocket(0x0f172a, 'SCOPE_GND', 'Oscilloscope GND1 (Masse CH1)', 0x334155);
-            sockScopeGnd.position.set(1.13, 0.34, zFront);
+            const sockScopeGnd = createBananaSocket(0x0f172a, 'SCOPE_GND', 'Oscilloscope GND (Masse)', 0x334155);
+            sockScopeGnd.position.set(1.30, 0.34, zFront);
             scopeGroup.add(sockScopeGnd);
             scopeMeshes.sockScopeGnd = sockScopeGnd;
 
-            const sockScopeGnd2 = createBananaSocket(0x0f172a, 'SCOPE_GND2', 'Oscilloscope GND2 (Masse CH2)', 0x334155);
-            sockScopeGnd2.position.set(1.47, 0.34, zFront);
-            scopeGroup.add(sockScopeGnd2);
-            scopeMeshes.sockScopeGnd2 = sockScopeGnd2;
-
             const bncCh2 = createBncConnector('SCOPE_CH2', 'Oscilloscope CH2 (Sortie Us)', 0x22d3ee);
-            bncCh2.position.set(1.82, 0.34, zFront);
+            bncCh2.position.set(1.74, 0.34, zFront);
             scopeGroup.add(bncCh2);
             scopeMeshes.bncCh2 = bncCh2;
 
@@ -2132,30 +2125,15 @@
         }
         createCapacitorBox();
 
-        // Bornes 3D sur la maquette posée sur la paillasse (pour RC, CR et PB Actif AOP)
+        // Bornes 3D sur la maquette posée sur la paillasse (visibles et actives pour le câblage du filtre à AOP)
         const maquetteSockets = {};
         const maquetteHolders = {};
-        const passiveMaquetteIds = ['PASS_E', 'PASS_M1', 'PASS_TOP1', 'PASS_TOP2', 'PASS_MID_T', 'PASS_MID_B', 'PASS_S', 'PASS_M2'];
-        const activeMaquetteIds = ['SCH_E', 'SCH_M', 'SCH_R1_A', 'SCH_R1_B', 'SCH_R2_A', 'SCH_R2_B', 'SCH_C_A', 'SCH_C_B', 'SCH_S', 'SCH_M2'];
 
         function createMaquetteTerminals() {
             if (!window.maquetteGroup) return;
             const mqH = 0.16;
-            // Coordonnées locales sur la maquette (4.60 × 2.48)
-            // 1) Bornes pour les filtres passifs RC et CR (alignées avec le schéma RC/CR)
-            const passiveSpecs = [
-                { id: 'PASS_E',     x: -1.50, z: -0.46, color: 0xef4444, label: 'Maquette : Borne Entrée (E)' },
-                { id: 'PASS_M1',    x: -1.50, z:  0.48, color: 0x0f172a, label: 'Maquette : Borne Masse Entrée (M)' },
-                { id: 'PASS_TOP1',  x: -1.12, z: -0.46, color: 0xef4444, label: 'Maquette : Borne Gauche Dipôle Série' },
-                { id: 'PASS_TOP2',  x: -0.32, z: -0.46, color: 0x38bdf8, label: 'Maquette : Borne Droite Dipôle Série' },
-                { id: 'PASS_MID_T', x: -0.05, z: -0.26, color: 0x10b981, label: 'Maquette : Borne Haute Dipôle Dérivation' },
-                { id: 'PASS_MID_B', x: -0.05, z:  0.28, color: 0x334155, label: 'Maquette : Borne Basse Dipôle Dérivation' },
-                { id: 'PASS_S',     x:  0.96, z: -0.46, color: 0x22d3ee, label: 'Maquette : Borne Sortie (S)' },
-                { id: 'PASS_M2',    x:  0.96, z:  0.48, color: 0x0f172a, label: 'Maquette : Borne Masse Sortie (M)' }
-            ];
-
-            // 2) Bornes pour le filtre Passe-Bas Actif (AOP)
-            const activeSpecs = [
+            // Coordonnées locales sur la maquette (4.60 × 2.48) alignées avec le schéma PB_ACTIF
+            const specs = [
                 { id: 'SCH_E',    x: -1.68, z:  0.04, color: 0xef4444, label: 'Maquette : Borne Entrée (E)' },
                 { id: 'SCH_M',    x: -1.68, z:  0.68, color: 0x0f172a, label: 'Maquette : Borne Masse Gauche (GND)' },
                 { id: 'SCH_R1_A', x: -1.36, z:  0.04, color: 0xef4444, label: 'Maquette : Borne Gauche R1' },
@@ -2168,9 +2146,9 @@
                 { id: 'SCH_M2',   x:  1.15, z:  0.68, color: 0x0f172a, label: 'Maquette : Borne Masse Droite (GND)' }
             ];
 
-            [...passiveSpecs, ...activeSpecs].forEach(sp => {
+            specs.forEach(sp => {
                 const holder = new THREE.Mesh(
-                    new THREE.CylinderGeometry(0.068, 0.086, 0.06, 18),
+                    new THREE.CylinderGeometry(0.072, 0.090, 0.06, 18),
                     new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.55 })
                 );
                 holder.position.set(sp.x, mqH + 0.03, sp.z);
@@ -2189,11 +2167,7 @@
 
         function updateMaquetteTerminalsVisibility() {
             const isAop = state.filter.mode === 'PB_ACTIF';
-            passiveMaquetteIds.forEach(id => {
-                if (maquetteSockets[id]) maquetteSockets[id].visible = !isAop;
-                if (maquetteHolders[id]) maquetteHolders[id].visible = !isAop;
-            });
-            activeMaquetteIds.forEach(id => {
+            Object.keys(maquetteSockets).forEach(id => {
                 if (maquetteSockets[id]) maquetteSockets[id].visible = isAop;
                 if (maquetteHolders[id]) maquetteHolders[id].visible = isAop;
             });
@@ -2649,48 +2623,34 @@
             const mVis = state.multimetersVisible;
 
             if (mode === 'RC') {
-                // Alimentation GBF sur la maquette RC
-                addWire('GBF_OUT', 'PASS_E', 0xef4444, true);
-                addWire('GBF_GND', 'PASS_M1', 0x1e293b, true);
-                // Dipôles R (série) et C (dérivation) reliés aux bornes 3D de la maquette
-                addWire('R_IN', 'PASS_TOP1', 0xef4444, true);
-                addWire('R_OUT', 'PASS_TOP2', 0x38bdf8, true);
-                addWire('C_A', 'PASS_MID_T', 0x10b981, true);
-                addWire('C_B', 'PASS_MID_B', 0x334155, true);
-                // Oscilloscope : CH1 + GND1 à l'entrée, CH2 + GND2 à la sortie
-                addWire('PASS_E', 'SCOPE_CH1', 0xfacc15, true);
-                addWire('PASS_M1', 'SCOPE_GND', 0x1e293b, true);
-                addWire('PASS_S', 'SCOPE_CH2', 0x22d3ee, true);
-                addWire('PASS_M2', 'SCOPE_GND2', 0x1e293b, true);
+                addWire('GBF_OUT', 'R_IN', 0xef4444, true);
+                addWire('R_OUT', 'C_A', 0x38bdf8, true);
+                addWire('C_B', 'GBF_GND', 0x1e293b, true);
+                addWire('R_IN', 'SCOPE_CH1', 0xfacc15, true);
+                addWire('C_A', 'SCOPE_CH2', 0x22d3ee, true);
+                addWire('C_B', 'SCOPE_GND', 0x1e293b, true);
                 if (mVis) {
-                    addWire('PASS_E', 'V1_POS', 0xfacc15, true);
-                    addWire('PASS_M1', 'V1_COM', 0x1e293b, true);
-                    addWire('PASS_S', 'V2_POS', 0x22d3ee, true);
-                    addWire('PASS_M2', 'V2_COM', 0x1e293b, true);
-                    addWire('PASS_S', 'GAIN_US', 0x22d3ee, true);
-                    addWire('PASS_E', 'GAIN_UE', 0xfacc15, true);
+                    addWire('R_IN', 'V1_POS', 0xfacc15, true);
+                    addWire('C_B', 'V1_COM', 0x1e293b, true);
+                    addWire('C_A', 'V2_POS', 0x22d3ee, true);
+                    addWire('C_B', 'V2_COM', 0x1e293b, true);
+                    addWire('C_A', 'GAIN_US', 0x22d3ee, true);
+                    addWire('R_IN', 'GAIN_UE', 0xfacc15, true);
                 }
             } else if (mode === 'CR') {
-                // Alimentation GBF sur la maquette CR
-                addWire('GBF_OUT', 'PASS_E', 0xef4444, true);
-                addWire('GBF_GND', 'PASS_M1', 0x1e293b, true);
-                // Dipôles C (série) et R (dérivation) reliés aux bornes 3D de la maquette
-                addWire('C_A', 'PASS_TOP1', 0x10b981, true);
-                addWire('C_B', 'PASS_TOP2', 0x334155, true);
-                addWire('R_IN', 'PASS_MID_T', 0xef4444, true);
-                addWire('R_OUT', 'PASS_MID_B', 0x38bdf8, true);
-                // Oscilloscope : CH1 + GND1 à l'entrée, CH2 + GND2 à la sortie
-                addWire('PASS_E', 'SCOPE_CH1', 0xfacc15, true);
-                addWire('PASS_M1', 'SCOPE_GND', 0x1e293b, true);
-                addWire('PASS_S', 'SCOPE_CH2', 0x22d3ee, true);
-                addWire('PASS_M2', 'SCOPE_GND2', 0x1e293b, true);
+                addWire('GBF_OUT', 'C_A', 0xef4444, true);
+                addWire('C_B', 'R_IN', 0x10b981, true);
+                addWire('R_OUT', 'GBF_GND', 0x1e293b, true);
+                addWire('C_A', 'SCOPE_CH1', 0xfacc15, true);
+                addWire('R_IN', 'SCOPE_CH2', 0x22d3ee, true);
+                addWire('R_OUT', 'SCOPE_GND', 0x1e293b, true);
                 if (mVis) {
-                    addWire('PASS_E', 'V1_POS', 0xfacc15, true);
-                    addWire('PASS_M1', 'V1_COM', 0x1e293b, true);
-                    addWire('PASS_S', 'V2_POS', 0x22d3ee, true);
-                    addWire('PASS_M2', 'V2_COM', 0x1e293b, true);
-                    addWire('PASS_S', 'GAIN_US', 0x22d3ee, true);
-                    addWire('PASS_E', 'GAIN_UE', 0xfacc15, true);
+                    addWire('C_A', 'V1_POS', 0xfacc15, true);
+                    addWire('R_OUT', 'V1_COM', 0x1e293b, true);
+                    addWire('R_IN', 'V2_POS', 0x22d3ee, true);
+                    addWire('R_OUT', 'V2_COM', 0x1e293b, true);
+                    addWire('R_IN', 'GAIN_US', 0x22d3ee, true);
+                    addWire('C_A', 'GAIN_UE', 0xfacc15, true);
                 }
             } else {
                 // Passe-Bas Actif : câblage sur les bornes 3D de la maquette + boîtiers R1, R2 et C
@@ -2702,11 +2662,10 @@
                 addWire('R2_B', 'SCH_R2_B', 0x2dd4bf, true);
                 addWire('C_A', 'SCH_C_A', 0x10b981, true);
                 addWire('C_B', 'SCH_C_B', 0x334155, true);
-                // Oscilloscope CH1 + GND1, CH2 + GND2
+                // Oscilloscope CH1, GND (borne droite SCH_M2), CH2
                 addWire('SCH_E', 'SCOPE_CH1', 0xfacc15, true);
-                addWire('SCH_M', 'SCOPE_GND', 0x1e293b, true);
                 addWire('SCH_S', 'SCOPE_CH2', 0x22d3ee, true);
-                addWire('SCH_M2', 'SCOPE_GND2', 0x1e293b, true);
+                addWire('SCH_M2', 'SCOPE_GND', 0x1e293b, true);
                 if (mVis) {
                     addWire('SCH_E', 'V1_POS', 0xfacc15, true);
                     addWire('SCH_M', 'V1_COM', 0x1e293b, true);
@@ -2725,20 +2684,10 @@
         function getConnectedComponent(startId) {
             const visited = new Set([startId]);
             const queue = [startId];
-            // Pistes internes du circuit imprimé de la maquette et masse commune de l'oscilloscope
+            // Les deux bornes de masse de la maquette (SCH_M gauche et SCH_M2 droite) sont reliées par la piste GND du circuit imprimé
             const internalLinks = {
                 SCH_M: ['SCH_M2'],
-                SCH_M2: ['SCH_M'],
-                PASS_E: ['PASS_TOP1'],
-                PASS_TOP1: ['PASS_E'],
-                PASS_TOP2: ['PASS_MID_T', 'PASS_S'],
-                PASS_MID_T: ['PASS_TOP2', 'PASS_S'],
-                PASS_S: ['PASS_TOP2', 'PASS_MID_T'],
-                PASS_M1: ['PASS_MID_B', 'PASS_M2'],
-                PASS_MID_B: ['PASS_M1', 'PASS_M2'],
-                PASS_M2: ['PASS_M1', 'PASS_MID_B'],
-                SCOPE_GND: ['SCOPE_GND2'],
-                SCOPE_GND2: ['SCOPE_GND']
+                SCH_M2: ['SCH_M']
             };
 
             while (queue.length > 0) {
@@ -2772,7 +2721,6 @@
             let outputNodeId = null;
 
             if (mode === 'RC') {
-                // Câblage direct ou via les bornes 3D de la maquette RC
                 const dir1 = areConnected('GBF_OUT', 'R_IN') && areConnected('R_OUT', 'C_A') && isGnd('C_B');
                 const dir2 = areConnected('GBF_OUT', 'R_IN') && areConnected('R_OUT', 'C_B') && isGnd('C_A');
                 const dir3 = areConnected('GBF_OUT', 'R_OUT') && areConnected('R_IN', 'C_A') && isGnd('C_B');
@@ -2783,7 +2731,6 @@
                     outputNodeId = (dir1 || dir3) ? 'C_A' : 'C_B';
                 }
             } else if (mode === 'CR') {
-                // Câblage direct ou via les bornes 3D de la maquette CR
                 const dir1 = areConnected('GBF_OUT', 'C_A') && areConnected('C_B', 'R_IN') && isGnd('R_OUT');
                 const dir2 = areConnected('GBF_OUT', 'C_A') && areConnected('C_B', 'R_OUT') && isGnd('R_IN');
                 const dir3 = areConnected('GBF_OUT', 'C_B') && areConnected('C_A', 'R_IN') && isGnd('R_OUT');
@@ -2808,7 +2755,7 @@
                 }
             }
 
-            const scopeGndOk = isGnd('SCOPE_GND') || isGnd('SCOPE_GND2');
+            const scopeGndOk = isGnd('SCOPE_GND');
             const scopeCh1Ok = scopeGndOk && (
                 areConnected('SCOPE_CH1', 'GBF_OUT') ||
                 (circuitComplete && inputNodeId && areConnected('SCOPE_CH1', inputNodeId))

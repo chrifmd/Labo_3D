@@ -86,7 +86,6 @@
                         <div id="wire-colors" class="flex flex-wrap gap-1.5"></div>
                     </div>
                     <div id="wire-list" class="max-h-28 overflow-y-auto space-y-1 no-scrollbar" style="touch-action: pan-y;"></div>
-                    <button onclick="loadMaquetteWiring()" class="w-full px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-600/80 hover:bg-amber-500 text-white transition" title="Branche les dipôles sur les bornes A, B, C, D, M de la maquette">Câblage via les bornes de la maquette</button>
                     <div class="flex gap-2">
                         <button onclick="loadStandardWiring()" class="flex-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-sky-600/80 hover:bg-sky-500 text-white transition">Câblage type</button>
                         <button onclick="clearAllCables()" class="flex-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-700 hover:bg-rose-600 text-slate-100 transition">Tout effacer</button>
@@ -225,81 +224,6 @@
         const MAQUETTE_POS = new THREE.Vector3(-0.55, 0.04, 2.72);
         let maquetteGroup = null;
 
-        // Bornes de connexion de la maquette : 5 nœuds du schéma (A, B, C, D, M), chacun avec 2 douilles
-        // reliées en interne par une barrette de laiton (même nœud électrique).
-        // Coordonnées (cx, cy) ajustées dans le repère du schéma (canvas 1536 × 816) aux dimensions de la maquette (4.65 × 2.45).
-        const MAQUETTE_NODES = [
-            { key: 'A', role: 'GBF+ · entrée R · CH1', color: 0xef4444, css: '#fca5a5',
-              sockets: [{ id: 'mA1', cx: 295, cy: 128 }, { id: 'mA2', cx: 295, cy: 225 }], labels: [{ cx: 336, cy: 176 }] },
-            { key: 'B', role: 'sortie R · entrée L', color: 0xf59e0b, css: '#fcd34d',
-              sockets: [{ id: 'mB1', cx: 540, cy: 128 }, { id: 'mB2', cx: 540, cy: 225 }], labels: [{ cx: 581, cy: 176 }] },
-            { key: 'C', role: 'sortie L · entrée C · CH2', color: 0x10b981, css: '#6ee7b7',
-              sockets: [{ id: 'mC1', cx: 805, cy: 128 }, { id: 'mC2', cx: 805, cy: 225 }], labels: [{ cx: 846, cy: 176 }] },
-            { key: 'D', role: 'sortie C · masse scope', color: 0x38bdf8, css: '#7dd3fc',
-              sockets: [{ id: 'mD1', cx: 1055, cy: 128 }, { id: 'mD2', cx: 1055, cy: 225 }], labels: [{ cx: 1096, cy: 176 }] },
-            { key: 'M', role: 'masse · retour GBF', color: 0x1f2937, css: '#e2e8f0',
-              sockets: [{ id: 'mM1', cx: 295, cy: 525 }, { id: 'mM2', cx: 1055, cy: 525 }], labels: [{ cx: 295, cy: 572 }, { cx: 1055, cy: 572 }] }
-        ];
-        const MAQUETTE_TERMINAL_IDS = MAQUETTE_NODES.flatMap(n => n.sockets.map(s => s.id));
-        const MAQUETTE_LINKS = MAQUETTE_NODES.map(n => [n.sockets[0].id, n.sockets[1].id]);
-
-        // Douille 3D de la maquette : proportionnée aux dimensions de la maquette (4.65 × 2.45), axe z local = normale (z+)
-        function createMaquetteSocket(colorHex) {
-            const g = createBananaSocket(colorHex);
-            const washer = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.115, 0.125, 0.018, 28).rotateX(Math.PI / 2),
-                new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.25 })
-            );
-            washer.position.z = 0.009;
-            g.add(washer);
-            const nut = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.092, 0.092, 0.015, 6).rotateX(Math.PI / 2),
-                new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.3 })
-            );
-            nut.position.z = 0.025;
-            g.add(nut);
-            g.scale.setScalar(0.84);
-            g.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
-            return g;
-        }
-
-        function buildMaquetteTerminals() {
-            const surfaceY = MAQUETTE_HEIGHT + 0.004;           // niveau du schéma imprimé
-            const toLocal = (cx, cy) => new THREE.Vector3(
-                (cx / 1536 - 0.5) * (MAQUETTE_WIDTH - 0.12),
-                surfaceY,
-                (cy / 816 - 0.5) * (MAQUETTE_DEPTH - 0.12)
-            );
-            const stripMat = new THREE.MeshStandardMaterial({ color: 0xd4a437, metalness: 0.85, roughness: 0.3 });
-
-            MAQUETTE_NODES.forEach(node => {
-                const pa = toLocal(node.sockets[0].cx, node.sockets[0].cy);
-                const pb = toLocal(node.sockets[1].cx, node.sockets[1].cy);
-
-                // Barrette de laiton reliant les deux douilles d'un même nœud
-                const dx = Math.abs(pb.x - pa.x), dz = Math.abs(pb.z - pa.z);
-                const strip = new THREE.Mesh(new THREE.BoxGeometry(Math.max(dx, 0.05), 0.011, Math.max(dz, 0.05)), stripMat);
-                strip.position.set((pa.x + pb.x) / 2, surfaceY + 0.0055, (pa.z + pb.z) / 2);
-                strip.castShadow = true;
-                strip.receiveShadow = true;
-                maquetteGroup.add(strip);
-
-                node.sockets.forEach(sk => {
-                    const sock = createMaquetteSocket(node.color);
-                    sock.rotation.x = -Math.PI / 2;              // z local -> +y (vers le haut)
-                    sock.position.copy(toLocal(sk.cx, sk.cy));
-                    maquetteGroup.add(sock);
-                    maquetteSockets[sk.id] = sock;
-                });
-
-                node.labels.forEach(lb => {
-                    const p = toLocal(lb.cx, lb.cy);
-                    const m = addTerminalLabel(maquetteGroup, new THREE.Vector3(p.x, surfaceY + 0.006, p.z), node.key, node.css, 0.19, 0.095);
-                    m.rotation.x = -Math.PI / 2;
-                });
-            });
-        }
-
         function createLabBench() {
             const benchGroup = new THREE.Group();
 
@@ -403,8 +327,6 @@
             schematicDecal.position.set(0, MAQUETTE_HEIGHT + 0.004, 0);
             schematicDecal.receiveShadow = true;
             maquetteGroup.add(schematicDecal);
-
-            buildMaquetteTerminals();
 
             benchGroup.add(maquetteGroup);
             scene.add(benchGroup);
@@ -567,15 +489,15 @@
             ctx.fillText('© simphysique.tn - chrif.md@gmail.com-', 0, 0);
             ctx.restore();
 
-            // Coordonnées de la boucle principale ajustées aux bornes 3D (mA..mM) et aux dimensions de la maquette
-            const xGbf = 155;
+            // Coordonnées de la boucle principale
+            const xGbf = 135;
             const yTop = 225;
-            const yBot = 525;
-            const xNodeA = 295;  // Entrée R (nœud A : mA2)
-            const xNodeB = 540;  // Entre R et L (nœud B : mB2)
-            const xNodeC = 805;  // Entre L et C (nœud C : mC2)
-            const xNodeD = 1055; // Sortie C (nœud D : mD2)
-            const xAmp   = 1255; // Ampèremètre sur la branche droite
+            const yBot = 465;
+            const xNodeA = 250; // Entrée R (et V1+ / CH1)
+            const xNodeB = 470; // Entre R et L
+            const xNodeC = 710; // Entre L et C
+            const xNodeD = 920; // Sortie C (et V1- / Masse oscilloscope)
+            const xAmp   = 1055; // Ampèremètre sur la branche droite
 
             // Tracé des conducteurs principaux
             ctx.strokeStyle = wireCol;
@@ -719,7 +641,7 @@
 
             // Flèche du courant i(t) sur la branche supérieure
             {
-                const ax = 225;
+                const ax = 192;
                 ctx.save();
                 ctx.strokeStyle = ampCol;
                 ctx.fillStyle = ampCol;
@@ -740,21 +662,20 @@
                 ctx.restore();
             }
 
-            // Masse de référence sur la ligne de retour (entre mM1 et mM2, sans chevaucher les douilles M)
+            // Masse de référence au nœud D (sortie C)
             {
-                const xGnd = (xNodeA + xNodeD) / 2;
                 ctx.save();
                 ctx.strokeStyle = wireCol;
                 ctx.lineWidth = 3.5;
                 ctx.beginPath();
-                ctx.moveTo(xGnd, yBot);
-                ctx.lineTo(xGnd, yBot + 18);
-                ctx.moveTo(xGnd - 20, yBot + 18);
-                ctx.lineTo(xGnd + 20, yBot + 18);
-                ctx.moveTo(xGnd - 12, yBot + 27);
-                ctx.lineTo(xGnd + 12, yBot + 27);
-                ctx.moveTo(xGnd - 5, yBot + 36);
-                ctx.lineTo(xGnd + 5, yBot + 36);
+                ctx.moveTo(xNodeD, yBot);
+                ctx.lineTo(xNodeD, yBot + 20);
+                ctx.moveTo(xNodeD - 20, yBot + 20);
+                ctx.lineTo(xNodeD + 20, yBot + 20);
+                ctx.moveTo(xNodeD - 12, yBot + 29);
+                ctx.lineTo(xNodeD + 12, yBot + 29);
+                ctx.moveTo(xNodeD - 5, yBot + 38);
+                ctx.lineTo(xNodeD + 5, yBot + 38);
                 ctx.stroke();
                 ctx.restore();
             }
@@ -806,27 +727,14 @@
                 ctx.restore();
             }
 
-            // Repères de liaison entre chaque douille haute (mA1..mD1) et son nœud sur la branche principale
-            [xNodeA, xNodeB, xNodeC, xNodeD].forEach(nx => {
-                ctx.save();
-                ctx.strokeStyle = isPrintMode ? 'rgba(15,23,42,0.28)' : 'rgba(148,163,184,0.38)';
-                ctx.lineWidth = 2.5;
-                ctx.setLineDash([4, 4]);
-                ctx.beginPath();
-                ctx.moveTo(nx, 128);
-                ctx.lineTo(nx, yTop);
-                ctx.stroke();
-                ctx.restore();
-            });
-
             // Voltmètre V2 + Voie CH2 (schéma de référence : aux bornes de C)
             // (sans multimètres : seules les voies de l'oscilloscope sont représentées)
-            if (state.meters.enabled) drawVoltmeterBranch(xNodeC, xNodeD, 342, v2Col, 'V2', 'V2 / CH2 (uC)');
-            else drawVoltmeterBranch(xNodeC, xNodeD, 342, v2Col, 'CH2', 'CH2 (uC)');
+            if (state.meters.enabled) drawVoltmeterBranch(xNodeC, xNodeD, 322, v2Col, 'V2', 'V2 / CH2 (uC)');
+            else drawVoltmeterBranch(xNodeC, xNodeD, 322, v2Col, 'CH2', 'CH2 (uC)');
 
             // Voltmètre V1 + Voie CH1 (aux bornes du dipôle complet R-L-C : de xNodeA à xNodeD)
-            if (state.meters.enabled) drawVoltmeterBranch(xNodeA, xNodeD, 442, v1Col, 'V1', 'V1 / CH1 (uRLC)');
-            else drawVoltmeterBranch(xNodeA, xNodeD, 442, v1Col, 'CH1', 'CH1 (uRLC)');
+            if (state.meters.enabled) drawVoltmeterBranch(xNodeA, xNodeD, 412, v1Col, 'V1', 'V1 / CH1 (uRLC)');
+            else drawVoltmeterBranch(xNodeA, xNodeD, 412, v1Col, 'CH1', 'CH1 (uRLC)');
 
             // Bandeau récapitulatif des relations théoriques en bas du schéma
             ctx.fillStyle = isPrintMode ? '#f1f5f9' : 'rgba(15, 23, 42, 0.92)';
@@ -2734,15 +2642,6 @@
                 { id: 'scopeGnd', obj: scopeMeshes.gndSock,          label: 'Oscilloscope — GND 1 (masse)', short: 'Scope GND1' },
                 { id: 'scopeGnd2', obj: scopeMeshes.gndSock2,        label: 'Oscilloscope — GND 2 (masse)', short: 'Scope GND2' }
             ];
-            // Bornes de la maquette (2 douilles par nœud : haute = n°1, sur le rail = n°2)
-            MAQUETTE_NODES.forEach(n => n.sockets.forEach((sk, i) => {
-                defs.push({
-                    id: sk.id,
-                    obj: maquetteSockets[sk.id],
-                    label: `Maquette — nœud ${n.key} (${n.role}) • douille ${i + 1}`,
-                    short: `Maq. ${n.key}${i + 1}`
-                });
-            }));
             defs.forEach(d => {
                 const halo = new THREE.Mesh(
                     new THREE.TorusGeometry(d.bnc ? 0.16 : 0.125, 0.018, 8, 28),
@@ -2776,9 +2675,9 @@
             return { pos, nrm };
         }
 
-        function makePlug(frame, bnc, mat, k = 0) {
-            const len = (bnc ? 0.20 : 0.12) + 0.03 * k;
-            const rad = (bnc ? 0.085 : 0.045) * (1 - 0.12 * k);
+        function makePlug(frame, bnc, mat) {
+            const len = bnc ? 0.20 : 0.12;
+            const rad = bnc ? 0.085 : 0.045;
             const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, len, 14), mat);
             mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), frame.nrm);
             mesh.position.copy(frame.pos).addScaledVector(frame.nrm, (bnc ? 0.04 : 0.03) + len / 2);
@@ -2797,11 +2696,8 @@
         function buildCableObject(id, a, b, colorHex, lane) {
             const A = terminalFrame(a), B = terminalFrame(b);
             const ta = terminals[a], tb = terminals[b];
-            // fiches empilées : chaque nouveau câble sur une même borne est un peu plus long et plus fin
-            const ka = (ta.plugCount || 0) % 4; ta.plugCount = (ta.plugCount || 0) + 1;
-            const kb = (tb.plugCount || 0) % 4; tb.plugCount = (tb.plugCount || 0) + 1;
-            const lenA = (ta.bnc ? 0.25 : 0.15) + 0.03 * ka;
-            const lenB = (tb.bnc ? 0.25 : 0.15) + 0.03 * kb;
+            const lenA = ta.bnc ? 0.25 : 0.15;
+            const lenB = tb.bnc ? 0.25 : 0.15;
             const p0 = A.pos.clone().addScaledVector(A.nrm, lenA);
             const p1 = A.pos.clone().addScaledVector(A.nrm, lenA + 0.20);
             const q0 = B.pos.clone().addScaledVector(B.nrm, lenB);
@@ -2829,8 +2725,8 @@
             hit.userData.cableId = id;
             group.add(hit);
 
-            group.add(makePlug(A, ta.bnc, mat, ka));
-            group.add(makePlug(B, tb.bnc, mat, kb));
+            group.add(makePlug(A, ta.bnc, mat));
+            group.add(makePlug(B, tb.bnc, mat));
 
             scene.add(group);
             return { group, hit, mat };
@@ -2910,40 +2806,6 @@
             showToast('Câblage type chargé : CH1 = u(RLC) • CH2 = uC • masse scope en sortie de C');
         }
 
-        // Câblage de référence passant par les bornes de la maquette :
-        // chaque dipôle est branché entre deux nœuds (R : A→B, L : B→C, C : C→D), le GBF entre A et M.
-        function loadMaquetteWiring() {
-            clearAllCables(true);
-            const P = CABLE_PALETTE;
-            const plan = [
-                ['gbfOut', 'mA1', P[0].hex],
-                ['gbfGnd', 'mM1', P[1].hex],
-                ['rIn',    'mA2', P[0].hex],
-                ['rOut',   'mB1', P[2].hex],
-                ['lIn',    'mB2', P[2].hex],
-                ['lOut',   'mC1', P[3].hex],
-                ['cIn',    'mC2', P[3].hex],
-                ['cOut',   'mD1', P[5].hex],
-                ['ch1',    'mA1', P[4].hex],
-                ['ch2',    'mC1', P[7].hex],
-                ['scopeGnd', 'mD1', P[1].hex]
-            ];
-            if (state.meters.enabled) {
-                plan.push(
-                    ['mD2',    'ampIn', P[5].hex],
-                    ['ampCom', 'mM2',   P[1].hex],
-                    ['v1Pos',  'mA2',   P[4].hex],
-                    ['v1Com',  'mD1',   P[1].hex],
-                    ['v2Pos',  'mC2',   P[6].hex],
-                    ['v2Com',  'mD1',   P[1].hex]
-                );
-            } else {
-                plan.push(['mD2', 'mM2', P[5].hex]);   // fil de retour (pas d'ampèremètre)
-            }
-            plan.forEach(([a, b, col]) => addCable(a, b, col, true));
-            showToast('Câblage via la maquette : R (A→B) • L (B→C) • C (C→D) • CH1 = uRLC • CH2 = uC');
-        }
-
         // Union-find minimal sur les bornes (pour conserver la continuité électrique)
         function makeUnionFind() {
             const par = {};
@@ -2966,7 +2828,6 @@
 
             const before = makeUnionFind();
             state.wiring.cables.forEach(c => before.uni(c.a, c.b));
-            MAQUETTE_LINKS.forEach(([p, q]) => before.uni(p, q));
             before.uni('ampIn', 'ampCom');   // l'ampèremètre est un simple fil de mesure en série
 
             const ends = new Set();
@@ -2978,7 +2839,6 @@
 
             const after = makeUnionFind();
             state.wiring.cables.forEach(c => after.uni(c.a, c.b));
-            MAQUETTE_LINKS.forEach(([p, q]) => after.uni(p, q));
             const groups = {};
             ends.forEach(t => { (groups[before.find(t)] = groups[before.find(t)] || []).push(t); });
 
@@ -3199,7 +3059,7 @@
             'ampIn', 'ampCom',
             'v1Pos', 'v1Com', 'v2Pos', 'v2Com',
             'ch1', 'ch2', 'scopeGnd', 'scopeGnd2'
-        ].concat(MAQUETTE_TERMINAL_IDS);
+        ];
         const GMIN = 1e-9;          // conductance parasite (évite les matrices singulières)
         const Y_AMMETER = 1000;     // ampèremètre quasi idéal : 1 mΩ
 
@@ -3213,8 +3073,6 @@
             };
             // Les deux bornes GND de l'oscilloscope sont reliées en interne au châssis (masse commune)
             parent['scopeGnd2'] = 'scopeGnd';
-            // Les deux douilles d'un même nœud de la maquette sont reliées par la barrette de laiton
-            MAQUETTE_LINKS.forEach(([p, q]) => { parent[q] = p; });
             state.wiring.cables.forEach(c => {
                 const ra = find(c.a), rb = find(c.b);
                 if (ra !== rb) parent[ra] = rb;
