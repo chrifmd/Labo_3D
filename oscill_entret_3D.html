@@ -81,11 +81,14 @@
                         Banc 3D — RLC & Dipôle (D) AOP <span class="text-sky-400 font-mono-tech text-[11px] sm:text-xs ml-1">±15 V</span>
                     </h1>
                     <p class="text-[11px] text-slate-400 hidden lg:block">
-                        Câblez le montage (clic borne → borne, ou « Câblage type »), allumez l'oscillo (PWR) puis fermez K (clic ou Espace) • R' &lt; seuil : amorti • R' juste &gt; R0+r : amorçage quasi-sinusoïdal • R' ≫ : écrêtées ±15 V
+                        Déplacez les appareils sur la paillasse (glisser le châssis, molette/Q·E pour pivoter) • Câblez (borne → borne ou « Câblage type »), allumez l'oscillo (PWR) puis fermez K
                     </p>
                 </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="resetEquipmentLayout()" title="Remettre tous les appareils à leur position d'origine" class="px-2.5 py-1 rounded-lg bg-slate-800/90 border border-slate-600/70 text-[11px] font-mono-tech text-slate-200 hover:bg-slate-700 active:scale-95 transition">
+                    Replacer
+                </button>
                 <button onclick="toggleSchematicModal()" id="btn-schematic" class="px-2.5 py-1 rounded-lg bg-sky-600/30 border border-sky-500/40 text-[11px] font-mono-tech text-sky-200 hover:bg-sky-600/50 active:scale-95 transition">
                     Schéma
                 </button>
@@ -594,7 +597,7 @@
             }
         }
         function showMobileHelp() {
-            showToast('1 doigt : pivoter / cliquer • 2 doigts : zoomer / déplacer • Glisser sur un bouton rond : régler');
+            showToast('1 doigt : pivoter / déplacer un appareil (glisser son boîtier) • 2 doigts : zoomer • Bouton rond : régler');
         }
 
         // =========================================================================
@@ -1606,7 +1609,7 @@
             scene.add(group);
             return group;
         }
-        createSwitchK();
+        const switchObject = createSwitchK();
 
         // =========================================================================
         // 7. OSCILLOSCOPE NUMÉRIQUE DSO-2050 (RECULÉ SUR LA PAILLASSE)
@@ -2095,7 +2098,7 @@
             scene.add(group);
             return group;
         }
-        createCapacitorBox();
+        const capacitorObject = createCapacitorBox();
 
         function createInductorCoil() {
             const group = new THREE.Group();
@@ -2224,7 +2227,7 @@
             scene.add(group);
             return group;
         }
-        createInductorCoil();
+        const inductorObject = createInductorCoil();
 
         function createResistorR0Box() {
             const group = new THREE.Group();
@@ -2334,7 +2337,7 @@
             scene.add(group);
             return group;
         }
-        createResistorR0Box();
+        const resistorR0Object = createResistorR0Box();
 
         function createResistorRPrimeBox() {
             const group = new THREE.Group();
@@ -2463,7 +2466,7 @@
             scene.add(group);
             return group;
         }
-        createResistorRPrimeBox();
+        const resistorRPrimeObject = createResistorRPrimeBox();
 
 
         // =========================================================================
@@ -2584,7 +2587,13 @@
             return CABLE_PALETTE[idx].hex;
         }
 
-        function buildCableObject(id, a, b, colorHex, lane) {
+        function positionPlug(mesh, frame, bnc) {
+            const len = bnc ? 0.20 : 0.12;
+            mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), frame.nrm);
+            mesh.position.copy(frame.pos).addScaledVector(frame.nrm, (bnc ? 0.04 : 0.03) + len / 2);
+        }
+
+        function computeCableCurve(a, b, lane) {
             const A = terminalFrame(a), B = terminalFrame(b);
             const ta = terminals[a], tb = terminals[b];
             const lenA = ta.bnc ? 0.25 : 0.15;
@@ -2599,7 +2608,14 @@
             mid.y = Math.max(p1.y, q1.y, 0.35) + 0.12 + 0.07 * lane + Math.min(1.2, dist * 0.05);
             mid.z += 0.25 + 0.10 * lane + Math.min(1.0, dist * 0.04);
 
-            const curve = new THREE.CatmullRomCurve3([p0, p1, mid, q1, q0], false, 'centripetal');
+            return {
+                curve: new THREE.CatmullRomCurve3([p0, p1, mid, q1, q0], false, 'centripetal'),
+                A, B, ta, tb
+            };
+        }
+
+        function buildCableObject(id, a, b, colorHex, lane) {
+            const { curve, A, B, ta, tb } = computeCableCurve(a, b, lane);
             const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.45, metalness: 0.1 });
 
             const group = new THREE.Group();
@@ -2616,11 +2632,32 @@
             hit.userData.cableId = id;
             group.add(hit);
 
-            group.add(makePlug(A, ta.bnc, mat));
-            group.add(makePlug(B, tb.bnc, mat));
+            const plugA = makePlug(A, ta.bnc, mat);
+            const plugB = makePlug(B, tb.bnc, mat);
+            group.add(plugA);
+            group.add(plugB);
 
             scene.add(group);
-            return { group, hit, mat };
+            return { group, tube, hit, mat, plugA, plugB, a, b, lane };
+        }
+
+        function updateAllCablesGeometry() {
+            state.wiring.cables.forEach(c => {
+                const obj = cableObjects[c.id];
+                if (!obj) return;
+                const { curve, A, B, ta, tb } = computeCableCurve(obj.a, obj.b, obj.lane);
+
+                obj.tube.geometry.dispose();
+                obj.tube.geometry = new THREE.TubeGeometry(curve, isTouchDevice ? 48 : 72, 0.024, 8, false);
+
+                const midPts = [];
+                for (let i = 0; i <= 14; i++) midPts.push(curve.getPoint(0.2 + 0.6 * i / 14));
+                obj.hit.geometry.dispose();
+                obj.hit.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(midPts), 28, 0.055, 6, false);
+
+                positionPlug(obj.plugA, A, ta.bnc);
+                positionPlug(obj.plugB, B, tb.bnc);
+            });
         }
 
         function addCable(a, b, colorHex = null, silent = false) {
@@ -3444,6 +3481,207 @@
         }
 
         // =========================================================================
+        // 11b. DÉPLACEMENT LIBRE DES APPAREILS SUR LA PAILLASSE (GLISSER-DÉPOSER)
+        // =========================================================================
+        const movableEquipments = [];
+        const equipmentHitMeshes = [];
+        let activeEquipmentDrag = null;
+        let hoveredEquipment = null;
+
+        function registerMovableEquipment({ id, label, group, halfX, halfZ, defaultPos, defaultRotY }) {
+            const box = new THREE.Box3().setFromObject(group);
+            const size = new THREE.Vector3();
+            const center = new THREE.Vector3();
+            box.getSize(size);
+            box.getCenter(center);
+
+            const pad = isTouchDevice ? 0.14 : 0.06;
+            const w = Math.max(halfX * 2, size.x) + pad;
+            const h = Math.max(0.35, size.y) + 0.04;
+            const d = Math.max(halfZ * 2, size.z) + pad;
+
+            const hitMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(w, h, d),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            const localCenter = group.worldToLocal(center.clone());
+            hitMesh.position.set(localCenter.x, Math.max(h * 0.5, localCenter.y), localCenter.z);
+            group.add(hitMesh);
+
+            const haloMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.0,
+                depthWrite: false
+            });
+            const halo = new THREE.Mesh(
+                new THREE.RingGeometry(
+                    Math.max(halfX, halfZ) * 0.96,
+                    Math.max(halfX, halfZ) * 1.04,
+                    4
+                ).rotateX(-Math.PI / 2).rotateY(Math.PI / 4),
+                haloMat
+            );
+            halo.scale.set(
+                (halfX + 0.08) / Math.max(halfX, halfZ),
+                1,
+                (halfZ + 0.08) / Math.max(halfX, halfZ)
+            );
+            halo.position.set(localCenter.x, 0.008, localCenter.z);
+            group.add(halo);
+
+            const item = {
+                id,
+                label,
+                group,
+                hitMesh,
+                halo,
+                haloMat,
+                halfX,
+                halfZ,
+                defaultPos: defaultPos.clone(),
+                defaultRotY
+            };
+            hitMesh.userData.equipmentItem = item;
+            movableEquipments.push(item);
+            equipmentHitMeshes.push(hitMesh);
+            return item;
+        }
+
+        function initMovableEquipments() {
+            registerMovableEquipment({
+                id: 'switchK',
+                label: 'Interrupteur K',
+                group: switchObject,
+                halfX: 0.95,
+                halfZ: 0.72,
+                defaultPos: new THREE.Vector3(-6.60, 0.04, 0.55),
+                defaultRotY: 0.14
+            });
+            registerMovableEquipment({
+                id: 'capacitor',
+                label: 'Boîte à capacités C',
+                group: capacitorObject,
+                halfX: 0.98,
+                halfZ: 0.72,
+                defaultPos: new THREE.Vector3(-4.70, 0.04, -1.65),
+                defaultRotY: 0.04
+            });
+            registerMovableEquipment({
+                id: 'inductor',
+                label: 'Bobine (L ; r)',
+                group: inductorObject,
+                halfX: 0.75,
+                halfZ: 0.68,
+                defaultPos: new THREE.Vector3(-2.65, 0.04, -1.65),
+                defaultRotY: 0.0
+            });
+            registerMovableEquipment({
+                id: 'resistorR0',
+                label: 'Résistor R₀',
+                group: resistorR0Object,
+                halfX: 0.98,
+                halfZ: 0.72,
+                defaultPos: new THREE.Vector3(-0.65, 0.04, -1.65),
+                defaultRotY: 0.0
+            });
+            registerMovableEquipment({
+                id: 'resistorRPrime',
+                label: "Boîte R' & Dipôle (D)",
+                group: resistorRPrimeObject,
+                halfX: 0.98,
+                halfZ: 0.72,
+                defaultPos: new THREE.Vector3(1.45, 0.04, -1.65),
+                defaultRotY: -0.04
+            });
+            registerMovableEquipment({
+                id: 'scope',
+                label: 'Oscilloscope DSO-2050',
+                group: scopeObject,
+                halfX: 2.20,
+                halfZ: 1.12,
+                defaultPos: new THREE.Vector3(6.45, 0.04, -0.85),
+                defaultRotY: -0.22
+            });
+        }
+        initMovableEquipments();
+
+        const benchDragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.04);
+        const benchIntersectPoint = new THREE.Vector3();
+
+        function clampEquipmentPosition(item, targetPos) {
+            const c = Math.abs(Math.cos(item.group.rotation.y));
+            const s = Math.abs(Math.sin(item.group.rotation.y));
+            const effHalfX = item.halfX * c + item.halfZ * s;
+            const effHalfZ = item.halfX * s + item.halfZ * c;
+
+            const minX = -10.1 + effHalfX;
+            const maxX = 10.1 - effHalfX;
+            const minZ = -2.85 + effHalfZ;
+            const maxZ = 3.25 - effHalfZ;
+
+            let nx = Math.max(minX, Math.min(maxX, targetPos.x));
+            let nz = Math.max(minZ, Math.min(maxZ, targetPos.z));
+
+            // Anti-chevauchement léger avec les autres appareils posés sur la paillasse
+            for (const other of movableEquipments) {
+                if (other === item) continue;
+                const oc = Math.abs(Math.cos(other.group.rotation.y));
+                const os = Math.abs(Math.sin(other.group.rotation.y));
+                const oHalfX = other.halfX * oc + other.halfZ * os;
+                const oHalfZ = other.halfX * os + other.halfZ * oc;
+
+                const reqX = effHalfX + oHalfX + 0.08;
+                const reqZ = effHalfZ + oHalfZ + 0.08;
+                const dx = nx - other.group.position.x;
+                const dz = nz - other.group.position.z;
+
+                if (Math.abs(dx) < reqX && Math.abs(dz) < reqZ) {
+                    const penX = reqX - Math.abs(dx);
+                    const penZ = reqZ - Math.abs(dz);
+                    if (penX < penZ) {
+                        nx += dx >= 0 ? penX : -penX;
+                    } else {
+                        nz += dz >= 0 ? penZ : -penZ;
+                    }
+                    nx = Math.max(minX, Math.min(maxX, nx));
+                    nz = Math.max(minZ, Math.min(maxZ, nz));
+                }
+            }
+
+            item.group.position.x = nx;
+            item.group.position.z = nz;
+        }
+
+        function resetEquipmentLayout() {
+            movableEquipments.forEach(item => {
+                item.group.position.copy(item.defaultPos);
+                item.group.rotation.y = item.defaultRotY;
+            });
+            updateAllCablesGeometry();
+            if (state.wiring.selected) cancelWireSelection();
+            showToast('Appareils replacés à leur position initiale sur la paillasse');
+        }
+
+        function updateEquipmentHalos() {
+            const activeItem = activeEquipmentDrag ? activeEquipmentDrag.item : hoveredEquipment;
+            movableEquipments.forEach(item => {
+                const isDragging = activeEquipmentDrag && activeEquipmentDrag.item === item;
+                const isHover = activeItem === item;
+                if (isDragging) {
+                    item.haloMat.color.setHex(0x10b981);
+                    item.haloMat.opacity = 0.85;
+                } else if (isHover) {
+                    item.haloMat.color.setHex(0x38bdf8);
+                    item.haloMat.opacity = 0.50;
+                } else {
+                    item.haloMat.opacity = 0.0;
+                }
+            });
+        }
+
+
+        // =========================================================================
         // 12. INTERACTIONS SOURIS / TACTILE MULTI-TOUCH / CLAVIER & CAMÉRA PORTRAIT
         // =========================================================================
         window.addEventListener('keydown', (e) => {
@@ -3453,6 +3691,11 @@
             } else if (e.code === 'Escape') {
                 toggleSchematicModal(false);
                 if (state.wiring.selected) { cancelWireSelection(); showToast('Sélection annulée'); }
+            } else if (activeEquipmentDrag && (e.code === 'KeyQ' || e.code === 'KeyA' || e.code === 'KeyE')) {
+                const dir = (e.code === 'KeyE') ? -1 : 1;
+                activeEquipmentDrag.item.group.rotation.y += dir * 0.12;
+                clampEquipmentPosition(activeEquipmentDrag.item, activeEquipmentDrag.item.group.position);
+                updateAllCablesGeometry();
             }
         });
 
@@ -3494,10 +3737,18 @@
             hudTooltip.style.opacity = '0';
         }
 
+        function pickEquipment() {
+            const hits = raycaster.intersectObjects(equipmentHitMeshes, false);
+            if (!hits.length) return null;
+            const item = hits[0].object.userData.equipmentItem;
+            return item ? { item, distance: hits[0].distance } : null;
+        }
+
         function onPointerDown(e) {
             if (activePointerId !== null && activePointerId !== e.pointerId) {
-                if (activeKnobDrag) {
+                if (activeKnobDrag || activeEquipmentDrag) {
                     activeKnobDrag = null;
+                    activeEquipmentDrag = null;
                     activePointerId = null;
                     controls.enabled = true;
                 }
@@ -3521,6 +3772,24 @@
                 while (obj && !obj.userData.type) obj = obj.parent;
                 if (!obj) continue;
 
+                // Cas particulier : Interrupteur K peut être cliqué (basculer) OU glissé (déplacer)
+                if (obj.userData.type === 'button' && obj.parent === switchObject) {
+                    const eqSwitch = movableEquipments.find(m => m.id === 'switchK');
+                    if (eqSwitch && raycaster.ray.intersectPlane(benchDragPlane, benchIntersectPoint)) {
+                        controls.enabled = false;
+                        activePointerId = e.pointerId;
+                        activeEquipmentDrag = {
+                            item: eqSwitch,
+                            offset: eqSwitch.group.position.clone().sub(benchIntersectPoint),
+                            startX: e.clientX,
+                            startY: e.clientY,
+                            moved: false,
+                            clickTrigger: obj.userData
+                        };
+                        return;
+                    }
+                }
+
                 if (obj.userData.type === 'button') {
                     controls.enabled = false;
                     obj.userData.trigger();
@@ -3542,9 +3811,49 @@
                     return;
                 }
             }
+
+            // Déplacement d'un appareil sur la paillasse
+            const eqHit = pickEquipment();
+            if (eqHit && raycaster.ray.intersectPlane(benchDragPlane, benchIntersectPoint)) {
+                controls.enabled = false;
+                activePointerId = e.pointerId;
+                activeEquipmentDrag = {
+                    item: eqHit.item,
+                    offset: eqHit.item.group.position.clone().sub(benchIntersectPoint),
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    moved: false,
+                    clickTrigger: null
+                };
+                renderer.domElement.style.cursor = 'grabbing';
+                showHudInfo('Déplacement', `${eqHit.item.label} • glisser sur la paillasse (molette = pivoter)`);
+                return;
+            }
         }
 
         function onPointerMove(e) {
+            if (activeEquipmentDrag && e.pointerId === activePointerId) {
+                const distPx = Math.hypot(e.clientX - activeEquipmentDrag.startX, e.clientY - activeEquipmentDrag.startY);
+                if (distPx > 5) activeEquipmentDrag.moved = true;
+
+                if (activeEquipmentDrag.moved) {
+                    updatePointerNDC(e.clientX, e.clientY);
+                    raycaster.setFromCamera(pointer, camera);
+                    if (raycaster.ray.intersectPlane(benchDragPlane, benchIntersectPoint)) {
+                        const desired = benchIntersectPoint.clone().add(activeEquipmentDrag.offset);
+                        clampEquipmentPosition(activeEquipmentDrag.item, desired);
+                        updateAllCablesGeometry();
+                        if (state.wiring.selected) updatePreviewLine();
+                    }
+                    const p = activeEquipmentDrag.item.group.position;
+                    showHudInfo(
+                        activeEquipmentDrag.item.label,
+                        `x = ${p.x.toFixed(2)} m | z = ${p.z.toFixed(2)} m`
+                    );
+                }
+                return;
+            }
+
             if (activeKnobDrag && e.pointerId === activePointerId) {
                 const dy = activeKnobDrag.lastY - e.clientY;
                 const dx = e.clientX - activeKnobDrag.lastX;
@@ -3584,6 +3893,8 @@
             const wHit = pickWiring();
             state.wiring.hoverTerminal = null;
             state.wiring.hoverCable = null;
+            hoveredEquipment = null;
+
             if (wHit && wHit.distance < firstUiDistance(hits)) {
                 renderer.domElement.style.cursor = 'pointer';
                 if (wHit.kind === 'terminal') {
@@ -3604,10 +3915,21 @@
                 let obj = hit.object;
                 while (obj && !obj.userData.type) obj = obj.parent;
                 if (obj && obj.userData.type) {
+                    if (obj.parent === switchObject) {
+                        hoveredEquipment = movableEquipments.find(m => m.id === 'switchK') || null;
+                    }
                     renderer.domElement.style.cursor = obj.userData.type === 'knob' ? 'ns-resize' : 'pointer';
                     showHudInfo(obj.userData.label, obj.userData.getValueText());
                     return;
                 }
+            }
+
+            const eqHover = pickEquipment();
+            if (eqHover) {
+                hoveredEquipment = eqHover.item;
+                renderer.domElement.style.cursor = 'move';
+                showHudInfo(eqHover.item.label, 'Cliquer-glisser pour déplacer sur la paillasse');
+                return;
             }
 
             renderer.domElement.style.cursor = 'grab';
@@ -3624,6 +3946,21 @@
                     else removeCable(tc.id);
                 }
             }
+            if (activeEquipmentDrag && (!e || e.pointerId === activePointerId)) {
+                const drag = activeEquipmentDrag;
+                activeEquipmentDrag = null;
+                activePointerId = null;
+                controls.enabled = true;
+                renderer.domElement.style.cursor = 'grab';
+                if (!drag.moved && drag.clickTrigger && (!e || e.type === 'pointerup')) {
+                    drag.clickTrigger.trigger();
+                    showHudInfo(drag.clickTrigger.label, drag.clickTrigger.getValueText(), isTouchDevice ? 2200 : 0);
+                } else if (isTouchDevice) {
+                    clearTimeout(hudHideTimer);
+                    hudHideTimer = setTimeout(hideHudInfo, 1600);
+                }
+                return;
+            }
             if (activeKnobDrag && (!e || e.pointerId === activePointerId)) {
                 activeKnobDrag = null;
                 activePointerId = null;
@@ -3638,6 +3975,14 @@
         }
 
         function onWheel(e) {
+            if (activeEquipmentDrag) {
+                e.preventDefault();
+                const dir = e.deltaY < 0 ? 1 : -1;
+                activeEquipmentDrag.item.group.rotation.y += dir * 0.10;
+                clampEquipmentPosition(activeEquipmentDrag.item, activeEquipmentDrag.item.group.position);
+                updateAllCablesGeometry();
+                return;
+            }
             updatePointerNDC(e.clientX, e.clientY);
             raycaster.setFromCamera(pointer, camera);
             const hits = raycaster.intersectObjects(getHitTargets(), false);
@@ -3749,6 +4094,7 @@
             animateHardware(dt);
             updateScopeScreen(dt);
             updateTerminalHalos();
+            updateEquipmentHalos();
             renderer.render(scene, camera);
         }
 

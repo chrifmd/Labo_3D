@@ -80,6 +80,9 @@
                 <button onclick="setCameraView('scope')" id="cam-scope" class="cam-btn shrink-0 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800/80 text-slate-300 hover:bg-slate-700 active:scale-95 transition">
                     Oscilloscope
                 </button>
+                <button onclick="resetBenchLayout()" title="Remettre les appareils à leur position initiale sur la paillasse" class="shrink-0 px-2 sm:px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800/80 text-amber-300 hover:bg-slate-700 active:scale-95 transition">
+                    ↺ Ranger
+                </button>
             </nav>
 
             <button id="btn-schematic" onclick="toggleSchematicModal()" class="glass-panel hover:bg-amber-950/70 active:scale-95 text-amber-300 border-amber-500/40 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer shrink-0">
@@ -194,7 +197,11 @@
                 </li>
                 <li class="flex items-start gap-2.5">
                     <span class="bg-purple-500/20 text-purple-300 font-bold px-2 py-0.5 rounded mono text-xs mt-0.5">4</span>
-                    <span><strong>Navigation 3D :</strong> Glissez pour pivoter, pincez ou molette pour zoomer, deux doigts pour déplacer.</span>
+                    <span><strong>Réorganisation de la paillasse :</strong> Cliquez-glissez sur le boîtier d'un appareil (Alimentation E, Commutateur K, Boîte C, Bobine, Résistor R₀, Oscilloscope) pour le déplacer librement sur la table ; les câbles suivent automatiquement.</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="bg-cyan-500/20 text-cyan-300 font-bold px-2 py-0.5 rounded mono text-xs mt-0.5">5</span>
+                    <span><strong>Navigation 3D :</strong> Glissez dans le vide pour pivoter, pincez ou molette pour zoomer, deux doigts pour déplacer.</span>
                 </li>
             </ul>
             <button onclick="toggleHelpModal()" class="mt-4 w-full py-2.5 bg-sky-600 hover:bg-sky-500 active:scale-[0.99] text-white font-semibold rounded-xl text-sm transition cursor-pointer">
@@ -2027,12 +2034,23 @@
             switchLeverPivot.add(handleMesh);
 
             circuitMeshes.switchLeverPivot = switchLeverPivot;
+            [bladeMesh, handleMesh].forEach(m => {
+                m.userData = {
+                    type: 'button',
+                    label: 'Commutateur K (1 : Charge / 2 : Oscillations)',
+                    getValueText: () => state.circuit.switchPos === 1 ? 'Position 1 : Charge de C sous E' : `Position 2 : ${getRegimeInfo().label}`,
+                    trigger: () => {
+                        toggleSwitchK();
+                        syncMobileDockUI();
+                    }
+                };
+            });
 
             const switchHitMesh = new THREE.Mesh(
-                new THREE.BoxGeometry(1.75, 0.55, 1.45),
+                new THREE.BoxGeometry(0.95, 0.30, 0.65),
                 new THREE.MeshBasicMaterial({ visible: false })
             );
-            switchHitMesh.position.set(0, 0.32, 0);
+            switchHitMesh.position.set(-0.02, 0.44, 0.01);
             switchHitMesh.userData = {
                 type: 'button',
                 label: 'Commutateur K (1 : Charge / 2 : Oscillations)',
@@ -2065,7 +2083,7 @@
             scene.add(group);
             return group;
         }
-        createIndependentSwitchK();
+        circuitMeshes.switchGroup = createIndependentSwitchK();
 
         function createCapacitorBoxModule() {
             const group = new THREE.Group();
@@ -2632,6 +2650,22 @@
             refreshWiringUI();
             if (!silent) showToast(`Câble tendu : ${terminals[a].short} ↔ ${terminals[b].short}`);
             return id;
+        }
+
+        function updateAllCablesGeometry() {
+            state.wiring.cables.forEach((c, idx) => {
+                const oldObj = cableObjects[c.id];
+                if (oldObj) {
+                    scene.remove(oldObj.group);
+                    oldObj.group.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+                    oldObj.mat.dispose();
+                    const k = cableHitMeshes.indexOf(oldObj.hit);
+                    if (k >= 0) cableHitMeshes.splice(k, 1);
+                }
+                const newObj = buildCableObject(c.id, c.a, c.b, c.color, idx % 4);
+                cableObjects[c.id] = newObj;
+                cableHitMeshes.push(newObj.hit);
+            });
         }
 
         function removeCable(id, silent = false) {
@@ -3324,10 +3358,137 @@
         const raycaster = new THREE.Raycaster();
         const pointer = new THREE.Vector2();
         let activeKnobDrag = null;
+        let activeBenchDrag = null;
         let activePointerId = null;
         let tapCandidate = null;
         let stepAccum = 0;
         let hudHideTimer = null;
+
+        // =========================================================================
+        // 11.A. ÉLÉMENTS DÉPLAÇABLES SUR LA PAILLASSE (GLISSER-DÉPOSER SUR LE PLAN Y)
+        // =========================================================================
+        const benchDragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.04);
+        const benchDragIntersect = new THREE.Vector3();
+        const draggableDevices = [];
+        const draggableHitMeshes = [];
+
+        function registerDraggableDevices() {
+            const specs = [
+                {
+                    id: 'psu',
+                    name: 'Alimentation DC stabilisée E',
+                    group: psuObject,
+                    defaultPos: new THREE.Vector3(-5.55, 0.04, -1.65),
+                    halfX: 1.55,
+                    halfZ: 1.15
+                },
+                {
+                    id: 'switchK',
+                    name: 'Commutateur K',
+                    group: circuitMeshes.switchGroup,
+                    defaultPos: new THREE.Vector3(-4.35, 0.04, 0.25),
+                    halfX: 0.90,
+                    halfZ: 0.75
+                },
+                {
+                    id: 'capBox',
+                    name: 'Boîte de capacités C',
+                    group: circuitMeshes.capGroup,
+                    defaultPos: new THREE.Vector3(-2.25, 0.04, -1.95),
+                    halfX: 0.90,
+                    halfZ: 0.70
+                },
+                {
+                    id: 'inductor',
+                    name: 'Bobine (L ; r)',
+                    group: circuitMeshes.coilGroup,
+                    defaultPos: new THREE.Vector3(0.15, 0.04, -1.98),
+                    halfX: 0.95,
+                    halfZ: 0.70
+                },
+                {
+                    id: 'resistorR0',
+                    name: 'Boîte à décades R₀',
+                    group: circuitMeshes.r0Group,
+                    defaultPos: new THREE.Vector3(2.55, 0.04, -1.95),
+                    halfX: 0.95,
+                    halfZ: 0.70
+                },
+                {
+                    id: 'scope',
+                    name: 'Oscilloscope DSO-2050',
+                    group: scopeObject,
+                    defaultPos: new THREE.Vector3(5.65, 0.04, -1.40),
+                    halfX: 2.25,
+                    halfZ: 1.15
+                }
+            ];
+
+            specs.forEach(sp => {
+                if (!sp.group) return;
+                // Cadre lumineux discret au sol pour visualiser l'appareil sélectionné/survolé
+                const outlineGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(sp.halfX * 2.02, 0.03, sp.halfZ * 2.02));
+                const outlineMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 });
+                const outline = new THREE.LineSegments(outlineGeo, outlineMat);
+                outline.position.y = 0.015;
+                outline.visible = false;
+                sp.group.add(outline);
+                sp.outline = outline;
+
+                sp.group.traverse(child => {
+                    if (!child.isMesh) return;
+                    if (child.userData && (child.userData.type === 'knob' || child.userData.type === 'button' || child.userData.terminalId || child.userData.cableId !== undefined)) {
+                        return;
+                    }
+                    // Ne pas bloquer le levier du commutateur K (qui reste cliquable pour basculer K)
+                    let p = child.parent;
+                    let isUiChild = false;
+                    while (p && p !== sp.group) {
+                        if (p.userData && (p.userData.type === 'knob' || p.userData.type === 'button')) {
+                            isUiChild = true;
+                            break;
+                        }
+                        p = p.parent;
+                    }
+                    if (isUiChild) return;
+
+                    child.userData.draggableDevice = sp;
+                    draggableHitMeshes.push(child);
+                });
+
+                draggableDevices.push(sp);
+            });
+        }
+        registerDraggableDevices();
+
+        function pickDraggableDevice() {
+            const hits = raycaster.intersectObjects(draggableHitMeshes, false);
+            for (const hit of hits) {
+                if (hit.object && hit.object.userData && hit.object.userData.draggableDevice) {
+                    return { device: hit.object.userData.draggableDevice, distance: hit.distance, point: hit.point };
+                }
+            }
+            return null;
+        }
+
+        function setHoveredDevice(dev) {
+            draggableDevices.forEach(d => {
+                if (d.outline) {
+                    const active = (activeBenchDrag && activeBenchDrag.device === d) || (dev === d);
+                    d.outline.visible = active;
+                    d.outline.material.color.setHex((activeBenchDrag && activeBenchDrag.device === d) ? 0xfacc15 : 0x38bdf8);
+                }
+            });
+        }
+
+        function resetBenchLayout() {
+            draggableDevices.forEach(d => {
+                d.group.position.copy(d.defaultPos);
+            });
+            updateAllCablesGeometry();
+            if (state.wiring.selected) cancelWireSelection();
+            showToast('Disposition initiale des appareils restaurée');
+        }
 
         const hudTooltip = document.getElementById('hud-tooltip');
         const hudLabel = document.getElementById('hud-label');
@@ -3398,38 +3559,90 @@
 
             const uiHit = pickUi();
             const wHit = pickWiring();
+            const devHit = pickDraggableDevice();
 
-            if (wHit && (!uiHit || wHit.distance < uiHit.distance)) {
+            // Priorité aux bornes et câbles s'ils sont devant
+            if (wHit && (!uiHit || wHit.distance <= uiHit.distance) && (!devHit || wHit.distance <= devHit.distance + 0.08)) {
                 tapCandidate = { kind: wHit.kind, id: wHit.id, x: e.clientX, y: e.clientY, t: performance.now() };
                 return;
             }
             tapCandidate = null;
-            if (!uiHit) return;
 
-            const obj = uiHit.obj;
-            if (obj.userData.type === 'button') {
-                controls.enabled = false;
-                obj.userData.trigger();
-                showHudInfo(obj.userData.label, obj.userData.getValueText(), isTouchDevice ? 2200 : 0);
-                setTimeout(() => { controls.enabled = true; }, 100);
-                return;
+            // Priorité aux boutons et potentiomètres
+            if (uiHit && (!devHit || uiHit.distance <= devHit.distance + 0.05)) {
+                const obj = uiHit.obj;
+                if (obj.userData.type === 'button') {
+                    controls.enabled = false;
+                    obj.userData.trigger();
+                    showHudInfo(obj.userData.label, obj.userData.getValueText(), isTouchDevice ? 2200 : 0);
+                    setTimeout(() => { controls.enabled = true; }, 100);
+                    return;
+                }
+
+                if (obj.userData.type === 'knob') {
+                    controls.enabled = false;
+                    activePointerId = e.pointerId;
+                    activeKnobDrag = {
+                        userData: obj.userData,
+                        lastX: e.clientX,
+                        lastY: e.clientY
+                    };
+                    stepAccum = 0;
+                    showHudInfo(obj.userData.label, obj.userData.getValueText());
+                    return;
+                }
             }
 
-            if (obj.userData.type === 'knob') {
-                controls.enabled = false;
-                activePointerId = e.pointerId;
-                activeKnobDrag = {
-                    userData: obj.userData,
-                    lastX: e.clientX,
-                    lastY: e.clientY
-                };
-                stepAccum = 0;
-                showHudInfo(obj.userData.label, obj.userData.getValueText());
+            // Déplacement d'un appareil sur la paillasse
+            if (devHit) {
+                if (raycaster.ray.intersectPlane(benchDragPlane, benchDragIntersect)) {
+                    controls.enabled = false;
+                    activePointerId = e.pointerId;
+                    activeBenchDrag = {
+                        device: devHit.device,
+                        offsetX: devHit.device.group.position.x - benchDragIntersect.x,
+                        offsetZ: devHit.device.group.position.z - benchDragIntersect.z,
+                        moved: false,
+                        startX: e.clientX,
+                        startY: e.clientY
+                    };
+                    setHoveredDevice(devHit.device);
+                    renderer.domElement.style.cursor = 'grabbing';
+                    showHudInfo('Déplacement sur la paillasse', devHit.device.name);
+                }
                 return;
             }
+            return;
         }
 
         function onPointerMove(e) {
+            if (activeBenchDrag && e.pointerId === activePointerId) {
+                updatePointerNDC(e.clientX, e.clientY);
+                raycaster.setFromCamera(pointer, camera);
+                if (raycaster.ray.intersectPlane(benchDragPlane, benchDragIntersect)) {
+                    const dev = activeBenchDrag.device;
+                    const minX = -9.35 + dev.halfX;
+                    const maxX =  9.35 - dev.halfX;
+                    const minZ = -3.95 + dev.halfZ;
+                    const maxZ =  3.35 - dev.halfZ;
+                    const nx = Math.max(minX, Math.min(maxX, benchDragIntersect.x + activeBenchDrag.offsetX));
+                    const nz = Math.max(minZ, Math.min(maxZ, benchDragIntersect.z + activeBenchDrag.offsetZ));
+                    dev.group.position.x = nx;
+                    dev.group.position.z = nz;
+                    if (Math.hypot(e.clientX - activeBenchDrag.startX, e.clientY - activeBenchDrag.startY) > 3) {
+                        activeBenchDrag.moved = true;
+                    }
+                    if (state.wiring.cables.length > 0) {
+                        updateAllCablesGeometry();
+                    }
+                    if (state.wiring.selected) {
+                        updatePreviewLine();
+                    }
+                    showHudInfo(dev.name, `x = ${nx.toFixed(2)} m  •  z = ${nz.toFixed(2)} m`);
+                }
+                return;
+            }
+
             if (activeKnobDrag && e.pointerId === activePointerId) {
                 const dy = activeKnobDrag.lastY - e.clientY;
                 const dx = e.clientX - activeKnobDrag.lastX;
@@ -3482,13 +3695,24 @@
                 return;
             }
 
-            if (uiHit) {
+            const devHit = pickDraggableDevice();
+
+            if (uiHit && (!devHit || uiHit.distance <= devHit.distance + 0.05)) {
+                setHoveredDevice(null);
                 const obj = uiHit.obj;
                 renderer.domElement.style.cursor = obj.userData.type === 'knob' ? 'ns-resize' : 'pointer';
                 showHudInfo(obj.userData.label, obj.userData.getValueText());
                 return;
             }
 
+            if (devHit) {
+                setHoveredDevice(devHit.device);
+                renderer.domElement.style.cursor = 'move';
+                showHudInfo(devHit.device.name, 'Cliquer-glisser pour déplacer sur la paillasse');
+                return;
+            }
+
+            setHoveredDevice(null);
             renderer.domElement.style.cursor = 'grab';
             hideHudInfo();
         }
@@ -3503,6 +3727,20 @@
                     else removeCable(tc.id);
                 }
             }
+            if (activeBenchDrag && (!e || e.pointerId === activePointerId)) {
+                activeBenchDrag = null;
+                activePointerId = null;
+                controls.enabled = true;
+                setHoveredDevice(null);
+                renderer.domElement.style.cursor = 'grab';
+                if (isTouchDevice) {
+                    clearTimeout(hudHideTimer);
+                    hudHideTimer = setTimeout(hideHudInfo, 1500);
+                } else {
+                    hideHudInfo();
+                }
+                return;
+            }
             if (activeKnobDrag && (!e || e.pointerId === activePointerId)) {
                 activeKnobDrag = null;
                 activePointerId = null;
@@ -3511,7 +3749,7 @@
                     clearTimeout(hudHideTimer);
                     hudHideTimer = setTimeout(hideHudInfo, 1800);
                 }
-            } else if (!activeKnobDrag) {
+            } else if (!activeKnobDrag && !activeBenchDrag) {
                 controls.enabled = true;
             }
         }
@@ -3554,8 +3792,8 @@
                     target: new THREE.Vector3(0.0, isPortrait ? 0.85 : 1.0, -0.35)
                 },
                 psu: {
-                    pos: new THREE.Vector3(-4.55, 2.35 * (isPortrait ? 1.12 : 1.0), 3.10 * portraitScale),
-                    target: new THREE.Vector3(-5.55, 0.75, -1.65)
+                    pos: new THREE.Vector3(psuObject.position.x + 1.0, 2.35 * (isPortrait ? 1.12 : 1.0), psuObject.position.z + 4.75 * portraitScale),
+                    target: new THREE.Vector3(psuObject.position.x, 0.75, psuObject.position.z)
                 },
                 circuit: {
                     pos: new THREE.Vector3(-0.35, 3.75 * (isPortrait ? 1.12 : 1.0), 3.25 * portraitScale),
@@ -3567,11 +3805,11 @@
                 },
                 scope: {
                     pos: new THREE.Vector3(
-                        isPortrait ? 5.45 : 4.75,
+                        scopeObject.position.x + (isPortrait ? -0.20 : -0.90),
                         isPortrait ? 1.75 : 1.95,
-                        3.10 * (isPortrait ? Math.min(1.55, 1.0 / Math.sqrt(aspect)) : 1.0)
+                        scopeObject.position.z + 4.50 * (isPortrait ? Math.min(1.55, 1.0 / Math.sqrt(aspect)) : 1.0)
                     ),
-                    target: new THREE.Vector3(5.65, isPortrait ? 1.22 : 1.30, -1.40)
+                    target: new THREE.Vector3(scopeObject.position.x, isPortrait ? 1.22 : 1.30, scopeObject.position.z)
                 }
             };
             return baseViews[view] || baseViews.overview;

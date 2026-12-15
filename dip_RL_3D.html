@@ -59,7 +59,7 @@
                     Banc d'Essai 3D — RL + Diode D <span class="text-sky-400 font-mono-tech text-[10px] sm:text-xs ml-1">Câblage Libre • Y1 • Y2 • GND</span>
                 </h1>
                 <p class="text-[11px] text-slate-400 hidden md:block">
-                    Touchez deux bornes pour câbler (ou glisser un fil) • Clic droit / double-clic fil : supprimer • PWR • K (Espace)
+                    Déplacer un module : cliquer-glisser son boîtier (R/Molette : pivoter) • Câbler : 2 bornes • Clic droit/double-clic fil : supprimer • K (Espace)
                 </p>
             </div>
         </div>
@@ -86,6 +86,9 @@
             </button>
             <button onclick="toggleDiodePresence()" title="Enlever ou remettre la diode de roue libre D pour observer l'étincelle de rupture" class="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-mono-tech font-medium bg-sky-600/30 text-sky-200 border border-sky-500/40 hover:bg-sky-600/50 transition whitespace-nowrap">
                 Diode D (On/Off)
+            </button>
+            <button onclick="resetBenchLayout()" title="Replacer tous les appareils et l'interrupteur K à leur position d'origine sur la paillasse" class="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-mono-tech font-medium bg-indigo-600/30 text-indigo-200 border border-indigo-500/40 hover:bg-indigo-600/50 transition whitespace-nowrap">
+                Réinit. Positions
             </button>
             <button onclick="clearAllWires()" title="Retirer tous les câbles banane" class="px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-mono-tech font-medium bg-rose-600/30 text-rose-200 border border-rose-500/40 hover:bg-rose-600/50 transition whitespace-nowrap">
                 Vider Fils
@@ -169,9 +172,51 @@
             }
         };
 
-        // Registre des bornes électriques 3D interactives et des câbles posés par l'utilisateur
+        // Registre des bornes électriques 3D interactives, câbles et modules déplaçables sur la paillasse
         const terminals = {}; // id -> { id, label, colorHex, mesh, ringMesh, group, isScopeInput, getNormalOffset }
         const userWires = []; // { id, from, to, colorHex, mesh, hitMesh, plugA, plugB }
+        const draggableModules = []; // { id, label, group, halfX, halfZ, defaultPos, defaultRotY, dragHitMesh, outlineMesh }
+
+        function registerDraggableModule({ id, label, group, width, depth, centerY = 0.45 }) {
+            const dragHitMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(width + 0.16, Math.max(0.45, centerY * 2), depth + 0.16),
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            dragHitMesh.position.set(0, centerY, 0);
+            group.add(dragHitMesh);
+
+            const outlineGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(width + 0.14, 0.04, depth + 0.14));
+            const outlineMat = new THREE.LineBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.0
+            });
+            const outlineMesh = new THREE.LineSegments(outlineGeo, outlineMat);
+            outlineMesh.position.set(0, 0.015, 0);
+            group.add(outlineMesh);
+
+            const modRecord = {
+                id,
+                label,
+                group,
+                halfX: width * 0.5,
+                halfZ: depth * 0.5,
+                defaultPos: group.position.clone(),
+                defaultRotY: group.rotation.y,
+                dragHitMesh,
+                outlineMesh
+            };
+
+            dragHitMesh.userData = {
+                type: 'module',
+                modRecord,
+                label: `Module : ${label}`,
+                getValueText: () => 'Cliquer-glisser pour déplacer sur la paillasse (Molette ou R : pivoter)'
+            };
+
+            draggableModules.push(modRecord);
+            return modRecord;
+        }
         let selectedTerminalId = null;
         let wireIdCounter = 1;
 
@@ -1380,6 +1425,14 @@
             return psuGroup;
         }
         const psuObject = createStabilizedPowerSupply();
+        registerDraggableModule({
+            id: 'psu',
+            label: 'Alimentation Stabilisée E',
+            group: psuObject,
+            width: 2.95,
+            depth: 2.02,
+            centerY: 0.82
+        });
 
         function createSwitchKModule() {
             const group = new THREE.Group();
@@ -1583,7 +1636,15 @@
             scene.add(group);
             return group;
         }
-        createSwitchKModule();
+        const switchKObject = createSwitchKModule();
+        registerDraggableModule({
+            id: 'switchK',
+            label: 'Interrupteur K',
+            group: switchKObject,
+            width: 1.82,
+            depth: 1.40,
+            centerY: 0.24
+        });
 
         // =========================================================================
         // 7. OSCILLOSCOPE NUMÉRIQUE 3D DSO-2050 AVEC BORNES Y1, Y2 ET GND
@@ -1989,6 +2050,14 @@
         const scopeObject = createOscilloscope();
         scopeObject.position.set(5.65, 0.04, -0.05 + Z_SHIFT);
         scopeObject.rotation.y = -0.20;
+        registerDraggableModule({
+            id: 'scope',
+            label: 'Oscilloscope Numérique DSO-2050',
+            group: scopeObject,
+            width: 4.45,
+            depth: 2.28,
+            centerY: 1.24
+        });
 
         // =========================================================================
         // 8. COMPOSANTS DU MONTAGE RL + DIODE D (SANS PLATINE CENTRALISÉE)
@@ -2128,7 +2197,15 @@
             scene.add(group);
             return group;
         }
-        createRealInductorModule();
+        const inductorObject = createRealInductorModule();
+        registerDraggableModule({
+            id: 'inductor',
+            label: 'Bobine (L, r)',
+            group: inductorObject,
+            width: 1.92,
+            depth: 1.45,
+            centerY: 0.55
+        });
 
         function createResistorR0Box() {
             const group = new THREE.Group();
@@ -2242,7 +2319,15 @@
             scene.add(group);
             return group;
         }
-        createResistorR0Box();
+        const resistorObject = createResistorR0Box();
+        registerDraggableModule({
+            id: 'resistor',
+            label: 'Boîte de Résistances R₀',
+            group: resistorObject,
+            width: 2.02,
+            depth: 1.45,
+            centerY: 0.46
+        });
 
         function createFreewheelDiodeModule() {
             const rootGroup = new THREE.Group();
@@ -2421,7 +2506,15 @@
             scene.add(rootGroup);
             return rootGroup;
         }
-        createFreewheelDiodeModule();
+        const diodeObject = createFreewheelDiodeModule();
+        registerDraggableModule({
+            id: 'diode',
+            label: 'Module Diode de Roue Libre D',
+            group: diodeObject,
+            width: 1.44,
+            depth: 1.42,
+            centerY: 0.46
+        });
 
         // =========================================================================
         // 9. GESTION DES CÂBLES BANANE 3D À MAIN LIBRE (AJOUT, SUPPRESSION, DRAG)
@@ -2512,6 +2605,63 @@
             return plug;
         }
 
+        function buildWireCurve(termA, termB, wireNumber) {
+            const pA = new THREE.Vector3();
+            const pB = new THREE.Vector3();
+            const qA = new THREE.Quaternion();
+            const qB = new THREE.Quaternion();
+
+            termA.group.getWorldPosition(pA);
+            termB.group.getWorldPosition(pB);
+            termA.group.getWorldQuaternion(qA);
+            termB.group.getWorldQuaternion(qB);
+
+            const dirA = new THREE.Vector3(0, 0, 1).applyQuaternion(qA);
+            const dirB = new THREE.Vector3(0, 0, 1).applyQuaternion(qB);
+
+            const startPt = pA.clone().addScaledVector(dirA, 0.16);
+            const endPt = pB.clone().addScaledVector(dirB, 0.16);
+
+            const dist = startPt.distanceTo(endPt);
+            const sag = Math.min(0.45, Math.max(0.10, dist * 0.12));
+            const jitter = ((wireNumber % 5) - 2) * 0.04;
+
+            const ctrl1 = startPt.clone().addScaledVector(dirA, 0.36);
+            ctrl1.y = Math.max(0.11, ctrl1.y - 0.12);
+
+            const midPt = startPt.clone().lerp(endPt, 0.5);
+            midPt.y = Math.max(0.09, Math.min(startPt.y, endPt.y) - sag);
+            midPt.z += 0.18 + jitter;
+
+            const ctrl2 = endPt.clone().addScaledVector(dirB, 0.36);
+            ctrl2.y = Math.max(0.11, ctrl2.y - 0.12);
+
+            const curve = new THREE.CatmullRomCurve3([startPt, ctrl1, midPt, ctrl2, endPt]);
+            return { pA, qA, pB, qB, curve };
+        }
+
+        function updateAllConnectedWires() {
+            if (userWires.length === 0) return;
+            scene.updateMatrixWorld(true);
+            userWires.forEach(w => {
+                const termA = terminals[w.from];
+                const termB = terminals[w.to];
+                if (!termA || !termB) return;
+
+                const { pA, qA, pB, qB, curve } = buildWireCurve(termA, termB, w.id);
+                w.plugA.position.copy(pA);
+                w.plugA.quaternion.copy(qA);
+                w.plugB.position.copy(pB);
+                w.plugB.quaternion.copy(qB);
+
+                w.tubeMesh.geometry.dispose();
+                w.tubeMesh.geometry = new THREE.TubeGeometry(curve, 52, 0.025, 10, false);
+
+                w.hitMesh.geometry.dispose();
+                w.hitMesh.geometry = new THREE.TubeGeometry(curve, 32, 0.075, 8, false);
+            });
+        }
+
         function addWireConnection(idA, idB, silent = false) {
             if (!idA || !idB || idA === idB) return false;
             if (!terminals[idA] || !terminals[idB]) return false;
@@ -2528,19 +2678,8 @@
             scene.updateMatrixWorld(true);
             const termA = terminals[idA];
             const termB = terminals[idB];
-
-            const pA = new THREE.Vector3();
-            const pB = new THREE.Vector3();
-            const qA = new THREE.Quaternion();
-            const qB = new THREE.Quaternion();
-
-            termA.group.getWorldPosition(pA);
-            termB.group.getWorldPosition(pB);
-            termA.group.getWorldQuaternion(qA);
-            termB.group.getWorldQuaternion(qB);
-
-            const dirA = new THREE.Vector3(0, 0, 1).applyQuaternion(qA);
-            const dirB = new THREE.Vector3(0, 0, 1).applyQuaternion(qB);
+            const wireNum = wireIdCounter++;
+            const { pA, qA, pB, qB, curve } = buildWireCurve(termA, termB, wireNum);
 
             const colorHex = inferWireColor(idA, idB);
 
@@ -2555,24 +2694,6 @@
             plugB.quaternion.copy(qB);
             wireGroup.add(plugB);
 
-            const startPt = pA.clone().addScaledVector(dirA, 0.16);
-            const endPt = pB.clone().addScaledVector(dirB, 0.16);
-
-            const dist = startPt.distanceTo(endPt);
-            const sag = Math.min(0.45, Math.max(0.10, dist * 0.12));
-            const jitter = ((wireIdCounter % 5) - 2) * 0.04;
-
-            const ctrl1 = startPt.clone().addScaledVector(dirA, 0.36);
-            ctrl1.y = Math.max(0.11, ctrl1.y - 0.12);
-
-            const midPt = startPt.clone().lerp(endPt, 0.5);
-            midPt.y = Math.max(0.09, Math.min(startPt.y, endPt.y) - sag);
-            midPt.z += 0.18 + jitter;
-
-            const ctrl2 = endPt.clone().addScaledVector(dirB, 0.36);
-            ctrl2.y = Math.max(0.11, ctrl2.y - 0.12);
-
-            const curve = new THREE.CatmullRomCurve3([startPt, ctrl1, midPt, ctrl2, endPt]);
             const tubeGeo = new THREE.TubeGeometry(curve, 52, 0.025, 10, false);
             const tubeMat = new THREE.MeshStandardMaterial({
                 color: colorHex,
@@ -2589,11 +2710,13 @@
             wireGroup.add(hitMesh);
 
             const wireObj = {
-                id: wireIdCounter++,
+                id: wireNum,
                 from: idA,
                 to: idB,
                 colorHex,
                 group: wireGroup,
+                plugA,
+                plugB,
                 tubeMesh,
                 tubeMat,
                 hitMesh
@@ -2625,6 +2748,15 @@
             wireObj.hitMesh.geometry.dispose();
             recomputeTopologyFromWires();
             showToast(`Fil retiré (${terminals[wireObj.from].label} ↔ ${terminals[wireObj.to].label})`);
+        }
+
+        function resetBenchLayout() {
+            draggableModules.forEach(mod => {
+                mod.group.position.copy(mod.defaultPos);
+                mod.group.rotation.y = mod.defaultRotY;
+            });
+            updateAllConnectedWires();
+            showToast('Tous les modules et l’interrupteur K ont été replacés à leur position initiale');
         }
 
         function clearAllWires() {
@@ -3389,6 +3521,13 @@
         window.addEventListener('keydown', (e) => {
             if (e.code === 'Escape') {
                 cancelWiringSelection();
+            } else if (e.code === 'KeyR' && (activeModuleDrag || hoveredModuleRecord)) {
+                e.preventDefault();
+                const targetMod = activeModuleDrag ? activeModuleDrag.modRecord : hoveredModuleRecord;
+                const stepAngle = e.shiftKey ? -Math.PI / 12 : Math.PI / 12;
+                targetMod.group.rotation.y += stepAngle;
+                updateAllConnectedWires();
+                showHudInfo(`Module : ${targetMod.label}`, `Orientation : ${Math.round((targetMod.group.rotation.y * 180) / Math.PI)}°`);
             } else if (e.code === 'Space') {
                 e.preventDefault();
                 toggleSwitchK();
@@ -3418,16 +3557,19 @@
         });
 
         // =========================================================================
-        // 12. RAYCASTING TACTILE/SOURIS : BORNES BANANE, FILS, BOUTONS & POTENTIOMÈTRES
+        // 12. RAYCASTING TACTILE/SOURIS : DÉPLACEMENT DES MODULES, BORNES, FILS & COMMANDES
         // =========================================================================
         const raycaster = new THREE.Raycaster();
         const pointer = new THREE.Vector2();
         const benchPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.35);
+        const benchSurfacePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.04);
         let activeKnobDrag = null;
+        let activeModuleDrag = null; // { modRecord, offset: Vector3, moved: boolean }
         let draggingWireFromTerminal = null;
         let pendingButtonHit = null;
         let hoveredTerminalId = null;
         let hoveredWireObj = null;
+        let hoveredModuleRecord = null;
         let pointerStartPos = { x: 0, y: 0 };
         let stepAccum = 0;
 
@@ -3442,7 +3584,7 @@
                 if (!state.circuit.diodeEnabled && (t.id === 'diodeA' || t.id === 'diodeM')) return;
                 targets.push(t.hitMesh);
             });
-            // 2. Boutons 3D
+            // 2. Boutons 3D (y compris le levier de l'interrupteur K)
             interactiveButtons.forEach(b => {
                 if (!b.group.visible) return;
                 b.group.traverse(o => {
@@ -3454,6 +3596,10 @@
             // 4. Fils existants (pour suppression au clic droit ou double-clic)
             userWires.forEach(w => {
                 if (w.group.visible) targets.push(w.hitMesh);
+            });
+            // 5. Boîtiers des modules déplaçables sur la paillasse (Alim, Interrupteur K, Bobine, R0, Diode D, Oscillo)
+            draggableModules.forEach(m => {
+                if (m.group.visible) targets.push(m.dragHitMesh);
             });
             return targets;
         }
@@ -3486,6 +3632,24 @@
             return null;
         }
 
+        function getBenchIntersection(clientX, clientY, outVec) {
+            updatePointerNDC(clientX, clientY);
+            raycaster.setFromCamera(pointer, camera);
+            return raycaster.ray.intersectPlane(benchSurfacePlane, outVec);
+        }
+
+        function clampModulePositionOnBench(modRecord, targetX, targetZ) {
+            // Limites de la paillasse ESD : X in [-9.4, 9.4], Z in [-2.95, 3.35]
+            const minX = -9.4 + modRecord.halfX;
+            const maxX = 9.4 - modRecord.halfX;
+            const minZ = -2.95 + modRecord.halfZ;
+            const maxZ = 3.35 - modRecord.halfZ;
+            return {
+                x: Math.max(minX, Math.min(maxX, targetX)),
+                z: Math.max(minZ, Math.min(maxZ, targetZ))
+            };
+        }
+
         function onPointerDown(e) {
             pointerStartPos = { x: e.clientX, y: e.clientY };
             const hitData = findInteractiveHit(e.clientX, e.clientY);
@@ -3507,6 +3671,23 @@
 
             if (hitData && hitData.type === 'button') {
                 pendingButtonHit = hitData;
+                // Si c'est l'interrupteur K, préparer aussi le déplacement si l'utilisateur glisse le boîtier
+                if (hitData.label && hitData.label.startsWith('Interrupteur K')) {
+                    const hitPt = new THREE.Vector3();
+                    if (getBenchIntersection(e.clientX, e.clientY, hitPt)) {
+                        activeModuleDrag = {
+                            modRecord: switchKObject ? draggableModules.find(m => m.id === 'switchK') : null,
+                            offset: new THREE.Vector3(
+                                switchKObject.position.x - hitPt.x,
+                                0,
+                                switchKObject.position.z - hitPt.z
+                            ),
+                            moved: false,
+                            fromSwitchButton: true
+                        };
+                        controls.enabled = false;
+                    }
+                }
                 showHudInfo(hitData.label, hitData.getValueText());
                 return;
             }
@@ -3519,9 +3700,23 @@
                 return;
             }
 
-            // Clic dans le vide annule une sélection de borne en cours
-            if (selectedTerminalId && (!hitData || hitData.type !== 'terminal')) {
-                // On laisse le mouvement caméra fonctionner si l'utilisateur fait pivoter la scène
+            if (hitData && hitData.type === 'module' && e.button === 0) {
+                const hitPt = new THREE.Vector3();
+                if (getBenchIntersection(e.clientX, e.clientY, hitPt)) {
+                    controls.enabled = false;
+                    const mod = hitData.modRecord;
+                    activeModuleDrag = {
+                        modRecord: mod,
+                        offset: new THREE.Vector3(mod.group.position.x - hitPt.x, 0, mod.group.position.z - hitPt.z),
+                        moved: false,
+                        fromSwitchButton: false
+                    };
+                    mod.outlineMesh.material.color.setHex(0xfacc15);
+                    mod.outlineMesh.material.opacity = 0.95;
+                    renderer.domElement.style.cursor = 'grabbing';
+                    showHudInfo(hitData.label, 'Glisser sur la paillasse • R ou Molette : pivoter');
+                }
+                return;
             }
         }
 
@@ -3541,6 +3736,37 @@
                     const intersectPt = new THREE.Vector3();
                     if (raycaster.ray.intersectPlane(benchPlane, intersectPt)) {
                         updatePreviewWireToPoint(intersectPt);
+                    }
+                }
+                return;
+            }
+
+            if (activeModuleDrag && activeModuleDrag.modRecord) {
+                const dist = Math.hypot(e.clientX - pointerStartPos.x, e.clientY - pointerStartPos.y);
+                if (dist > 6) {
+                    activeModuleDrag.moved = true;
+                    // Si on a commencé sur le bouton/levier de K mais qu'on glisse, on annule le clic de bascule et on déplace K
+                    if (activeModuleDrag.fromSwitchButton) {
+                        pendingButtonHit = null;
+                    }
+                    const hitPt = new THREE.Vector3();
+                    if (getBenchIntersection(e.clientX, e.clientY, hitPt)) {
+                        const mod = activeModuleDrag.modRecord;
+                        const clamped = clampModulePositionOnBench(
+                            mod,
+                            hitPt.x + activeModuleDrag.offset.x,
+                            hitPt.z + activeModuleDrag.offset.z
+                        );
+                        mod.group.position.x = clamped.x;
+                        mod.group.position.z = clamped.z;
+                        mod.outlineMesh.material.color.setHex(0xfacc15);
+                        mod.outlineMesh.material.opacity = 0.95;
+                        updateAllConnectedWires();
+                        renderer.domElement.style.cursor = 'grabbing';
+                        showHudInfo(
+                            `Déplacement : ${mod.label}`,
+                            `X = ${clamped.x.toFixed(2)} m • Z = ${clamped.z.toFixed(2)} m (R / Molette : pivoter)`
+                        );
                     }
                 }
                 return;
@@ -3574,12 +3800,16 @@
             if (e.pointerType === 'mouse') {
                 const hitData = findInteractiveHit(e.clientX, e.clientY);
 
-                // Réinitialiser la surbrillance précédente des bornes et fils
+                // Réinitialiser la surbrillance précédente des bornes, fils et modules
                 hoveredTerminalId = null;
                 if (hoveredWireObj) {
                     hoveredWireObj.tubeMat.emissive.setHex(0x000000);
                     hoveredWireObj.tubeMat.emissiveIntensity = 0;
                     hoveredWireObj = null;
+                }
+                if (hoveredModuleRecord && (!hitData || hitData.type !== 'module' || hitData.modRecord !== hoveredModuleRecord)) {
+                    hoveredModuleRecord.outlineMesh.material.opacity = 0.0;
+                    hoveredModuleRecord = null;
                 }
 
                 if (selectedTerminalId) {
@@ -3602,6 +3832,11 @@
                         renderer.domElement.style.cursor = 'pointer';
                     } else if (hitData.type === 'knob') {
                         renderer.domElement.style.cursor = 'ns-resize';
+                    } else if (hitData.type === 'module') {
+                        hoveredModuleRecord = hitData.modRecord;
+                        hoveredModuleRecord.outlineMesh.material.color.setHex(0x38bdf8);
+                        hoveredModuleRecord.outlineMesh.material.opacity = 0.65;
+                        renderer.domElement.style.cursor = 'move';
                     } else {
                         renderer.domElement.style.cursor = 'pointer';
                     }
@@ -3629,6 +3864,24 @@
                 }
                 hoveredTerminalId = null;
                 return;
+            }
+
+            if (activeModuleDrag) {
+                const mod = activeModuleDrag.modRecord;
+                const wasMoved = activeModuleDrag.moved;
+                if (mod) {
+                    mod.outlineMesh.material.opacity = (hoveredModuleRecord === mod) ? 0.65 : 0.0;
+                    mod.outlineMesh.material.color.setHex(0x38bdf8);
+                }
+                activeModuleDrag = null;
+                controls.enabled = true;
+                renderer.domElement.style.cursor = 'grab';
+                if (wasMoved) {
+                    pendingButtonHit = null;
+                    clearTimeout(onPointerUp._hudTimer);
+                    onPointerUp._hudTimer = setTimeout(hideHudInfo, 1800);
+                    return;
+                }
             }
 
             if (pendingButtonHit) {
@@ -3671,6 +3924,19 @@
                 const dir = e.deltaY < 0 ? 1 : -1;
                 hitData.onChange(hitData.stepMode ? dir : dir * 2.2);
                 showHudInfo(hitData.label, hitData.getValueText());
+                return;
+            }
+            if (hitData && (hitData.type === 'module' || (hitData.type === 'button' && hitData.label && hitData.label.startsWith('Interrupteur K')))) {
+                e.preventDefault();
+                const mod = hitData.type === 'module'
+                    ? hitData.modRecord
+                    : draggableModules.find(m => m.id === 'switchK');
+                if (mod) {
+                    const dir = e.deltaY < 0 ? 1 : -1;
+                    mod.group.rotation.y += dir * (Math.PI / 18);
+                    updateAllConnectedWires();
+                    showHudInfo(`Module : ${mod.label}`, `Orientation : ${Math.round((mod.group.rotation.y * 180) / Math.PI)}°`);
+                }
             }
         }
 

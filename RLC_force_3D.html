@@ -97,7 +97,7 @@
         <!-- Aide discrète en bas -->
         <div class="fixed bottom-2 left-1/2 -translate-x-1/2 z-10 pointer-events-none w-max max-w-[95vw]">
             <div class="bg-slate-900/75 backdrop-blur-sm border border-slate-800 px-3 py-1 rounded-full text-[10px] sm:text-xs text-slate-400 truncate">
-                Boutons 3D : clic / glisser haut-bas / molette • Câbler : clic sur une borne puis sur une autre • Clic droit / 2 doigts : caméra
+                Déplacer éléments : cliquer-glisser sur un appareil • Boutons/potentiomètres : clic / glisser / molette • Câbler : clic entre deux bornes
             </div>
         </div>
     </div>
@@ -224,6 +224,19 @@
         const MAQUETTE_POS = new THREE.Vector3(-0.55, 0.04, 2.72);
         let maquetteGroup = null;
 
+        const BENCH_BOUNDS = { minX: -10.2, maxX: 10.2, minZ: -3.2, maxZ: 4.1 };
+        const draggableBenchItems = [];
+
+        function registerDraggableBenchItem(group, label, halfW, halfD, terminalIds = []) {
+            group.userData.draggableBench = {
+                label,
+                halfW,
+                halfD,
+                terminalIds
+            };
+            draggableBenchItems.push(group);
+        }
+
         function createLabBench() {
             const benchGroup = new THREE.Group();
 
@@ -329,9 +342,14 @@
             maquetteGroup.add(schematicDecal);
 
             benchGroup.add(maquetteGroup);
+            registerDraggableBenchItem(maquetteGroup, 'Maquette Schéma RLC', MAQUETTE_WIDTH / 2, MAQUETTE_DEPTH / 2, []);
             scene.add(benchGroup);
         }
         createLabBench();
+
+        // ============================================================================
+        // SYSTÈME DE DÉPLACEMENT DES ÉLÉMENTS SUR LA PAILLASSE (CLIQUER-GLISSER)
+        // ============================================================================
         // ============================================================================
         // 3. ÉTAT GLOBAL DE LA SIMULATION & CONSTANTES PHYSIQUES
         // ============================================================================
@@ -1613,6 +1631,7 @@
             gbfGroup.add(gbfGndSock);
             gbfMeshes.gndSock = gbfGndSock;
 
+            registerDraggableBenchItem(gbfGroup, 'GBF-3020', width / 2, depth / 2, ['gbfOut', 'gbfGnd']);
             scene.add(gbfGroup);
             return gbfGroup;
         }
@@ -2049,6 +2068,7 @@
             scopeGroup.add(bncCh2);
             scopeMeshes.bncCh2 = bncCh2;
 
+            registerDraggableBenchItem(scopeGroup, 'Oscilloscope DSO-2050', width / 2, depth / 2, ['ch1', 'ch2', 'scopeGnd', 'scopeGnd2']);
             scene.add(scopeGroup);
             return scopeGroup;
         }
@@ -2165,6 +2185,7 @@
             group.add(sockOut);
             sockets.rOut = sockOut;
 
+            registerDraggableBenchItem(group, 'Boîte de Résistances (R)', 2.15 / 2, 1.35 / 2, ['rIn', 'rOut']);
             scene.add(group);
             return group;
         }
@@ -2284,6 +2305,7 @@
             group.add(sockOut);
             sockets.lOut = sockOut;
 
+            registerDraggableBenchItem(group, 'Bobine (L, rL)', 1.55 / 2, 1.25 / 2, ['lIn', 'lOut']);
             scene.add(group);
             return group;
         }
@@ -2386,6 +2408,7 @@
             group.add(sockGnd);
             sockets.cGnd = sockGnd;
 
+            registerDraggableBenchItem(group, 'Boîte de Capacités (C)', 1.75 / 2, 1.35 / 2, ['cIn', 'cOut']);
             scene.add(group);
             return group;
         }
@@ -2415,7 +2438,8 @@
             leftSocketColor = 0xef4444,
             rightSocketColor = 0x0f172a,
             leftSocketLabel = 'COM',
-            rightSocketLabel = 'V / A'
+            rightSocketLabel = 'V / A',
+            terminalIds = []
         }) {
             const group = new THREE.Group();
             group.position.copy(position);
@@ -2467,6 +2491,7 @@
             sockRight.position.set(0.42, -0.44, d / 2 + 0.055);
             bodyGroup.add(sockRight);
 
+            registerDraggableBenchItem(group, titleText, w / 2, d / 2, terminalIds);
             scene.add(group);
 
             function renderMeter(mainValueStr, unitStr, detailLine) {
@@ -2526,7 +2551,8 @@
             leftSocketColor: 0x0f172a,
             rightSocketColor: 0x10b981,
             leftSocketLabel: 'COM',
-            rightSocketLabel: 'mA / A'
+            rightSocketLabel: 'mA / A',
+            terminalIds: ['ampIn', 'ampCom']
         });
         sockets.ampCom = ammeterObj.sockLeft;
         sockets.ampIn = ammeterObj.sockRight;
@@ -2542,7 +2568,8 @@
             leftSocketColor: 0xef4444,
             rightSocketColor: 0x0f172a,
             leftSocketLabel: 'V',
-            rightSocketLabel: 'COM'
+            rightSocketLabel: 'COM',
+            terminalIds: ['v1Pos', 'v1Com']
         });
         sockets.v1Pos = voltmeter1Obj.sockLeft;
         sockets.v1Com = voltmeter1Obj.sockRight;
@@ -2558,7 +2585,8 @@
             leftSocketColor: 0x22d3ee,
             rightSocketColor: 0x0f172a,
             leftSocketLabel: 'V+',
-            rightSocketLabel: 'COM'
+            rightSocketLabel: 'COM',
+            terminalIds: ['v2Pos', 'v2Com']
         });
         sockets.v2Pos = voltmeter2Obj.sockLeft;
         sockets.v2Com = voltmeter2Obj.sockRight;
@@ -2675,25 +2703,22 @@
             return { pos, nrm };
         }
 
+        function positionPlug(mesh, frame, bnc) {
+            const len = bnc ? 0.20 : 0.12;
+            mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), frame.nrm);
+            mesh.position.copy(frame.pos).addScaledVector(frame.nrm, (bnc ? 0.04 : 0.03) + len / 2);
+        }
+
         function makePlug(frame, bnc, mat) {
             const len = bnc ? 0.20 : 0.12;
             const rad = bnc ? 0.085 : 0.045;
             const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, len, 14), mat);
-            mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), frame.nrm);
-            mesh.position.copy(frame.pos).addScaledVector(frame.nrm, (bnc ? 0.04 : 0.03) + len / 2);
+            positionPlug(mesh, frame, bnc);
             mesh.castShadow = true;
             return mesh;
         }
 
-        function pickCableColor(a, b) {
-            const sel = state.wiring.colorIndex;
-            if (sel >= 0) return CABLE_PALETTE[sel].hex;
-            if (GROUND_TERMINALS.includes(a) || GROUND_TERMINALS.includes(b)) return CABLE_PALETTE[1].hex;
-            const idx = AUTO_COLOR_ORDER[cableColorCounter++ % AUTO_COLOR_ORDER.length];
-            return CABLE_PALETTE[idx].hex;
-        }
-
-        function buildCableObject(id, a, b, colorHex, lane) {
+        function computeCableCurve(a, b, lane) {
             const A = terminalFrame(a), B = terminalFrame(b);
             const ta = terminals[a], tb = terminals[b];
             const lenA = ta.bnc ? 0.25 : 0.15;
@@ -2709,6 +2734,19 @@
             mid.z += 0.25 + 0.10 * lane + Math.min(1.0, dist * 0.04);
 
             const curve = new THREE.CatmullRomCurve3([p0, p1, mid, q1, q0], false, 'centripetal');
+            return { curve, A, B, ta, tb };
+        }
+
+        function pickCableColor(a, b) {
+            const sel = state.wiring.colorIndex;
+            if (sel >= 0) return CABLE_PALETTE[sel].hex;
+            if (GROUND_TERMINALS.includes(a) || GROUND_TERMINALS.includes(b)) return CABLE_PALETTE[1].hex;
+            const idx = AUTO_COLOR_ORDER[cableColorCounter++ % AUTO_COLOR_ORDER.length];
+            return CABLE_PALETTE[idx].hex;
+        }
+
+        function buildCableObject(id, a, b, colorHex, lane) {
+            const { curve, A, B, ta, tb } = computeCableCurve(a, b, lane);
             const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.45, metalness: 0.1 });
 
             const group = new THREE.Group();
@@ -2725,11 +2763,40 @@
             hit.userData.cableId = id;
             group.add(hit);
 
-            group.add(makePlug(A, ta.bnc, mat));
-            group.add(makePlug(B, tb.bnc, mat));
+            const plugA = makePlug(A, ta.bnc, mat);
+            const plugB = makePlug(B, tb.bnc, mat);
+            group.add(plugA);
+            group.add(plugB);
 
             scene.add(group);
-            return { group, hit, mat };
+            return { group, tube, hit, plugA, plugB, mat, lane };
+        }
+
+        function updateSingleCableGeometry(cable) {
+            const obj = cableObjects[cable.id];
+            if (!obj) return;
+            const { curve, A, B, ta, tb } = computeCableCurve(cable.a, cable.b, obj.lane);
+
+            obj.tube.geometry.dispose();
+            obj.tube.geometry = new THREE.TubeGeometry(curve, 72, 0.024, 8, false);
+
+            const midPts = [];
+            for (let i = 0; i <= 14; i++) midPts.push(curve.getPoint(0.2 + 0.6 * i / 14));
+            obj.hit.geometry.dispose();
+            obj.hit.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(midPts), 28, 0.055, 6, false);
+
+            positionPlug(obj.plugA, A, ta.bnc);
+            positionPlug(obj.plugB, B, tb.bnc);
+        }
+
+        function updateCablesForTerminals(terminalIds) {
+            if (!terminalIds || terminalIds.length === 0) return;
+            const set = new Set(terminalIds);
+            state.wiring.cables.forEach(c => {
+                if (set.has(c.a) || set.has(c.b)) {
+                    updateSingleCableGeometry(c);
+                }
+            });
         }
 
         function addCable(a, b, colorHex = null, silent = false) {
@@ -3974,6 +4041,10 @@
         const raycaster = new THREE.Raycaster();
         const pointer = new THREE.Vector2();
         let activeKnobDrag = null;
+        let activeBenchDrag = null;
+        const benchDragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.04);
+        const benchDragIntersect = new THREE.Vector3();
+
         let stepAccum = 0;
         let hudHideTimer = null;
         const hudTooltip = document.getElementById('hud-tooltip');
@@ -3985,6 +4056,29 @@
             interactiveButtons.forEach(b => b.group.traverse(o => { if (o.isMesh) targets.push(o); }));
             interactiveKnobs.forEach(k => k.group.traverse(o => { if (o.isMesh) targets.push(o); }));
             return targets;
+        }
+
+        function getDraggableHitTargets() {
+            const targets = [];
+            draggableBenchItems.forEach(grp => {
+                if (!grp.visible) return;
+                grp.traverse(o => {
+                    if (o.isMesh && o.material && o.material.visible !== false) {
+                        targets.push(o);
+                    }
+                });
+            });
+            return targets;
+        }
+
+        function pickDraggableItem() {
+            const hits = raycaster.intersectObjects(getDraggableHitTargets(), false);
+            for (const hit of hits) {
+                let obj = hit.object;
+                while (obj && !obj.userData.draggableBench) obj = obj.parent;
+                if (obj) return { group: obj, distance: hit.distance, point: hit.point };
+            }
+            return null;
         }
 
         function updatePointerNDC(clientX, clientY) {
@@ -4000,7 +4094,7 @@
             clearTimeout(hudHideTimer);
             if (autoHideMs > 0) {
                 hudHideTimer = setTimeout(() => {
-                    if (!activeKnobDrag) hudTooltip.style.opacity = '0';
+                    if (!activeKnobDrag && !activeBenchDrag) hudTooltip.style.opacity = '0';
                 }, autoHideMs);
             }
         }
@@ -4045,26 +4139,43 @@
                 return;
             }
             tapCandidate = null;
-            if (!uiHit) return;
 
-            const obj = uiHit.obj;
-            if (obj.userData.type === 'button') {
-                controls.enabled = false;
-                obj.userData.trigger();
-                showHudInfo(obj.userData.label, obj.userData.getValueText(), 1800);
-                setTimeout(() => { controls.enabled = true; }, 120);
-                return;
+            if (uiHit) {
+                const obj = uiHit.obj;
+                if (obj.userData.type === 'button') {
+                    controls.enabled = false;
+                    obj.userData.trigger();
+                    showHudInfo(obj.userData.label, obj.userData.getValueText(), 1800);
+                    setTimeout(() => { controls.enabled = true; }, 120);
+                    return;
+                }
+
+                if (obj.userData.type === 'knob') {
+                    controls.enabled = false;
+                    activeKnobDrag = {
+                        userData: obj.userData,
+                        lastX: e.clientX,
+                        lastY: e.clientY
+                    };
+                    stepAccum = 0;
+                    showHudInfo(obj.userData.label, obj.userData.getValueText());
+                    return;
+                }
             }
 
-            if (obj.userData.type === 'knob') {
+            // Déplacement d'un appareil / dipôle / maquette sur le plan de la paillasse
+            const dragHit = pickDraggableItem();
+            if (dragHit && raycaster.ray.intersectPlane(benchDragPlane, benchDragIntersect)) {
                 controls.enabled = false;
-                activeKnobDrag = {
-                    userData: obj.userData,
-                    lastX: e.clientX,
-                    lastY: e.clientY
+                camAnim = null;
+                activeBenchDrag = {
+                    group: dragHit.group,
+                    offsetX: dragHit.group.position.x - benchDragIntersect.x,
+                    offsetZ: dragHit.group.position.z - benchDragIntersect.z
                 };
-                stepAccum = 0;
-                showHudInfo(obj.userData.label, obj.userData.getValueText());
+                renderer.domElement.style.cursor = 'grabbing';
+                const info = dragHit.group.userData.draggableBench;
+                showHudInfo('Déplacement sur paillasse', info.label);
                 return;
             }
         }
@@ -4091,6 +4202,29 @@
                     activeKnobDrag.userData.onChange(delta * sens);
                 }
                 showHudInfo(activeKnobDrag.userData.label, activeKnobDrag.userData.getValueText());
+                return;
+            }
+
+            if (activeBenchDrag) {
+                updatePointerNDC(e.clientX, e.clientY);
+                raycaster.setFromCamera(pointer, camera);
+                if (raycaster.ray.intersectPlane(benchDragPlane, benchDragIntersect)) {
+                    const grp = activeBenchDrag.group;
+                    const info = grp.userData.draggableBench;
+                    const minX = BENCH_BOUNDS.minX + info.halfW;
+                    const maxX = BENCH_BOUNDS.maxX - info.halfW;
+                    const minZ = BENCH_BOUNDS.minZ + info.halfD;
+                    const maxZ = BENCH_BOUNDS.maxZ - info.halfD;
+
+                    const nx = Math.max(minX, Math.min(maxX, benchDragIntersect.x + activeBenchDrag.offsetX));
+                    const nz = Math.max(minZ, Math.min(maxZ, benchDragIntersect.z + activeBenchDrag.offsetZ));
+
+                    grp.position.x = nx;
+                    grp.position.z = nz;
+                    grp.updateMatrixWorld(true);
+                    updateCablesForTerminals(info.terminalIds);
+                    showHudInfo('Déplacement sur paillasse', `${info.label} (X=${nx.toFixed(2)} m, Z=${nz.toFixed(2)} m)`);
+                }
                 return;
             }
 
@@ -4131,6 +4265,14 @@
                 return;
             }
 
+            const dragHover = pickDraggableItem();
+            if (dragHover) {
+                renderer.domElement.style.cursor = 'move';
+                const info = dragHover.group.userData.draggableBench;
+                showHudInfo(info.label, 'Cliquer-glisser pour déplacer sur la paillasse');
+                return;
+            }
+
             renderer.domElement.style.cursor = 'grab';
             hideHudInfo();
         }
@@ -4151,6 +4293,14 @@
                 hudHideTimer = setTimeout(() => {
                     hudTooltip.style.opacity = '0';
                 }, 1400);
+            }
+            if (activeBenchDrag) {
+                activeBenchDrag = null;
+                controls.enabled = true;
+                renderer.domElement.style.cursor = 'grab';
+                hudHideTimer = setTimeout(() => {
+                    hudTooltip.style.opacity = '0';
+                }, 1200);
             }
         }
 
@@ -4188,13 +4338,18 @@
         function getViewPreset(view) {
             const mobile = isMobileViewport();
             const zScale = mobile ? 1.38 : 1.0;
+            const gbfPos = gbfObject.position;
+            const indPos = inductorGroup.position;
+            const mqPos = maquetteGroup.position;
+            const scPos = scopeObject.position;
+
             const presets = {
                 overview: { pos: new THREE.Vector3(0.0, mobile ? 7.4 : 5.8, mobile ? 16.8 : 12.6), target: new THREE.Vector3(0.0, 0.9, 0.35) },
-                gbf:      { pos: new THREE.Vector3(-6.15, 1.55, 3.65 * zScale), target: new THREE.Vector3(-7.15, 0.85, -0.35) },
-                rlc:      { pos: new THREE.Vector3(-0.65, mobile ? 4.8 : 3.9, 4.15 * zScale), target: new THREE.Vector3(-0.65, 0.45, -0.65) },
-                schema:   { pos: new THREE.Vector3(-0.55, mobile ? 4.1 : 3.1, 4.75 * zScale), target: new THREE.Vector3(-0.55, 0.05, 3.10) },
+                gbf:      { pos: new THREE.Vector3(gbfPos.x + 1.0, 1.55, gbfPos.z + 4.0 * zScale), target: new THREE.Vector3(gbfPos.x, 0.85, gbfPos.z) },
+                rlc:      { pos: new THREE.Vector3(indPos.x, mobile ? 4.8 : 3.9, indPos.z + 4.95 * zScale), target: new THREE.Vector3(indPos.x, 0.45, indPos.z + 0.15) },
+                schema:   { pos: new THREE.Vector3(mqPos.x, mobile ? 4.1 : 3.1, mqPos.z + 2.03 * zScale), target: new THREE.Vector3(mqPos.x, 0.05, mqPos.z + 0.38) },
                 meters:   { pos: new THREE.Vector3(-0.15, mobile ? 3.2 : 2.35, 5.75 * zScale), target: new THREE.Vector3(-0.15, 0.65, 1.15) },
-                scope:    { pos: new THREE.Vector3(6.15, 2.05, 4.35 * zScale), target: new THREE.Vector3(7.15, 1.30, -0.45) }
+                scope:    { pos: new THREE.Vector3(scPos.x - 1.0, 2.05, scPos.z + 4.8 * zScale), target: new THREE.Vector3(scPos.x, 1.30, scPos.z) }
             };
             return presets[view] || null;
         }
@@ -4262,7 +4417,7 @@
             renderer.render(scene, camera);
         }
 
-        window.onload = function () {
+        function startSimulation() {
             if (isMobileViewport()) {
                 const p = getViewPreset('overview');
                 if (p) {
@@ -4271,7 +4426,13 @@
                 }
             }
             requestAnimationFrame(animate);
-        };
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', startSimulation);
+        } else {
+            startSimulation();
+        }
     </script>
 </body>
 </html>
