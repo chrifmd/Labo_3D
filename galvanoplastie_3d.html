@@ -484,11 +484,11 @@
       });
     }
 
-    // 1. Bottles on Shelf: CuSO4 and Graphite colloidal
+    // 1. Bottles on Shelf: CuSO4, AgNO3 and Graphite colloidal
     [
       { key: "CuSO4", x: -1.1, color: 0x0284c7, label: "CuSO₄", actionLabel: "Verser CuSO₄ dans le bécher" },
       { key: "AgNO3", x: 0.0, color: 0x94a3b8, label: "AgNO₃", actionLabel: "Verser AgNO₃ dans le bécher" },
-      { key: "Graphite", x: 1.1, color: 0x1f2937, label: "Graphite", actionLabel: "Enduire le moule de graphite" }
+      { key: "Graphite", x: 1.1, color: 0x1f2937, label: "Graphite", actionLabel: "Enduire le moule actif de graphite" }
     ].forEach(b => {
       const g = new THREE.Group();
       g.position.set(b.x, 3.01, -2.5);
@@ -668,11 +668,11 @@
     const genNegTerm = createTerminal("gen_neg", "Générateur (−)", 0x111827, new THREE.Vector3(0.62, 0.32, 0.64), genGroup);
     genNegTerm.rotation.x = Math.PI / 2;
 
-    // 5. Realistic handheld digital multimeter (rubber holster, LCD, rotary dial, jacks, kickstand)
+    // 5. Realistic handheld digital multimeter
     const MM = { W: 1.0, H: 1.85, D: 0.40, TILT: -0.28 };
-    const MM_ZP = 0.13;                       // front of the printed front plate (body-local z)
-    const MM_DIAL_Y = -0.17;                  // rotary dial centre (body-local y)
-    const MM_JACK_Y = -0.71;                  // jack row (body-local y)
+    const MM_ZP = 0.13;
+    const MM_DIAL_Y = -0.17;
+    const MM_JACK_Y = -0.71;
     const mmAniso = renderer.capabilities.getMaxAnisotropy();
 
     const ammGroup = new THREE.Group();
@@ -681,14 +681,12 @@
     ammGroup.scale.setScalar(0.82);
     scene.add(ammGroup);
 
-    // Body rests on its bottom-back edge, leaning back on a kickstand
     const mmCy = (MM.H / 2) * Math.cos(MM.TILT) - (MM.D / 2) * Math.sin(MM.TILT);
     const ammCase = new THREE.Group();
     ammCase.position.y = mmCy;
     ammCase.rotation.x = MM.TILT;
     ammGroup.add(ammCase);
 
-    // ---- geometry helpers -------------------------------------------------
     function mmRoundRect(path, w, h, r) {
       const x = -w / 2, y = -h / 2;
       path.moveTo(x + r, y);
@@ -702,7 +700,6 @@
       path.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5, false);
       return path;
     }
-    // Rounded, bevelled slab whose FRONT face sits at local z = 0
     function mmSlab(w, h, r, depth, bevel, mat, hole) {
       const shape = mmRoundRect(new THREE.Shape(), w, h, r);
       if (hole) shape.holes.push(mmRoundRect(new THREE.Path(), hole.w, hole.h, hole.r));
@@ -733,7 +730,6 @@
       return t;
     }
 
-    // ---- rubber holster (yellow) + inner body --------------------------------
     const mmRubberMat = new THREE.MeshStandardMaterial({
       color: 0xf5c20c, roughness: 0.62, metalness: 0.0, bumpMap: mmGrainTexture(), bumpScale: 2
     });
@@ -748,7 +744,6 @@
     mmInnerBody.position.z = -0.04;
     ammCase.add(mmInnerBody);
 
-    // ---- printed front plate (dial markings, labels, jack circles) -------------
     function mmBuildPlate() {
       const cv = document.createElement("canvas");
       cv.width = 840; cv.height = 1680;
@@ -767,7 +762,6 @@
         c.fillRect(Math.random() * 840, Math.random() * 1680, 2, 2);
       }
 
-      // header
       c.textBaseline = "middle";
       c.textAlign = "left";
       c.fillStyle = "#e5e7eb";
@@ -780,7 +774,6 @@
       c.fillStyle = "#facc15";
       c.fillRect(X(-0.37), Y(0.756), 740, 4);
 
-      // button labels
       const btnLabels = ["HOLD", "RANGE", "MIN MAX", "REL"];
       const btnX = [-0.285, -0.095, 0.095, 0.285];
       c.textAlign = "center";
@@ -790,7 +783,6 @@
         c.fillText(t, X(btnX[i]), Y(0.285));
       });
 
-      // rotary dial markings
       const cx = X(0), cy = Y(MM_DIAL_Y);
       const rg = c.createRadialGradient(cx, cy, 190, cx, cy, 335);
       rg.addColorStop(0, "#222a33");
@@ -842,7 +834,6 @@
         }
       });
 
-      // jack labels + printed circles
       const jx = [-0.30, -0.10, 0.10, 0.30];
       const jl = ["10A", "mA", "COM", "VΩ"];
       c.textAlign = "center";
@@ -865,7 +856,6 @@
     mmPlate.position.z = MM_ZP;
     ammCase.add(mmPlate);
 
-    // ---- LCD (bezel, 7-segment canvas, specular glass) --------------------------
     const mmBezel = mmSlab(0.74, 0.38, 0.045, 0.012, 0.008,
       new THREE.MeshStandardMaterial({ color: 0x0b0f14, roughness: 0.4, metalness: 0.2 }));
     mmBezel.position.set(0, 0.54, MM_ZP + 0.03);
@@ -932,7 +922,6 @@
 
       const c = mmLcd;
       const INK = "#141a12";
-      // glass background + vignette
       const g = c.createLinearGradient(0, 0, 0, 300);
       g.addColorStop(0, "#bcc6b0"); g.addColorStop(1, "#cdd5c2");
       c.globalAlpha = 1;
@@ -944,7 +933,6 @@
       c.fillStyle = INK;
       c.textBaseline = "middle";
 
-      // annunciators (ghosted when inactive)
       const ann = (txt, x, on) => {
         c.globalAlpha = on ? 0.88 : 0.09;
         c.font = "bold 24px Arial, Helvetica, sans-serif";
@@ -957,14 +945,12 @@
       ann("REL", 262, false);
       ann("MAX", 326, false);
       ann("MIN", 392, false);
-      // battery
       c.globalAlpha = 0.85;
       c.strokeStyle = INK; c.lineWidth = 3;
       c.strokeRect(588, 24, 42, 22);
       c.fillRect(631, 31, 5, 8);
       for (let i = 0; i < 3; i++) c.fillRect(593 + i * 12, 29, 9, 12);
 
-      // 7-segment digits (italic slant)
       const DW = 82, DH = 150, DT = 17, DY = 66, DX0 = 120, DSTEP = 100;
       c.save();
       const yc = DY + DH / 2;
@@ -981,13 +967,11 @@
       }
       c.restore();
 
-      // unit
       c.globalAlpha = 0.9;
       c.font = "bold 62px Arial, Helvetica, sans-serif";
       c.textAlign = "left";
       c.fillText("mA", 530, DY + DH - 30);
 
-      // analogue bar graph (0 – 1600 mA, 40 segments)
       const SEGS = 40, BX = 40, BW = 580, STEP = BW / SEGS;
       const lit = Math.min(SEGS, Math.round(val / 1600 * SEGS));
       for (let i = 0; i < SEGS; i++) {
@@ -1008,7 +992,6 @@
     }
     drawAmmScreen();
 
-    // ---- soft keys ----------------------------------------------------------------
     [-0.285, -0.095, 0.095, 0.285].forEach((x, i) => {
       const b = mmSlab(0.15, 0.075, 0.03, 0.012, 0.01,
         new THREE.MeshStandardMaterial({ color: i === 0 ? 0xf5c20c : 0x4b5563, roughness: 0.5, metalness: 0.05 }));
@@ -1016,7 +999,6 @@
       ammCase.add(b);
     });
 
-    // ---- rotary dial -----------------------------------------------------------------
     const mmDialBase = new THREE.Mesh(
       new THREE.CylinderGeometry(0.215, 0.225, 0.02, 48),
       new THREE.MeshStandardMaterial({ color: 0x0f141a, roughness: 0.5 })
@@ -1033,7 +1015,7 @@
 
     const mmKnob = new THREE.Group();
     mmKnob.position.set(0, MM_DIAL_Y, MM_ZP + 0.02);
-    mmKnob.rotation.z = -60 * Math.PI / 180;           // pointing at "mA"
+    mmKnob.rotation.z = -60 * Math.PI / 180;
     ammCase.add(mmKnob);
 
     const mmKnobShape = new THREE.Shape();
@@ -1077,7 +1059,6 @@
     mmPtr.position.z = 0.0705;
     mmKnob.add(mmPtr);
 
-    // ---- input jacks (mA / COM are the real, wire-able terminals) ------------------------
     const MM_JACK_X = [-0.30, -0.10, 0.10, 0.30];
     function mmDecoJack(x, ringColor) {
       const g = new THREE.Group();
@@ -1105,8 +1086,8 @@
       g.add(contact);
       ammCase.add(g);
     }
-    mmDecoJack(MM_JACK_X[0], 0xdc2626);   // 10 A
-    mmDecoJack(MM_JACK_X[3], 0xdc2626);   // V Ω
+    mmDecoJack(MM_JACK_X[0], 0xdc2626);
+    mmDecoJack(MM_JACK_X[3], 0xdc2626);
 
     function mmJackSurround(x, ringColor) {
       const washer = new THREE.Mesh(
@@ -1135,7 +1116,6 @@
     ammNegTerm.scale.setScalar(0.7);
     terminals["amm_com"].hitSphere.scale.setScalar(1.5);
 
-    // ---- kickstand ------------------------------------------------------------------------------
     ammCase.updateMatrix();
     const mmStandTop = new THREE.Vector3(0, 0.35, -MM.D / 2 - 0.005).applyMatrix4(ammCase.matrix);
     const mmStandDy = -mmStandTop.y + 0.01, mmStandDz = -0.62;
@@ -1169,7 +1149,7 @@
     scene.add(agAnodeObj);
     registerInteractable(agAnodeObj, { type: "anode", metal: "ag", label: "Anode soluble d'Argent (Ag)" });
 
-    // 7. Statuette Mold (Wax/Resin core + Copper electroformed shell)
+    // 7. Statuette Mold
     function buildStatuetteMesh(material) {
       const g = new THREE.Group();
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.12, 24), material);
@@ -1210,22 +1190,54 @@
     scene.add(statuetteGroup);
 
     statuetteGroup.traverse(ch => {
-      if (ch.isMesh) registerInteractable(ch, { type: "statuette", label: "Moule de statuette (cathode)" });
+      if (ch.isMesh) registerInteractable(ch, { type: "statuette", label: "Moule de statuette (cathode) — cliquez pour sélectionner" });
     });
 
-    // Separate copper statue displayed after unmolding (so mold stays visible as empty core on bench)
     const unmoldedStatueMat = new THREE.MeshStandardMaterial({
       color: CU.color, metalness: 0.94, roughness: 0.14, emissive: CU.emissive, emissiveIntensity: 0.4
     });
+    const unmoldedStatueGroup = new THREE.Group();
+    unmoldedStatueGroup.position.set(1.85, 0.0, 1.45);
+    const uStatueSupport = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.36, 0.08, 32),
+      new THREE.MeshStandardMaterial({ color: 0x3f2e21, roughness: 0.55 })
+    );
+    uStatueSupport.position.y = 0.04;
+    uStatueSupport.castShadow = true;
+    uStatueSupport.receiveShadow = true;
+    unmoldedStatueGroup.add(uStatueSupport);
+
+    const uStatueRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.31, 0.012, 10, 32),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.25 })
+    );
+    uStatueRim.rotation.x = Math.PI / 2;
+    uStatueRim.position.y = 0.08;
+    unmoldedStatueGroup.add(uStatueRim);
+
+    // Repère visuel contrasté sur le bord du socle pour bien percevoir la rotation
+    const uStatueMarker = new THREE.Mesh(
+      new THREE.BoxGeometry(0.05, 0.04, 0.09),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0x78350f, roughness: 0.3 })
+    );
+    uStatueMarker.position.set(0, 0.09, 0.28);
+    unmoldedStatueGroup.add(uStatueMarker);
+
     const unmoldedStatue = buildStatuetteMesh(unmoldedStatueMat);
-    unmoldedStatue.position.set(1.85, 0.40, 1.45);
-    unmoldedStatue.visible = false;
-    scene.add(unmoldedStatue);
-    unmoldedStatue.traverse(ch => {
-      if (ch.isMesh) registerInteractable(ch, { type: "unmolded", label: "Statuette en cuivre obtenue par galvanoplastie" });
+    unmoldedStatue.position.set(0, 0.48, 0);
+    unmoldedStatueGroup.add(unmoldedStatue);
+
+    // Lumière ponctuelle discrète fixée sur l'ensemble rotatif (sans sphère flottante)
+    const uStatueLight = new THREE.PointLight(0xfde047, 0.65, 0.85);
+    uStatueLight.position.set(0, 0.66, 0.18);
+    unmoldedStatueGroup.add(uStatueLight);
+    unmoldedStatueGroup.visible = false;
+    scene.add(unmoldedStatueGroup);
+    unmoldedStatueGroup.traverse(ch => {
+      if (ch.isMesh) registerInteractable(ch, { type: "unmolded", label: "Statuette démoulée sur son support rotatif (clic pour pause/reprise)" });
     });
 
-    // 8. Moule de la médaille simphysique.tn (en cire/résine à graphiter et électroformer)
+    // 8. Moule de la médaille simphysique.tn
     function makeSimphysiqueLogoTexture(isMold) {
       const cv = document.createElement("canvas");
       cv.width = 512; cv.height = 512;
@@ -1297,7 +1309,6 @@
     const medalBenchPos = new THREE.Vector3(2.85, 0.16, 1.55);
     medalGroup.position.copy(medalBenchPos);
 
-    // Small wooden support for the medal mold
     const standBase = new THREE.Mesh(
       new THREE.BoxGeometry(0.68, 0.08, 0.36),
       new THREE.MeshStandardMaterial({ color: 0x3f2e21, roughness: 0.65 })
@@ -1306,7 +1317,6 @@
     standBase.castShadow = true;
     medalGroup.add(standBase);
 
-    // Mold body in wax/resin (non-conductive before graphite)
     const medalMoldMat = new THREE.MeshStandardMaterial({
       color: 0xd6c7a9, metalness: 0.05, roughness: 0.85
     });
@@ -1319,7 +1329,6 @@
     medalBody.castShadow = true;
     medalGroup.add(medalBody);
 
-    // Front & back embossed logo mold faces
     const moldLogoTex = makeSimphysiqueLogoTexture(true);
     const faceMat = new THREE.MeshStandardMaterial({
       map: moldLogoTex, metalness: 0.05, roughness: 0.82
@@ -1334,7 +1343,6 @@
     medalBack.rotation.x = Math.PI / 2;
     medalBody.add(medalBack);
 
-    // Suspension ring attached cleanly to the top edge of the tilted medal
     const medalRing = new THREE.Mesh(
       new THREE.TorusGeometry(0.055, 0.015, 10, 18),
       medalMoldMat
@@ -1343,7 +1351,6 @@
     medalRing.rotation.x = -0.18;
     medalGroup.add(medalRing);
 
-    // Metallic electroformed shell covering the medal mold during electrolysis
     const medalShellMat = new THREE.MeshStandardMaterial({
       color: CU.color, metalness: 0.94, roughness: 0.14,
       emissive: CU.emissive, emissiveIntensity: 0.35,
@@ -1372,7 +1379,6 @@
     medalShellBack.rotation.x = Math.PI / 2;
     medalShell.add(medalShellBack);
 
-    // Separate finished unmolded medal displayed on its own wooden support
     const unmoldedMedalGroup = new THREE.Group();
     unmoldedMedalGroup.position.set(3.85, 0.16, 1.55);
     const uStandBase = new THREE.Mesh(
@@ -1424,7 +1430,7 @@
 
     scene.add(medalGroup);
     [medalBody, medalFront, medalBack, medalRing, medalShell, medalShellFront, medalShellBack].forEach(m =>
-      registerInteractable(m, { type: "medal_mold", label: "Moule de la médaille simphysique.tn (à graphiter)" })
+      registerInteractable(m, { type: "medal_mold", label: "Moule de la médaille simphysique.tn — cliquez pour sélectionner" })
     );
 
     // Ion particles
@@ -1534,6 +1540,15 @@
       updateUI();
     }
 
+    function showWarnToast(msg) {
+      const toast = document.getElementById("warn-toast");
+      if (!toast) return;
+      toast.textContent = msg;
+      toast.style.display = "block";
+      clearTimeout(window._warnToastTimer);
+      window._warnToastTimer = setTimeout(() => { toast.style.display = "none"; }, 2200);
+    }
+
     function applyMoldAppearance() {
       const spec = state.metal === "ag" ? AG : CU;
       const stInfo = state.molds.statuette;
@@ -1582,7 +1597,7 @@
         shellMat.opacity = 0;
       }
 
-      // Medal shell (uses Ag or Cu tint accurately)
+      // Medal shell
       if (mdInfo.deposit > 0 && !mdInfo.unmolded) {
         medalShell.visible = true;
         medalShellMat.color.setHex(spec.color);
@@ -1600,7 +1615,6 @@
         medalShellFaceMat.opacity = 0;
       }
 
-      // Unmolded medal keeps the metal it was actually plated with
       const mdMetal = mdInfo.unmoldedMetal || state.metal;
       const mdSpec = mdMetal === "ag" ? AG : CU;
       uMedalBodyMat.color.setHex(mdSpec.color);
@@ -1611,7 +1625,6 @@
       uMedalFaceMat.metalness = 0.30;
       uMedalFaceMat.roughness = 0.38;
 
-      // Unmolded statue keeps the metal it was actually plated with
       const stMetal = stInfo.unmoldedMetal || state.metal;
       const stSpec = stMetal === "ag" ? AG : CU;
       unmoldedStatueMat.color.setHex(stSpec.color);
@@ -1629,13 +1642,20 @@
       const activeBench = isMedal ? medalBenchPos : statuetteBenchPos;
       const otherBench = isMedal ? statuetteBenchPos : medalBenchPos;
 
-      // Return the other mold to the bench
       otherGroup.scale.set(1, 1, 1);
       otherGroup.rotation.set(0, 0, 0);
       otherGroup.position.copy(otherBench);
+      if (isMedal) {
+        state.molds.statuette.state = "bench";
+      } else {
+        state.molds.medal.state = "bench";
+      }
 
       const info = state.molds[state.activeMold];
       info.state = mode;
+      state.graphited = info.graphited;
+      state.deposit = info.deposit;
+
       if (mode === "hook") {
         state.moldMounted = true;
         activeGroup.rotation.set(0, 0, 0);
@@ -1663,45 +1683,56 @@
     }
 
     function updateUI() {
+      const activeInfo = state.molds[state.activeMold];
+      state.graphited = activeInfo.graphited;
+      state.deposit = activeInfo.deposit;
+      const activeLabel = state.activeMold === "medal" ? "médaille" : "statuette";
+
       const statusEl = document.getElementById("status-msg");
       const btnPower = document.getElementById("btn-power");
       btnPower.textContent = state.powerOn ? "Éteindre Générateur" : "Allumer Générateur";
       btnPower.className = state.powerOn ? "btn btn-danger" : "btn btn-primary";
 
-      const activeDeposit = state.molds[state.activeMold].deposit;
+      const btnGraphite = document.getElementById("btn-graphite");
+      if (btnGraphite) {
+        btnGraphite.textContent = activeInfo.graphited
+          ? "✓ Moule (" + activeLabel + ") graphité"
+          : "1. Graphiter la " + activeLabel;
+      }
+
       const btnUnmold = document.getElementById("btn-unmold");
-      btnUnmold.disabled = !(activeDeposit >= 0.3 && !state.molds[state.activeMold].unmolded);
+      btnUnmold.disabled = !(activeInfo.deposit >= 0.3 && !activeInfo.unmolded);
 
       if (state.moldState === "unmolded") {
         statusEl.className = "status-box ok";
-        statusEl.innerHTML = "<strong>Démoulage réussi !</strong> La statuette autonome en cuivre est posée à côté du moule graphité.";
+        statusEl.innerHTML = "<strong>Démoulage réussi !</strong> La " + activeLabel + " autonome est posée à côté de son moule graphité.";
       } else if (state.reversePolarity) {
         statusEl.className = "status-box err";
-        statusEl.innerHTML = "<strong>Polarité inversée :</strong> reliez le <strong>+</strong> (rouge) à l'anode Cu et le <strong>−</strong> (noir) au moule.";
-      } else if (!state.graphited) {
+        statusEl.innerHTML = "<strong>Polarité inversée :</strong> reliez le <strong>+</strong> (rouge) à l'anode et le <strong>−</strong> (noir) au moule.";
+      } else if (!activeInfo.graphited) {
         statusEl.className = "status-box warn";
-        statusEl.innerHTML = "Le moule en cire est <strong>isolant</strong>. Cliquez sur <strong>Graphiter le moule</strong> (ou sur le flacon Graphite) pour le rendre conducteur.";
+        statusEl.innerHTML = "Moule sélectionné : <strong>" + activeLabel + "</strong> (isolant). Cliquez sur <strong>Graphiter</strong> ou sur le flacon <strong>Graphite</strong> avant de le mettre dans le bain.";
       } else if (!state.solution) {
         statusEl.className = "status-box";
-        statusEl.innerHTML = "Moule graphité prêt ! Cliquez sur le flacon <strong>CuSO₄</strong> pour remplir le bécher.";
+        statusEl.innerHTML = "Moule (" + activeLabel + ") graphité ! Cliquez sur le flacon <strong>CuSO₄</strong> ou <strong>AgNO₃</strong> pour remplir le bécher.";
       } else if (!state.anodeMounted || !state.moldMounted) {
         statusEl.className = "status-box";
-        statusEl.innerHTML = "Cliquez sur l'<strong>anode Cu</strong> et sur le <strong>moule graphité</strong> pour les suspendre dans le bain.";
+        statusEl.innerHTML = "Cliquez sur l'<strong>anode</strong> et sur la <strong>" + activeLabel + " graphitée</strong> pour les suspendre dans le bain.";
       } else if (!state.circuitOk) {
         statusEl.className = "status-box";
         statusEl.innerHTML = "Fermez le circuit en série (ou cliquez sur <strong>Câblage auto</strong>).";
       } else if (state.moldState === "inspect") {
         statusEl.className = "status-box ok";
-        statusEl.innerHTML = "Observation de la coque de cuivre hors du bécher (" + Math.round(state.deposit * 100) + " %).";
+        statusEl.innerHTML = "Observation de la coque métallique hors du bécher (" + Math.round(state.deposit * 100) + " %).";
       } else if (!state.powerOn) {
         statusEl.className = "status-box ok";
-        statusEl.innerHTML = "Circuit prêt ! Allumez le générateur pour démarrer l'électroformage du cuivre.";
+        statusEl.innerHTML = "Circuit prêt ! Allumez le générateur pour démarrer l'électroformage.";
       } else if (state.deposit >= 0.3) {
         statusEl.className = "status-box ok";
         statusEl.innerHTML = "Coque épaisse formée (" + Math.round(state.deposit * 100) + " %) ! Vous pouvez cliquer sur <strong>Démouler la pièce</strong>.";
       } else {
         statusEl.className = "status-box ok";
-        statusEl.innerHTML = "Électroformage en cours : le cuivre s'épaissit sur le moule graphité.";
+        statusEl.innerHTML = "Électroformage en cours : le métal s'épaissit sur la " + activeLabel + " graphitée.";
       }
 
       document.getElementById("val-current").textContent = (state.ammeterReverse && state.currentMa > 0 ? "-" : "") + state.currentMa.toFixed(0) + " mA";
@@ -1723,9 +1754,9 @@
       if (prereqEl) {
         const chk = (ok, txt) => `<div style="color:${ok ? '#34d399' : '#f87171'};">${ok ? '✓' : '✗'} ${txt}</div>`;
         prereqEl.innerHTML =
-          chk(state.graphited, "Moule graphité") +
-          chk(state.solution, "Bain CuSO₄ versé") +
-          chk(state.anodeMounted, "Anode Cu suspendue") +
+          chk(activeInfo.graphited, "Moule (" + activeLabel + ") graphité") +
+          chk(state.solution, "Bain versé") +
+          chk(state.anodeMounted, "Anode suspendue") +
           chk(state.moldMounted && state.moldState === "hook", "Moule suspendu dans le bécher") +
           chk(state.circuitOk, "Circuit série fermé (sans inversion)") +
           chk(state.powerOn && state.voltage > 0, "Générateur allumé (U > 0 V)");
@@ -1791,8 +1822,8 @@
           liquidMesh.visible = true;
           ionsGroup.visible = true;
         } else if (data.key === "Graphite") {
-          state.graphited = true;
           state.molds[state.activeMold].graphited = true;
+          state.graphited = true;
           applyMoldAppearance();
         }
         updateUI();
@@ -1815,23 +1846,17 @@
         }
         updateUI();
       } else if (data.type === "statuette" || data.type === "medal_mold") {
-        const clickedMoldCheck = data.type === "medal_mold" ? "medal" : "statuette";
-        if (!state.molds[clickedMoldCheck].graphited && !state.graphited) {
-          const toast = document.getElementById("warn-toast");
-          if (toast) {
-            toast.textContent = "enduire avec le graphite";
-            toast.style.display = "block";
-            clearTimeout(window._warnToastTimer);
-            window._warnToastTimer = setTimeout(() => { toast.style.display = "none"; }, 2200);
-          }
-          const statusEl = document.getElementById("status-msg");
-          if (statusEl) {
-            statusEl.className = "status-box warn";
-            statusEl.innerHTML = "<strong>enduire avec le graphite</strong> avant de déplacer ou suspendre le moule.";
-          }
+        const clickedMold = data.type === "medal_mold" ? "medal" : "statuette";
+        const clickedLabel = clickedMold === "medal" ? "médaille" : "statuette";
+        // Sélectionner ce moule sans le mettre directement dans le bain s'il n'est pas encore graphité
+        if (!state.molds[clickedMold].graphited) {
+          state.activeMold = clickedMold;
+          state.graphited = false;
+          state.deposit = state.molds[clickedMold].deposit;
+          showWarnToast("enduire la " + clickedLabel + " avec le graphite");
+          updateUI();
           return;
         }
-        const clickedMold = data.type === "medal_mold" ? "medal" : "statuette";
         if (state.activeMold !== clickedMold) {
           placeMold("hook", clickedMold);
         } else if (state.moldState === "bench" || state.moldState === "unmolded") {
@@ -1907,8 +1932,8 @@
     document.getElementById("btn-metal-cu").onclick = () => setMetalMode("cu");
     document.getElementById("btn-metal-ag").onclick = () => setMetalMode("ag");
     document.getElementById("btn-graphite").onclick = () => {
-      state.graphited = true;
       state.molds[state.activeMold].graphited = true;
+      state.graphited = true;
       applyMoldAppearance();
       updateUI();
     };
@@ -1920,7 +1945,8 @@
     };
     document.getElementById("btn-inspect").onclick = () => {
       if (state.moldState === "hook") placeMold("inspect");
-      else placeMold("hook");
+      else if (state.molds[state.activeMold].graphited) placeMold("hook");
+      else showWarnToast("enduire avec le graphite");
       updateUI();
     };
     const btnToggleRot = document.getElementById("btn-toggle-rotation");
@@ -1944,7 +1970,6 @@
       state.moldState = "unmolded";
       if (state.activeMold === "medal") {
         medalShell.visible = false;
-        // Lay the medal mold flat on one of its faces on the benchtop, same scale as the medal
         standBase.visible = false;
         medalGroup.scale.set(0.68, 0.68, 0.68);
         medalGroup.rotation.set(0, 0, 0);
@@ -1953,14 +1978,13 @@
         medalBody.position.set(0, 0.03, 0);
         medalRing.rotation.x = -Math.PI / 2;
         medalRing.position.set(0, 0.03, -0.46);
-        // Display the finished unmolded medal on its rotating support at the exact same scale
         uStandBase.visible = true;
         unmoldedMedalGroup.scale.set(0.68, 0.68, 0.68);
         unmoldedMedalGroup.position.set(3.85, 0.12, 1.55);
         unmoldedMedalGroup.visible = true;
       } else {
         copperShell.visible = false;
-        unmoldedStatue.visible = true;
+        unmoldedStatueGroup.visible = true;
       }
       applyMoldAppearance();
       updateUI();
@@ -1972,10 +1996,9 @@
       drawGenScreen();
     };
     document.getElementById("btn-auto-wire").onclick = () => {
-      // Préparer automatiquement le bain et les électrodes si ce n'est pas déjà fait
-      if (!state.graphited || !state.molds[state.activeMold].graphited) {
-        state.graphited = true;
+      if (!state.molds[state.activeMold].graphited) {
         state.molds[state.activeMold].graphited = true;
+        state.graphited = true;
         applyMoldAppearance();
       }
       if (!state.solution) {
@@ -2019,8 +2042,8 @@
       state.molds.statuette = { graphited: false, deposit: 0, state: "bench", unmolded: false, unmoldedMetal: null };
       state.molds.medal = { graphited: false, deposit: 0, state: "bench", unmolded: false, unmoldedMetal: null };
       liquidMesh.visible = false; ionsGroup.visible = false;
-      unmoldedStatue.visible = false;
-      unmoldedStatue.rotation.y = 0;
+      unmoldedStatueGroup.visible = false;
+      unmoldedStatueGroup.rotation.y = 0;
       state.statueRotation = true;
       unmoldedMedalGroup.visible = false;
       standBase.visible = true;
@@ -2057,12 +2080,12 @@
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05);
 
-      const running = state.powerOn && state.circuitOk && state.solution && state.graphited && state.anodeMounted && state.moldMounted && state.moldState === "hook";
+      const running = state.powerOn && state.circuitOk && state.solution && state.molds[state.activeMold].graphited && state.anodeMounted && state.moldMounted && state.moldState === "hook";
       if (running && state.voltage > 0) {
         state.currentMa = state.voltage * 120;
         state.timeSec += dt;
-        state.deposit = Math.min(1, state.deposit + dt * (state.voltage / 12) * 0.09);
         state.molds[state.activeMold].deposit = Math.min(1, state.molds[state.activeMold].deposit + dt * (state.voltage / 12) * 0.09);
+        state.deposit = state.molds[state.activeMold].deposit;
         const spec = state.metal === "ag" ? AG : CU;
         const dmMg = ((spec.M * (state.currentMa / 1000) * dt) / (spec.n * 96500)) * 1000;
         state.massMg += dmMg;
@@ -2080,8 +2103,8 @@
       if (unmoldedMedalGroup.visible && state.medalRotation) {
         unmoldedMedalGroup.rotation.y += dt * 0.9;
       }
-      if (unmoldedStatue.visible && state.statueRotation) {
-        unmoldedStatue.rotation.y += dt * 0.9;
+      if (unmoldedStatueGroup.visible && state.statueRotation) {
+        unmoldedStatueGroup.rotation.y += dt * 0.9;
       }
 
       updateUI();
