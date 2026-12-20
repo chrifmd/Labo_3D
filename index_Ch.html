@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Laboratoire Virtuel — Chimie</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<style>
+*{box-sizing:border-box}
+html,body{
+  margin:0;
+  padding:0;
+  width:100%;
+  height:100dvh;
+  overflow:hidden;
+  background:#1e293b;
+  color:#f8fafc;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  overscroll-behavior:none;
+  -webkit-tap-highlight-color:transparent;
+}
+:root{
+  --header-height:58px;
+  --safe-top:env(safe-area-inset-top, 0px);
+  --safe-bottom:env(safe-area-inset-bottom, 0px);
+}
+#scene{
+  position:fixed;
+  top:calc(var(--header-height) + var(--safe-top));
+  left:0;
+  right:0;
+  bottom:0;
+  touch-action:none;
+}
+#scene canvas{
+  display:block;
+  width:100%;
+  height:100%;
+  touch-action:none;
+}
+.topbar{
+  position:fixed;
+  z-index:5;
+  top:0;
+  left:0;
+  right:0;
+  height:calc(var(--header-height) + var(--safe-top));
+  padding:var(--safe-top) 12px 0;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  background:rgba(15,23,42,.92);
+  backdrop-filter:blur(10px);
+  -webkit-backdrop-filter:blur(10px);
+  border-bottom:1px solid rgba(148,163,184,.28);
+  box-shadow:0 4px 14px rgba(0,0,0,.38);
+  overflow-x:auto;
+  scrollbar-width:none;
+}
+.topbar::-webkit-scrollbar{display:none}
+.topbar-left,.topbar-right{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-shrink:0;
+}
+.brand,.chooser,.lab-tabs{
+  background:rgba(30,41,59,.88);
+  border:1px solid rgba(148,163,184,.28);
+  border-radius:10px;
+  pointer-events:auto;
+}
+.brand{
+  padding:6px 11px;
+  display:flex;
+  align-items:baseline;
+  gap:8px;
+  white-space:nowrap;
+}
+h1{font-size:14px;font-weight:700;margin:0;letter-spacing:.01em;color:#f1f5f9}
+.sub{font-size:10.5px;color:#94a3b8}
+.lab-tabs{
+  display:inline-flex;
+  align-items:center;
+  padding:2px;
+  gap:2px;
+}
+.lab-tab{
+  display:inline-flex;
+  align-items:center;
+  padding:5px 10px;
+  border-radius:8px;
+  color:#cbd5e1;
+  text-decoration:none;
+  font-size:12px;
+  font-weight:600;
+  white-space:nowrap;
+  border:1px solid transparent;
+  transition:background .15s,color .15s,border-color .15s;
+}
+.lab-tab:hover{background:rgba(56,189,248,.16);color:#f8fafc}
+.lab-tab.active{
+  background:rgba(37,99,235,.35);
+  border-color:rgba(96,165,250,.65);
+  color:#eff6ff;
+}
+.chooser{
+  padding:2px 6px;
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+label{font-size:11.5px;color:#cbd5e1;white-space:nowrap}
+select{
+  background:#0f172a;
+  color:#f8fafc;
+  border:1px solid rgba(148,163,184,.35);
+  border-radius:7px;
+  padding:5px 22px 5px 8px;
+  font-size:12.5px;
+  min-width:225px;
+  outline:none;
+  text-overflow:ellipsis;
+}
+select:focus{border-color:#60a5fa}
+.back-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  padding:6px 10px;
+  border-radius:10px;
+  background:rgba(37,99,235,.28);
+  border:1px solid rgba(96,165,250,.55);
+  color:#dbeafe;
+  text-decoration:none;
+  font-size:12px;
+  font-weight:600;
+  white-space:nowrap;
+  transition:background .15s,border-color .15s;
+}
+.back-btn:hover{background:rgba(29,78,216,.55);border-color:#93c5fd;color:#ffffff}
+#simulation{
+  display:none;
+  position:fixed;
+  top:calc(var(--header-height) + var(--safe-top));
+  left:0;
+  width:100%;
+  height:calc(100dvh - var(--header-height) - var(--safe-top));
+  border:0;
+  background:#1e293b;
+  z-index:2;
+}
+.bottom-overlay{
+  position:fixed;
+  bottom:calc(10px + var(--safe-bottom));
+  left:50%;
+  transform:translateX(-50%);
+  z-index:3;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  width:max-content;
+  max-width:94vw;
+  pointer-events:none;
+}
+.hint{
+  padding:7px 14px;
+  border-radius:12px;
+  background:rgba(15,23,42,.86);
+  backdrop-filter:blur(10px);
+  -webkit-backdrop-filter:blur(10px);
+  border:1px solid rgba(148,163,184,.28);
+  color:#e2e8f0;
+  font-size:11.5px;
+  line-height:1.35;
+  text-align:center;
+  box-shadow:0 8px 24px rgba(0,0,0,.38);
+}
+.hint .credits{display:block;margin-top:2px;font-size:10.5px;color:#94a3b8}
+
+@media(max-width:820px){
+  .sub,label{display:none}
+  select{min-width:155px;font-size:15px}
+  .lab-tab{padding:5px 8px;font-size:11.5px}
+  .back-btn span{display:none}
+}
+</style>
+</head>
+<body>
+<div id="scene"></div>
+
+<header class="topbar" id="topbar">
+ <div class="topbar-left">
+  <div class="brand">
+   <h1>Laboratoire Virtuel</h1>
+   <div class="sub">Chimie 3D</div>
+  </div>
+  <nav class="lab-tabs" aria-label="Navigation entre laboratoires">
+   <a href="index.html" class="lab-tab">Labo physique</a>
+   <a href="index_Ch.html" class="lab-tab active" aria-current="page">Labo chimie</a>
+  </nav>
+ </div>
+ <div class="topbar-right">
+  <div class="chooser">
+   <label for="select-tp">TP</label>
+   <select id="select-tp" aria-label="Choisir un TP">
+    <option value="">— Choisir un TP —</option>
+    <option value="pHmetrie_3D.html">1. Titrages pH-métriques (3D)</option>
+     <option value="manganimetrie_3D.html">2. Manganimétrie  (4ème Info.)</option>
+    <option value="galvanostegie_3d.html">2. Galvanostégie — Dépôt électrolytique (4ème Info. & Tech.)</option>
+    <option value="galvanoplastie_3d_2.html">3. Galvanoplastie — Statuette & Médaille (4ème Info. & Tech)</option>
+   </select>
+  </div>
+  <a href="https://simphysique.tn/" class="back-btn" title="Retourner sur simphysique.tn">↩ <span>simphysique.tn</span></a>
+ </div>
+</header>
+
+<div class="bottom-overlay" id="hint">
+ <div class="hint">
+  <span id="hint-action">Salle de chimie 3D — glissez pour tourner, pincez pour zoomer</span>
+  <span class="credits">Mohamed Chérif - Menzel Témime - Tunisie • © simphysique.tn - chrif.md@gmail.com</span>
+ </div>
+</div>
+
+<iframe id="simulation" title="TP sélectionné"></iframe>
+
+<script>
+(() => {
+ const container = document.getElementById('scene');
+ const topbar = document.getElementById('topbar');
+ const hintAction = document.getElementById('hint-action');
+ const isMobile = () => window.innerWidth <= 820 || ('ontouchstart' in window && window.innerWidth < 900);
+
+ if (!isMobile()) {
+  hintAction.textContent = 'Salle de chimie 3D — utilisez la souris pour tourner et zoomer';
+ }
+
+ function syncHeaderHeight() {
+  const h = topbar.getBoundingClientRect().height;
+  const safeTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-top')) || 0;
+  document.documentElement.style.setProperty('--header-height', Math.max(48, h - safeTop) + 'px');
+ }
+
+ const scene = new THREE.Scene();
+ scene.background = new THREE.Color(0x1e293b);
+ scene.fog = new THREE.Fog(0x1e293b, 16, 34);
+
+ const camera = new THREE.PerspectiveCamera(42, Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight), 0.1, 100);
+ const defaultCamPos = new THREE.Vector3(0.4, 3.9, 9.2);
+ const defaultTarget = new THREE.Vector3(0, 1.45, -0.35);
+ camera.position.copy(defaultCamPos);
+
+ const renderer = new THREE.WebGLRenderer({ antialias: true });
+ renderer.setSize(container.clientWidth, container.clientHeight);
+ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+ renderer.shadowMap.enabled = true;
+ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+ container.appendChild(renderer.domElement);
+
+ const controls = new THREE.OrbitControls(camera, renderer.domElement);
+ controls.target.copy(defaultTarget);
+ controls.enableDamping = true;
+ controls.dampingFactor = 0.08;
+ controls.maxPolarAngle = Math.PI / 2 - 0.04;
+ controls.minDistance = 2.6;
+ controls.maxDistance = 18;
+ controls.update();
+
+ scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+ const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+ dirLight.position.set(5, 9, 6);
+ dirLight.castShadow = true;
+ dirLight.shadow.mapSize.set(2048, 2048);
+ scene.add(dirLight);
+ const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.42);
+ fillLight.position.set(-6, 4, -4);
+ scene.add(fillLight);
+
+ function makeTileTexture(c1, c2, grout, repeatX, repeatY, size = 512, cells = 4) {
+  const cv = document.createElement('canvas');
+  cv.width = size; cv.height = size;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = grout;
+  ctx.fillRect(0, 0, size, size);
+  const step = size / cells;
+  const pad = 4;
+  for (let y = 0; y < cells; y++) {
+   for (let x = 0; x < cells; x++) {
+    ctx.fillStyle = (x + y) % 2 === 0 ? c1 : c2;
+    ctx.fillRect(x * step + pad, y * step + pad, step - pad * 2, step - pad * 2);
+   }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  return tex;
+ }
+
+ function makeLabelCanvas(text, bg, fg, w = 256, h = 96, font = 'bold 28px sans-serif') {
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = fg; ctx.font = font;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, w / 2, h / 2);
+  return new THREE.CanvasTexture(cv);
+ }
+
+ // Sol carrelé & mur faïencé clair
+ const floorTex = makeTileTexture('#cbd5e1', '#e2e8f0', '#64748b', 12, 12, 512, 4);
+ const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(28, 28),
+  new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.72, metalness: 0.05 })
+ );
+ floor.rotation.x = -Math.PI / 2;
+ floor.position.y = -2.2;
+ floor.receiveShadow = true;
+ scene.add(floor);
+
+ const wallTex = makeTileTexture('#e2e8f0', '#f1f5f9', '#94a3b8', 7, 3, 512, 4);
+ const backWall = new THREE.Mesh(
+  new THREE.PlaneGeometry(24, 9),
+  new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.85 })
+ );
+ backWall.position.set(0, 2.3, -3.2);
+ backWall.receiveShadow = true;
+ scene.add(backWall);
+
+ // Paillasse + signature + 4 pieds
+ const benchTop = new THREE.Mesh(
+  new THREE.BoxGeometry(11.6, 0.22, 4.2),
+  new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.1 })
+ );
+ benchTop.position.set(0, -0.11, 0);
+ benchTop.receiveShadow = true;
+ benchTop.castShadow = true;
+ scene.add(benchTop);
+
+ const benchSign = new THREE.Mesh(
+  new THREE.PlaneGeometry(3.4, 0.18),
+  new THREE.MeshBasicMaterial({
+   map: makeLabelCanvas('© simphysique.tn - chrif.md@gmail.com', 'rgba(15,23,42,0.85)', '#e2e8f0', 512, 40, 'bold 20px sans-serif'),
+   transparent: true
+  })
+ );
+ benchSign.position.set(0, -0.11, 2.105);
+ scene.add(benchSign);
+
+ const legGeo = new THREE.BoxGeometry(0.22, 2.0, 0.22);
+ const legMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.5, roughness: 0.4 });
+ [[-5.3, -1.2, -1.7], [5.3, -1.2, -1.7], [-5.3, -1.2, 1.7], [5.3, -1.2, 1.7]].forEach(p => {
+  const leg = new THREE.Mesh(legGeo, legMat);
+  leg.position.set(...p);
+  leg.castShadow = true;
+  scene.add(leg);
+ });
+
+ // Grande étagère murale et flacons réactifs
+ const shelf = new THREE.Mesh(
+  new THREE.BoxGeometry(11.4, 0.13, 1.25),
+  new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.5, metalness: 0.2 })
+ );
+ shelf.position.set(0, 2.85, -2.55);
+ shelf.castShadow = true;
+ shelf.receiveShadow = true;
+ scene.add(shelf);
+
+ const bracketMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4, metalness: 0.65 });
+ [-4.8, -1.6, 1.6, 4.8].forEach(bx => {
+  const br = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.72), bracketMat);
+  br.position.set(bx, 2.6, -2.72);
+  scene.add(br);
+ });
+
+ const bottles = [
+  { x: -5.0, color: 0x0284c7, label: 'CuSO₄' },
+  { x: -4.08, color: 0x94a3b8, label: 'AgNO₃' },
+  { x: -3.16, color: 0x1f2937, label: 'Graphite' },
+  { x: -2.24, color: 0x60a5fa, label: 'HCl' },
+  { x: -1.32, color: 0xf59e0b, label: 'HNO₃' },
+  { x: -0.40, color: 0x34d399, label: 'NaOH' },
+  { x:  0.52, color: 0x2dd4bf, label: 'KOH' },
+  { x:  1.44, color: 0x818cf8, label: 'NH₃' },
+  { x:  2.36, color: 0xa78bfa, label: 'CH₃NH₂' },
+  { x:  3.28, color: 0xeab308, label: 'H₂SO₄' },
+  { x:  4.20, color: 0x22c55e, label: 'BBT' },
+  { x:  5.05, color: 0xec4899, label: 'Phénol.' }
+ ];
+ bottles.forEach(b => {
+  const g = new THREE.Group();
+  g.position.set(b.x, 2.915, -2.52);
+  const body = new THREE.Mesh(
+   new THREE.CylinderGeometry(0.28, 0.28, 0.78, 22),
+   new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, roughness: 0.1 })
+  );
+  body.position.y = 0.39; g.add(body);
+  const liq = new THREE.Mesh(
+   new THREE.CylinderGeometry(0.245, 0.245, 0.52, 18),
+   new THREE.MeshStandardMaterial({ color: b.color, transparent: true, opacity: 0.88, roughness: 0.18 })
+  );
+  liq.position.y = 0.27; g.add(liq);
+  const neck = new THREE.Mesh(
+   new THREE.CylinderGeometry(0.115, 0.14, 0.22, 18),
+   new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.38, roughness: 0.1 })
+  );
+  neck.position.y = 0.86; g.add(neck);
+  const cap = new THREE.Mesh(
+   new THREE.CylinderGeometry(0.125, 0.125, 0.12, 18),
+   new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.4 })
+  );
+  cap.position.y = 1.02; g.add(cap);
+  const lbl = new THREE.Mesh(
+   new THREE.PlaneGeometry(0.48, 0.21),
+   new THREE.MeshBasicMaterial({ map: makeLabelCanvas(b.label, '#f8fafc', '#0f172a', 240, 96, 'bold 31px sans-serif') })
+  );
+  lbl.position.set(0, 0.39, 0.286); g.add(lbl);
+  scene.add(g);
+ });
+
+ // Verrerie de chimie sur la paillasse
+ const beakerGroup = new THREE.Group();
+ beakerGroup.position.set(-2.35, 0, 0.35);
+ const beakerGlass = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.76, 0.72, 1.35, 36, 1, true),
+  new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.28, roughness: 0.08, side: THREE.DoubleSide })
+ );
+ beakerGlass.position.y = 0.68; beakerGroup.add(beakerGlass);
+ const beakerLiq = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.70, 0.68, 0.82, 32),
+  new THREE.MeshStandardMaterial({ color: 0x0284c7, transparent: true, opacity: 0.64, roughness: 0.12 })
+ );
+ beakerLiq.position.y = 0.42; beakerGroup.add(beakerLiq);
+ scene.add(beakerGroup);
+
+ // Petit bécher contenant une solution rose
+ const pinkBeaker = new THREE.Group();
+ pinkBeaker.position.set(-0.85, 0, 0.72);
+ const pGlass = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.44, 0.42, 0.88, 28, 1, true),
+  new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.3, roughness: 0.08, side: THREE.DoubleSide })
+ );
+ pGlass.position.y = 0.44; pinkBeaker.add(pGlass);
+ const pLiqMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, emissive: 0x9d174d, emissiveIntensity: 0.18, transparent: true, opacity: 0.86, roughness: 0.14 });
+ const pLiq = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.38, 0.54, 24), pLiqMat);
+ pLiq.position.y = 0.28; pinkBeaker.add(pLiq);
+ const pSurface = new THREE.Mesh(new THREE.CircleGeometry(0.398, 24), pLiqMat);
+ pSurface.rotation.x = -Math.PI / 2; pSurface.position.y = 0.552; pinkBeaker.add(pSurface);
+ scene.add(pinkBeaker);
+
+ // Erlenmeyer réaliste réduit + liquide coloré vif
+ const erlenGroup = new THREE.Group();
+ erlenGroup.position.set(0.72, 0, 0.62);
+ erlenGroup.scale.setScalar(0.68);
+ const erlenPts = [
+  new THREE.Vector2(0.001, 0.0),
+  new THREE.Vector2(0.66,  0.0),
+  new THREE.Vector2(0.68,  0.05),
+  new THREE.Vector2(0.22,  0.96),
+  new THREE.Vector2(0.21,  1.34),
+  new THREE.Vector2(0.26,  1.40)
+ ];
+ const erlenMesh = new THREE.Mesh(
+  new THREE.LatheGeometry(erlenPts, 40),
+  new THREE.MeshPhysicalMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.32, roughness: 0.06, metalness: 0.05, side: THREE.DoubleSide })
+ );
+ erlenMesh.castShadow = true; erlenGroup.add(erlenMesh);
+ const erlenLiqMat = new THREE.MeshStandardMaterial({
+  color: 0xdb2777, emissive: 0x831843, emissiveIntensity: 0.22, transparent: true, opacity: 0.9, roughness: 0.12
+ });
+ const erlenLiq = new THREE.Mesh(
+  new THREE.LatheGeometry([new THREE.Vector2(0.001, 0.03), new THREE.Vector2(0.62, 0.03), new THREE.Vector2(0.45, 0.46)], 36),
+  erlenLiqMat
+ );
+ erlenGroup.add(erlenLiq);
+ const erlenSurface = new THREE.Mesh(new THREE.CircleGeometry(0.445, 32), erlenLiqMat);
+ erlenSurface.rotation.x = -Math.PI / 2; erlenSurface.position.y = 0.465; erlenGroup.add(erlenSurface);
+ scene.add(erlenGroup);
+
+ // Burette graduée dans son support
+ const buretteStand = new THREE.Group();
+ buretteStand.position.set(2.75, 0, 0.15);
+ const rodMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.25 });
+ const clampMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.45, roughness: 0.45 });
+ const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.32, roughness: 0.08, side: THREE.DoubleSide });
+ const basePlate = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.10, 1.25), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.35 }));
+ basePlate.position.set(0, 0.05, 0); basePlate.castShadow = true; basePlate.receiveShadow = true; buretteStand.add(basePlate);
+ const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 3.15, 20), rodMat);
+ rod.position.set(-0.42, 1.62, -0.25); rod.castShadow = true; buretteStand.add(rod);
+ const bossHead = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), clampMat);
+ bossHead.position.set(-0.42, 2.25, -0.25); buretteStand.add(bossHead);
+ const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.48, 12), rodMat);
+ arm.rotation.z = Math.PI / 2; arm.position.set(-0.20, 2.25, -0.25); buretteStand.add(arm);
+ const jawRing = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.026, 12, 28), clampMat);
+ jawRing.rotation.x = Math.PI / 2; jawRing.position.set(0.02, 2.25, 0.02); buretteStand.add(jawRing);
+ const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 2.55, 24, 1, true), glassMat);
+ tube.position.set(0.02, 2.02, 0.02); tube.castShadow = true; buretteStand.add(tube);
+ const buretteLiq = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 1.75, 20), new THREE.MeshStandardMaterial({ color: 0xa855f7, transparent: true, opacity: 0.78, roughness: 0.14 }));
+ buretteLiq.position.set(0.02, 1.72, 0.02); buretteStand.add(buretteLiq);
+ const stopcockBody = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.22, 16), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.35 }));
+ stopcockBody.rotation.z = Math.PI / 2; stopcockBody.position.set(0.02, 0.72, 0.02); buretteStand.add(stopcockBody);
+ const tip = new THREE.Mesh(new THREE.ConeGeometry(0.072, 0.26, 20), glassMat);
+ tip.rotation.x = Math.PI; tip.position.set(0.02, 0.56, 0.02); buretteStand.add(tip);
+ scene.add(buretteStand);
+
+ function handleResize() {
+  syncHeaderHeight();
+  const w = Math.max(1, container.clientWidth);
+  const h = Math.max(1, container.clientHeight);
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+ }
+ handleResize();
+
+ function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+ }
+ animate();
+
+ window.addEventListener('resize', handleResize);
+ window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
+
+ const select = document.getElementById('select-tp');
+ const frame = document.getElementById('simulation');
+ const hint = document.getElementById('hint');
+
+ select.addEventListener('change', () => {
+  if (!select.value) {
+   frame.style.display = 'none';
+   frame.src = 'about:blank';
+   container.style.display = 'block';
+   hint.style.display = 'flex';
+   handleResize();
+   return;
+  }
+  frame.src = select.value;
+  frame.style.display = 'block';
+  container.style.display = 'none';
+  hint.style.display = 'none';
+ });
+})();
+</script>
+</body>
+</html>

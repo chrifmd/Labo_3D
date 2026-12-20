@@ -1,0 +1,2096 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Galvanoplastie 3D — Statuette en cuivre & Médaille simphysique.tn</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a; color: #f8fafc;
+    }
+    #canvas-container { width: 100%; height: 100%; position: relative; }
+    .hud-header {
+      position: absolute; top: 14px; left: 14px; right: 14px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 10; gap: 12px; flex-wrap: wrap;
+    }
+    .brand-card {
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 12px; padding: 10px 16px;
+      pointer-events: auto;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
+    .brand-card h1 { font-size: 16px; font-weight: 700; color: #e2e8f0; }
+    .brand-card p { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+    .top-actions { display: flex; gap: 8px; pointer-events: auto; flex-wrap: wrap; }
+    .btn {
+      background: rgba(30, 41, 59, 0.9);
+      color: #f8fafc; border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: all 0.15s ease; text-decoration: none;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .btn:hover { background: #334155; border-color: #60a5fa; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: #2563eb; border-color: #3b82f6; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-success { background: #059669; border-color: #10b981; }
+    .btn-success:hover { background: #047857; }
+    .btn-danger { background: #b91c1c; border-color: #ef4444; }
+    .btn-danger:hover { background: #991b1b; }
+    .btn-amber { background: #d97706; border-color: #f59e0b; }
+    .btn-amber:hover { background: #b45309; }
+
+    .panel-toggle-wrap {
+      position: absolute; top: 82px; left: 14px; z-index: 12;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .panel {
+      position: absolute; top: 120px; left: 14px; width: 295px; max-height: calc(100vh - 148px);
+      overflow-y: auto; z-index: 10;
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 12px; padding: 12px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.4);
+      font-size: 12px;
+    }
+    .panel.hidden { display: none; }
+    .panel-section { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid rgba(148, 163, 184, 0.18); }
+    .panel-section:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+    .panel-title { font-weight: 700; font-size: 12px; color: #93c5fd; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .row-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+    .row-btns .btn { flex: 1; justify-content: center; padding: 6px 8px; font-size: 11px; }
+    .status-box {
+      background: rgba(30, 41, 59, 0.8);
+      border-radius: 8px; padding: 8px 10px;
+      border-left: 3px solid #38bdf8; line-height: 1.45; font-size: 11.5px; color: #e2e8f0;
+    }
+    .status-box.warn { border-left-color: #f59e0b; color: #fde68a; }
+    .status-box.err { border-left-color: #ef4444; color: #fecaca; }
+    .status-box.ok { border-left-color: #10b981; color: #a7f3d0; }
+    .slider-row { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+    .slider-label { display: flex; justify-content: space-between; font-size: 11px; color: #cbd5e1; }
+    input[type="range"] { width: 100%; accent-color: #3b82f6; }
+    .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+    .metric-card { background: rgba(30, 41, 59, 0.78); border-radius: 8px; padding: 6px 8px; border: 1px solid rgba(148,163,184,0.12); }
+    .metric-card.full { grid-column: 1 / -1; }
+    .metric-label { font-size: 10px; color: #94a3b8; }
+    .metric-val { font-size: 13px; font-weight: 700; color: #f8fafc; font-variant-numeric: tabular-nums; }
+
+    .theory-panel {
+      position: absolute; top: 82px; right: 14px; width: 330px; max-height: calc(100vh - 110px);
+      overflow-y: auto; z-index: 10;
+      background: rgba(15, 23, 42, 0.92);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 12px; padding: 14px;
+      font-size: 12px; line-height: 1.5; color: #e2e8f0;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+    }
+    .theory-panel.hidden { display: none; }
+    .theory-panel h2 { font-size: 14px; color: #93c5fd; margin-bottom: 8px; }
+    .theory-panel h3 { font-size: 12px; color: #fbbf24; margin-top: 10px; margin-bottom: 4px; }
+    .eq { background: rgba(30, 41, 59, 0.85); padding: 6px 8px; border-radius: 6px; font-family: "Cambria Math", Georgia, serif; margin: 4px 0; text-align: center; }
+
+    .tooltip {
+      position: absolute; pointer-events: none; z-index: 20;
+      background: rgba(15, 23, 42, 0.92); color: #f8fafc;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      border-radius: 6px; padding: 5px 9px; font-size: 11px;
+      display: none; white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+    }
+    .footer-sign {
+      position: absolute; bottom: 8px; right: 14px; z-index: 15;
+      font-size: 12px; font-weight: 600; color: rgba(248, 250, 252, 0.9);
+      background: rgba(15, 23, 42, 0.65); padding: 4px 10px; border-radius: 6px;
+      pointer-events: none; border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    @media (max-width: 768px) {
+      .panel { width: calc(100vw - 28px); top: auto; bottom: 14px; max-height: 44vh; }
+      .theory-panel { width: calc(100vw - 28px); right: 14px; max-height: 60vh; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud-header">
+    <div class="brand-card">
+      <h1>Galvanoplastie 3D — Statuette & Médaille</h1>
+      <p>Électroformage sur moule isolant graphité : dépôt épais puis démoulage de la pièce autonome</p>
+    </div>
+    <div class="top-actions">
+      <a class="btn" href="https://simphysique.tn/" target="_blank" rel="noopener">↩ simphysique.tn</a>
+      <button class="btn" id="btn-toggle-theory">Aperçu théorique</button>
+      <button class="btn" id="btn-reset-cam">Vue initiale</button>
+    </div>
+  </div>
+
+  <div class="panel-toggle-wrap">
+    <button class="btn btn-primary" id="btn-toggle-panel">☰ Commandes</button>
+  </div>
+  <div class="panel hidden" id="control-panel">
+    <div class="panel-section">
+      <div class="panel-title">État du montage</div>
+      <div class="status-box" id="status-msg">
+        1. Enduisez le moule de <strong>graphite</strong> pour le rendre conducteur.<br>
+        2. Versez <strong>CuSO₄</strong> dans le bécher et placez l'anode <strong>Cu</strong> et le moule.<br>
+        3. Fermez le circuit et lancez l'électrolyse.
+      </div>
+      <div id="prereq-list" style="margin-top:8px; font-size:11px; line-height:1.6; color:#cbd5e1;"></div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title">Préparation & Démoulage</div>
+      <div class="row-btns" style="margin-bottom:6px;">
+        <button class="btn" id="btn-metal-cu">Bain Cu (CuSO₄)</button>
+        <button class="btn" id="btn-metal-ag">Bain Ag (AgNO₃)</button>
+      </div>
+      <div class="row-btns" style="margin-bottom:6px;">
+        <button class="btn btn-amber" id="btn-graphite">1. Graphiter le moule</button>
+      </div>
+      <div class="row-btns" style="margin-bottom:6px;">
+        <button class="btn" id="btn-empty-beaker">Vider bécher</button>
+        <button class="btn" id="btn-inspect">Sortir / Suspendre</button>
+      </div>
+      <div class="row-btns" style="margin-bottom:6px;">
+        <button class="btn btn-success" id="btn-unmold" disabled>Démouler la pièce</button>
+        <button class="btn" id="btn-toggle-rotation">Rotation médaille : ON</button>
+      </div>
+      <div class="slider-row">
+        <div class="slider-label"><span>Tension générateur U</span><span id="lbl-voltage">5,0 V</span></div>
+        <input type="range" id="slider-voltage" min="0" max="12" step="0.5" value="5">
+      </div>
+      <div class="row-btns" style="margin-top:8px;">
+        <button class="btn btn-primary" id="btn-power">Allumer Générateur</button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title">Câblage libre</div>
+      <p style="font-size:11px; color:#94a3b8; margin-bottom:6px;">
+        Cliquez sur une borne 3D puis sur une autre pour poser un fil. Clic droit sur un fil pour le retirer.
+      </p>
+      <div class="row-btns">
+        <button class="btn btn-success" id="btn-auto-wire">Câblage auto</button>
+        <button class="btn btn-danger" id="btn-clear-wires">Retirer fils</button>
+      </div>
+      <div id="wires-list" style="margin-top:6px; font-size:11px; color:#cbd5e1; line-height:1.4;">Aucun fil branché.</div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title">Mesures (Loi de Faraday)</div>
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <div class="metric-label">Courant I</div>
+          <div class="metric-val" id="val-current">0 mA</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Durée t</div>
+          <div class="metric-val" id="val-time">0,0 s</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Masse déposée m</div>
+          <div class="metric-val" id="val-mass">0,00 mg</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">Épaisseur coque e</div>
+          <div class="metric-val" id="val-thickness">0,00 µm</div>
+        </div>
+        <div class="metric-card full">
+          <div class="metric-label">Avancement de l'électroformage</div>
+          <div class="metric-val" id="val-deposit">0 %</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="row-btns">
+        <button class="btn" id="btn-reset-all">Réinitialiser le TP</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="theory-panel hidden" id="theory-panel">
+    <h2>Aperçu théorique — Galvanoplastie</h2>
+    <p>
+      La <strong>galvanoplastie</strong> (ou électroformage) permet de <strong>fabriquer une pièce métallique autonome</strong> (statuette, médaille, moule…) en déposant une couche épaisse de métal sur un <strong>moule non conducteur</strong> (cire, plâtre, résine) préalablement rendu conducteur par une fine pellicule de <strong>graphite</strong>.
+    </p>
+    <h3>Différence avec la galvanostégie</h3>
+    <ul style="padding-left:16px; margin-top:4px;">
+      <li><strong>Galvanostégie :</strong> couche mince et adhérente sur un objet métallique conservé.</li>
+      <li><strong>Galvanoplastie :</strong> dépôt épais sur un moule isolant graphité, puis <strong>démoulage</strong> pour obtenir la pièce finale.</li>
+    </ul>
+    <h3>À la cathode (−, moule graphité)</h3>
+    <div class="eq">Cu<sup>2+</sup><sub>(aq)</sub> + 2 e<sup>−</sup> → Cu<sub>(s)</sub></div>
+    <h3>À l'anode (+, lame de cuivre soluble)</h3>
+    <div class="eq">Cu<sub>(s)</sub> → Cu<sup>2+</sup><sub>(aq)</sub> + 2 e<sup>−</sup></div>
+    <h3>Loi de Faraday</h3>
+    <div class="eq">m = (M<sub>Cu</sub> · I · Δt) / (2 · F)</div>
+    <div class="eq">e = m / (ρ<sub>Cu</sub> · S)</div>
+    <p style="font-size:11px; color:#94a3b8; margin-top:4px;">Avec M<sub>Cu</sub> = 63,5 g·mol<sup>−1</sup>, ρ<sub>Cu</sub> = 8,96 g·cm<sup>−3</sup>, F ≈ 96 500 C·mol<sup>−1</sup> et S ≈ 25 cm².</p>
+  </div>
+
+  <div class="tooltip" id="tooltip"></div>
+  <div id="warn-toast" style="
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    background: rgba(185, 28, 28, 0.94); color: #fef2f2;
+    border: 2px solid #fca5a5; border-radius: 10px;
+    padding: 12px 22px; font-size: 15px; font-weight: 700;
+    z-index: 30; display: none; pointer-events: none;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  ">enduire avec le graphite</div>
+  <div class="footer-sign">© simphysique.tn - chrif.md@gmail.com</div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script>
+    const CU = { M: 63.5, n: 2, rho: 8.96, color: 0xd96b27, emissive: 0x3d1904, ionColor: 0x38bdf8, liqColor: 0x0284c7, label: "CuSO₄", name: "Cuivre (Cu)" };
+    const AG = { M: 107.87, n: 1, rho: 10.49, color: 0xf8fafc, emissive: 0x475569, ionColor: 0xe2e8f0, liqColor: 0x94a3b8, label: "AgNO₃", name: "Argent (Ag)" };
+    const SURFACE_CM2 = 25.0;
+
+    const state = {
+      metal: "cu", // "cu" | "ag"
+      solution: false,
+      graphited: false,
+      anodeMounted: false,
+      activeMold: "statuette", // "statuette" | "medal"
+      moldMounted: false,
+      moldState: "bench", // "bench" | "hook" | "inspect" | "unmolded"
+      deposit: 0,
+      molds: {
+        statuette: { graphited: false, deposit: 0, state: "bench", unmolded: false, unmoldedMetal: null },
+        medal:     { graphited: false, deposit: 0, state: "bench", unmolded: false, unmoldedMetal: null }
+      },
+      powerOn: false,
+      voltage: 5.0,
+      currentMa: 0,
+      timeSec: 0,
+      massMg: 0,
+      thicknessUm: 0,
+      wires: [],
+      selectedTerminal: null,
+      circuitOk: false,
+      reversePolarity: false,
+      ammeterReverse: false,
+      medalRotation: true,
+      statueRotation: true
+    };
+
+    // Scene setup
+    const container = document.getElementById("canvas-container");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1e293b);
+    scene.fog = new THREE.Fog(0x1e293b, 14, 30);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    const defaultCamPos = new THREE.Vector3(0.4, 3.8, 7.2);
+    const defaultTarget = new THREE.Vector3(0, 1.3, 0);
+    camera.position.copy(defaultCamPos);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.target.copy(defaultTarget);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.maxPolarAngle = Math.PI / 2 - 0.04;
+    controls.minDistance = 2.6;
+    controls.maxDistance = 14;
+    controls.update();
+
+    // Lighting
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    dirLight.position.set(5, 9, 6);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    scene.add(dirLight);
+    const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.42);
+    fillLight.position.set(-6, 4, -4);
+    scene.add(fillLight);
+
+    // Texture helpers
+    function makeTileTexture(c1, c2, grout, repeatX, repeatY, size = 512, cells = 4) {
+      const cv = document.createElement("canvas");
+      cv.width = size; cv.height = size;
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = grout;
+      ctx.fillRect(0, 0, size, size);
+      const step = size / cells;
+      const pad = 4;
+      for (let y = 0; y < cells; y++) {
+        for (let x = 0; x < cells; x++) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? c1 : c2;
+          ctx.fillRect(x * step + pad, y * step + pad, step - pad * 2, step - pad * 2);
+        }
+      }
+      const tex = new THREE.CanvasTexture(cv);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      return tex;
+    }
+
+    function makeBlueGradientTexture() {
+      const cv = document.createElement("canvas");
+      cv.width = 256; cv.height = 256;
+      const ctx = cv.getContext("2d");
+      const g = ctx.createLinearGradient(0, 0, 256, 256);
+      g.addColorStop(0, "#1e3a8a");
+      g.addColorStop(0.55, "#2563eb");
+      g.addColorStop(1, "#3b82f6");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
+      return new THREE.CanvasTexture(cv);
+    }
+
+    function makeLabelCanvas(text, bg, fg, w = 256, h = 96, font = "bold 28px sans-serif") {
+      const cv = document.createElement("canvas");
+      cv.width = w; cv.height = h;
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = fg;
+      ctx.font = font;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, w / 2, h / 2);
+      return new THREE.CanvasTexture(cv);
+    }
+
+    // Room: Tiled floor & back wall
+    const floorTex = makeTileTexture("#cbd5e1", "#e2e8f0", "#64748b", 12, 12, 512, 4);
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(26, 26),
+      new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.72, metalness: 0.05 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -2.2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const wallTex = makeTileTexture("#e2e8f0", "#f1f5f9", "#94a3b8", 6, 3, 512, 4);
+    const backWall = new THREE.Mesh(
+      new THREE.PlaneGeometry(20, 9),
+      new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.85 })
+    );
+    backWall.position.set(0, 2.3, -3.2);
+    backWall.receiveShadow = true;
+    scene.add(backWall);
+
+    // Lab Bench + signature
+    const benchTop = new THREE.Mesh(
+      new THREE.BoxGeometry(9.6, 0.22, 4.2),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.1 })
+    );
+    benchTop.position.set(0, -0.11, 0);
+    benchTop.receiveShadow = true;
+    benchTop.castShadow = true;
+    scene.add(benchTop);
+
+    const benchSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.4, 0.18),
+      new THREE.MeshBasicMaterial({
+        map: makeLabelCanvas("© simphysique.tn - chrif.md@gmail.com", "rgba(15,23,42,0.85)", "#e2e8f0", 512, 40, "bold 20px sans-serif"),
+        transparent: true
+      })
+    );
+    benchSign.position.set(0, -0.11, 2.105);
+    scene.add(benchSign);
+
+    const legGeo = new THREE.BoxGeometry(0.22, 2.0, 0.22);
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.5, roughness: 0.4 });
+    [[-4.4, -1.2, -1.7], [4.4, -1.2, -1.7], [-4.4, -1.2, 1.7], [4.4, -1.2, 1.7]].forEach(p => {
+      const leg = new THREE.Mesh(legGeo, legMat);
+      leg.position.set(...p);
+      leg.castShadow = true;
+      scene.add(leg);
+    });
+
+    // Wall Shelf
+    const shelf = new THREE.Mesh(
+      new THREE.BoxGeometry(3.6, 0.12, 1.1),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.5 })
+    );
+    shelf.position.set(0, 2.95, -2.55);
+    shelf.castShadow = true;
+    shelf.receiveShadow = true;
+    scene.add(shelf);
+
+    const interactables = [];
+    const terminals = {};
+
+    function registerInteractable(obj, info) {
+      obj.userData = info;
+      interactables.push(obj);
+    }
+
+    function createTerminal(id, label, colorHex, position, parent) {
+      const group = new THREE.Group();
+      group.position.copy(position);
+      const collar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.105, 0.12, 0.09, 20),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.3 })
+      );
+      collar.position.y = 0.04;
+      group.add(collar);
+
+      const nutMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.2, emissive: 0x000000 });
+      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.088, 0.15, 18), nutMat);
+      nut.position.y = 0.115;
+      group.add(nut);
+
+      const socket = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.048, 0.048, 0.06, 16),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 })
+      );
+      socket.position.y = 0.185;
+      group.add(socket);
+
+      const hitSphere = new THREE.Mesh(
+        new THREE.SphereGeometry(0.16, 12, 12),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      hitSphere.position.y = 0.14;
+      group.add(hitSphere);
+
+      parent.add(group);
+      terminals[id] = { id, label, colorHex, nut, socket, group, nutMat, hitSphere };
+      const tInfo = { type: "terminal", id, label: "Borne " + label };
+      collar.userData = tInfo;
+      nut.userData = tInfo;
+      socket.userData = tInfo;
+      hitSphere.userData = tInfo;
+      interactables.push(collar, nut, socket, hitSphere);
+      return group;
+    }
+
+    function highlightTerminal(id) {
+      Object.values(terminals).forEach(t => {
+        t.nutMat.emissive.setHex(t.id === id ? 0x38bdf8 : 0x000000);
+        t.nutMat.emissiveIntensity = t.id === id ? 0.9 : 0;
+      });
+    }
+
+    // 1. Bottles on Shelf: CuSO4 and Graphite colloidal
+    [
+      { key: "CuSO4", x: -1.1, color: 0x0284c7, label: "CuSO₄", actionLabel: "Verser CuSO₄ dans le bécher" },
+      { key: "AgNO3", x: 0.0, color: 0x94a3b8, label: "AgNO₃", actionLabel: "Verser AgNO₃ dans le bécher" },
+      { key: "Graphite", x: 1.1, color: 0x1f2937, label: "Graphite", actionLabel: "Enduire le moule de graphite" }
+    ].forEach(b => {
+      const g = new THREE.Group();
+      g.position.set(b.x, 3.01, -2.5);
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.32, 0.85, 24),
+        new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.32, roughness: 0.1 })
+      );
+      body.position.y = 0.425;
+      g.add(body);
+      const liq = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.285, 0.285, 0.58, 20),
+        new THREE.MeshStandardMaterial({ color: b.color, transparent: true, opacity: 0.85, roughness: 0.2 })
+      );
+      liq.position.y = 0.3;
+      g.add(liq);
+      const neck = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.13, 0.16, 0.25, 20),
+        new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.38, roughness: 0.1 })
+      );
+      neck.position.y = 0.92;
+      g.add(neck);
+      const cap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.14, 0.14, 20),
+        new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.4 })
+      );
+      cap.position.y = 1.1;
+      g.add(cap);
+      const lbl = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.5, 0.22),
+        new THREE.MeshBasicMaterial({ map: makeLabelCanvas(b.label, "#f8fafc", "#0f172a", 220, 96, "bold 34px sans-serif") })
+      );
+      lbl.position.set(0, 0.42, 0.325);
+      g.add(lbl);
+      scene.add(g);
+      [body, liq, cap].forEach(m => registerInteractable(m, { type: "bottle", key: b.key, label: b.actionLabel }));
+    });
+
+    // 2. Beaker
+    const beakerGroup = new THREE.Group();
+    beakerGroup.position.set(0, 0, 0.15);
+    scene.add(beakerGroup);
+
+    const beakerGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.88, 0.85, 1.55, 36, 1, true),
+      new THREE.MeshPhysicalMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.26, roughness: 0.08, side: THREE.DoubleSide })
+    );
+    beakerGlass.position.y = 0.78;
+    beakerGroup.add(beakerGlass);
+
+    const beakerBottom = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.85, 0.85, 0.04, 36),
+      new THREE.MeshPhysicalMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.45, roughness: 0.1 })
+    );
+    beakerBottom.position.y = 0.02;
+    beakerGroup.add(beakerBottom);
+
+    const rim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.88, 0.028, 12, 36),
+      new THREE.MeshPhysicalMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0.55, roughness: 0.08 })
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 1.55;
+    beakerGroup.add(rim);
+
+    const liquidMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.82, 0.81, 1.12, 32),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, transparent: true, opacity: 0.62, roughness: 0.12 })
+    );
+    liquidMesh.position.y = 0.6;
+    liquidMesh.visible = false;
+    beakerGroup.add(liquidMesh);
+
+    // 3. Lowered Electrode Stand
+    const standGroup = new THREE.Group();
+    standGroup.position.set(0, -0.44, 0.15);
+    scene.add(standGroup);
+
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.3 });
+    const leftPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.05, 16), pillarMat);
+    leftPillar.position.set(-1.12, 1.025, 0);
+    leftPillar.castShadow = true;
+    standGroup.add(leftPillar);
+    const rightPillar = leftPillar.clone();
+    rightPillar.position.x = 1.12;
+    standGroup.add(rightPillar);
+
+    const crossbar = new THREE.Mesh(
+      new THREE.BoxGeometry(2.45, 0.1, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5, roughness: 0.4 })
+    );
+    crossbar.position.set(0, 2.02, 0);
+    crossbar.castShadow = true;
+    standGroup.add(crossbar);
+
+    createTerminal("anode", "Anode (+)", 0xdc2626, new THREE.Vector3(-0.48, 2.07, 0), standGroup);
+    createTerminal("cathode", "Cathode (−)", 0x111827, new THREE.Vector3(0.48, 2.07, 0), standGroup);
+
+    const anodeRod = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.02, 0.02, 0.42, 10),
+      new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.85, roughness: 0.2 })
+    );
+    anodeRod.position.set(-0.48, 1.74, 0);
+    standGroup.add(anodeRod);
+    const anodeClip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.09, 0.1),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35 })
+    );
+    anodeClip.position.set(-0.48, 1.52, 0);
+    standGroup.add(anodeClip);
+
+    const hookCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.48, 1.97, 0),
+      new THREE.Vector3(0.48, 1.72, 0),
+      new THREE.Vector3(0.44, 1.62, 0.04),
+      new THREE.Vector3(0.50, 1.54, 0.0),
+      new THREE.Vector3(0.55, 1.60, -0.02)
+    ]);
+    const hookMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(hookCurve, 20, 0.018, 10, false),
+      new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.85, roughness: 0.2 })
+    );
+    standGroup.add(hookMesh);
+
+    // 4. Blue Gradient DC Power Supply
+    const genGroup = new THREE.Group();
+    genGroup.position.set(-3.05, 0, 0.25);
+    scene.add(genGroup);
+
+    const genBody = new THREE.Mesh(
+      new THREE.BoxGeometry(1.75, 1.25, 1.25),
+      new THREE.MeshStandardMaterial({ map: makeBlueGradientTexture(), roughness: 0.35, metalness: 0.2 })
+    );
+    genBody.position.y = 0.625;
+    genBody.castShadow = true;
+    genGroup.add(genBody);
+
+    const genFace = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.62, 1.12),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 })
+    );
+    genFace.position.set(0, 0.625, 0.632);
+    genGroup.add(genFace);
+
+    const genScreenCv = document.createElement("canvas");
+    genScreenCv.width = 256; genScreenCv.height = 96;
+    const genScreenCtx = genScreenCv.getContext("2d");
+    const genScreenTex = new THREE.CanvasTexture(genScreenCv);
+    const genScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.05, 0.38),
+      new THREE.MeshBasicMaterial({ map: genScreenTex })
+    );
+    genScreen.position.set(0, 0.88, 0.636);
+    genGroup.add(genScreen);
+
+    function drawGenScreen() {
+      genScreenCtx.fillStyle = state.powerOn ? "#064e3b" : "#1e293b";
+      genScreenCtx.fillRect(0, 0, 256, 96);
+      genScreenCtx.fillStyle = state.powerOn ? "#34d399" : "#64748b";
+      genScreenCtx.font = "bold 44px monospace";
+      genScreenCtx.textAlign = "center";
+      genScreenCtx.textBaseline = "middle";
+      genScreenCtx.fillText(state.powerOn ? state.voltage.toFixed(1) + " V" : "OFF", 128, 48);
+      genScreenTex.needsUpdate = true;
+    }
+    drawGenScreen();
+
+    const powerBtn = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.16, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.3 })
+    );
+    powerBtn.position.set(-0.48, 0.42, 0.64);
+    genGroup.add(powerBtn);
+    registerInteractable(powerBtn, { type: "powerBtn", label: "Bouton ON/OFF générateur" });
+
+    const genPosTerm = createTerminal("gen_pos", "Générateur (+)", 0xdc2626, new THREE.Vector3(0.28, 0.32, 0.64), genGroup);
+    genPosTerm.rotation.x = Math.PI / 2;
+    const genNegTerm = createTerminal("gen_neg", "Générateur (−)", 0x111827, new THREE.Vector3(0.62, 0.32, 0.64), genGroup);
+    genNegTerm.rotation.x = Math.PI / 2;
+
+    // 5. Realistic handheld digital multimeter (rubber holster, LCD, rotary dial, jacks, kickstand)
+    const MM = { W: 1.0, H: 1.85, D: 0.40, TILT: -0.28 };
+    const MM_ZP = 0.13;                       // front of the printed front plate (body-local z)
+    const MM_DIAL_Y = -0.17;                  // rotary dial centre (body-local y)
+    const MM_JACK_Y = -0.71;                  // jack row (body-local y)
+    const mmAniso = renderer.capabilities.getMaxAnisotropy();
+
+    const ammGroup = new THREE.Group();
+    ammGroup.position.set(2.55, 0, 0.55);
+    ammGroup.rotation.y = -0.25;
+    ammGroup.scale.setScalar(0.82);
+    scene.add(ammGroup);
+
+    // Body rests on its bottom-back edge, leaning back on a kickstand
+    const mmCy = (MM.H / 2) * Math.cos(MM.TILT) - (MM.D / 2) * Math.sin(MM.TILT);
+    const ammCase = new THREE.Group();
+    ammCase.position.y = mmCy;
+    ammCase.rotation.x = MM.TILT;
+    ammGroup.add(ammCase);
+
+    // ---- geometry helpers -------------------------------------------------
+    function mmRoundRect(path, w, h, r) {
+      const x = -w / 2, y = -h / 2;
+      path.moveTo(x + r, y);
+      path.lineTo(x + w - r, y);
+      path.absarc(x + w - r, y + r, r, -Math.PI / 2, 0, false);
+      path.lineTo(x + w, y + h - r);
+      path.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2, false);
+      path.lineTo(x + r, y + h);
+      path.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI, false);
+      path.lineTo(x, y + r);
+      path.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5, false);
+      return path;
+    }
+    // Rounded, bevelled slab whose FRONT face sits at local z = 0
+    function mmSlab(w, h, r, depth, bevel, mat, hole) {
+      const shape = mmRoundRect(new THREE.Shape(), w, h, r);
+      if (hole) shape.holes.push(mmRoundRect(new THREE.Path(), hole.w, hole.h, hole.r));
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 10
+      });
+      geo.translate(0, 0, -(depth + bevel));
+      const m = new THREE.Mesh(geo, mat);
+      m.castShadow = true;
+      return m;
+    }
+    function mmGrainTexture() {
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = 128;
+      const c = cv.getContext("2d");
+      c.fillStyle = "#808080";
+      c.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 2200; i++) {
+        const v = 90 + Math.floor(Math.random() * 100);
+        c.fillStyle = "rgb(" + v + "," + v + "," + v + ")";
+        c.beginPath();
+        c.arc(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 1.4, 0, Math.PI * 2);
+        c.fill();
+      }
+      const t = new THREE.CanvasTexture(cv);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(3, 3);
+      return t;
+    }
+
+    // ---- rubber holster (yellow) + inner body --------------------------------
+    const mmRubberMat = new THREE.MeshStandardMaterial({
+      color: 0xf5c20c, roughness: 0.62, metalness: 0.0, bumpMap: mmGrainTexture(), bumpScale: 2
+    });
+    const mmHolster = mmSlab(0.95, 1.80, 0.14, 0.35, 0.025, mmRubberMat, { w: 0.86, h: 1.70, r: 0.08 });
+    mmHolster.position.z = MM.D / 2;
+    ammCase.add(mmHolster);
+
+    const mmInnerBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.83, 1.67, 0.30),
+      new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.6 })
+    );
+    mmInnerBody.position.z = -0.04;
+    ammCase.add(mmInnerBody);
+
+    // ---- printed front plate (dial markings, labels, jack circles) -------------
+    function mmBuildPlate() {
+      const cv = document.createElement("canvas");
+      cv.width = 840; cv.height = 1680;
+      const c = cv.getContext("2d");
+      const X = x => (x + 0.42) * 1000;
+      const Y = y => (0.84 - y) * 1000;
+      const FONT = "Arial, Helvetica, sans-serif";
+
+      const bg = c.createLinearGradient(0, 0, 0, 1680);
+      bg.addColorStop(0, "#2b323c");
+      bg.addColorStop(1, "#1a1f26");
+      c.fillStyle = bg;
+      c.fillRect(0, 0, 840, 1680);
+      for (let i = 0; i < 6000; i++) {
+        c.fillStyle = Math.random() < 0.5 ? "rgba(255,255,255,0.025)" : "rgba(0,0,0,0.06)";
+        c.fillRect(Math.random() * 840, Math.random() * 1680, 2, 2);
+      }
+
+      // header
+      c.textBaseline = "middle";
+      c.textAlign = "left";
+      c.fillStyle = "#e5e7eb";
+      c.font = "bold 34px " + FONT;
+      c.fillText("MULTIMÈTRE", X(-0.37), Y(0.793));
+      c.textAlign = "right";
+      c.fillStyle = "#9ca3af";
+      c.font = "bold 22px " + FONT;
+      c.fillText("TRUE RMS · CAT III 600 V", X(0.37), Y(0.793));
+      c.fillStyle = "#facc15";
+      c.fillRect(X(-0.37), Y(0.756), 740, 4);
+
+      // button labels
+      const btnLabels = ["HOLD", "RANGE", "MIN MAX", "REL"];
+      const btnX = [-0.285, -0.095, 0.095, 0.285];
+      c.textAlign = "center";
+      c.font = "bold 24px " + FONT;
+      btnLabels.forEach((t, i) => {
+        c.fillStyle = i === 0 ? "#facc15" : "#cbd5e1";
+        c.fillText(t, X(btnX[i]), Y(0.285));
+      });
+
+      // rotary dial markings
+      const cx = X(0), cy = Y(MM_DIAL_Y);
+      const rg = c.createRadialGradient(cx, cy, 190, cx, cy, 335);
+      rg.addColorStop(0, "#222a33");
+      rg.addColorStop(1, "#12161c");
+      c.fillStyle = rg;
+      c.beginPath(); c.arc(cx, cy, 335, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = "#3b4452"; c.lineWidth = 3;
+      c.stroke();
+      c.strokeStyle = "#4b5563"; c.lineWidth = 2;
+      c.beginPath(); c.arc(cx, cy, 267, (-140 - 90) * Math.PI / 180, (140 - 90) * Math.PI / 180); c.stroke();
+
+      const positions = [
+        { t: "OFF", ang: -140, col: "#f87171" },
+        { t: "V", sym: "ac", ang: -100 },
+        { t: "V", sym: "dc", ang: -60 },
+        { t: "mV", sym: "dc", ang: -20 },
+        { t: "Ω", ang: 20 },
+        { t: "mA", sym: "dc", ang: 60, sel: true },
+        { t: "A", sym: "dc", ang: 100 },
+        { t: "Hz", ang: 140 }
+      ];
+      positions.forEach(p => {
+        const a = p.ang * Math.PI / 180;
+        const col = p.sel ? "#facc15" : (p.col || "#e5e7eb");
+        c.strokeStyle = col; c.lineWidth = p.sel ? 6 : 4;
+        c.beginPath();
+        c.moveTo(cx + Math.sin(a) * 236, cy - Math.cos(a) * 236);
+        c.lineTo(cx + Math.sin(a) * 256, cy - Math.cos(a) * 256);
+        c.stroke();
+
+        const px = cx + Math.sin(a) * 290, py = cy - Math.cos(a) * 290;
+        c.font = "bold 32px " + FONT;
+        const tw = c.measureText(p.t).width;
+        const symW = p.sym ? 34 : 0;
+        let sx = px - (tw + symW) / 2;
+        c.textAlign = "left";
+        c.fillStyle = col;
+        c.fillText(p.t, sx, py);
+        sx += tw + 6;
+        if (p.sym === "ac") {
+          c.font = "bold 34px " + FONT;
+          c.fillText("~", sx, py - 2);
+        } else if (p.sym === "dc") {
+          c.strokeStyle = col; c.lineWidth = 3.5;
+          c.beginPath(); c.moveTo(sx, py - 5); c.lineTo(sx + 26, py - 5); c.stroke();
+          c.setLineDash([5, 4]);
+          c.beginPath(); c.moveTo(sx, py + 5); c.lineTo(sx + 26, py + 5); c.stroke();
+          c.setLineDash([]);
+        }
+      });
+
+      // jack labels + printed circles
+      const jx = [-0.30, -0.10, 0.10, 0.30];
+      const jl = ["10A", "mA", "COM", "VΩ"];
+      c.textAlign = "center";
+      jx.forEach((x, i) => {
+        c.fillStyle = i === 1 ? "#facc15" : "#e5e7eb";
+        c.font = "bold 28px " + FONT;
+        c.fillText(jl[i], X(x), Y(MM_JACK_Y + 0.125));
+        c.strokeStyle = "#e5e7eb"; c.lineWidth = 3;
+        c.beginPath(); c.arc(X(x), Y(MM_JACK_Y), 92, 0, Math.PI * 2); c.stroke();
+      });
+
+      const tex = new THREE.CanvasTexture(cv);
+      tex.anisotropy = mmAniso;
+      return tex;
+    }
+    const mmPlate = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.84, 1.68),
+      new THREE.MeshStandardMaterial({ map: mmBuildPlate(), roughness: 0.55, metalness: 0.05 })
+    );
+    mmPlate.position.z = MM_ZP;
+    ammCase.add(mmPlate);
+
+    // ---- LCD (bezel, 7-segment canvas, specular glass) --------------------------
+    const mmBezel = mmSlab(0.74, 0.38, 0.045, 0.012, 0.008,
+      new THREE.MeshStandardMaterial({ color: 0x0b0f14, roughness: 0.4, metalness: 0.2 }));
+    mmBezel.position.set(0, 0.54, MM_ZP + 0.03);
+    ammCase.add(mmBezel);
+
+    const mmLcdCv = document.createElement("canvas");
+    mmLcdCv.width = 660; mmLcdCv.height = 300;
+    const mmLcd = mmLcdCv.getContext("2d");
+    const mmLcdTex = new THREE.CanvasTexture(mmLcdCv);
+    mmLcdTex.anisotropy = mmAniso;
+    const ammScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.66, 0.30),
+      new THREE.MeshBasicMaterial({ map: mmLcdTex, color: 0xf0f0f0 })
+    );
+    ammScreen.position.set(0, 0.54, MM_ZP + 0.0315);
+    ammCase.add(ammScreen);
+
+    const mmGlare = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.66, 0.30),
+      new THREE.MeshPhongMaterial({
+        color: 0x000000, specular: 0x777777, shininess: 90,
+        transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+      })
+    );
+    mmGlare.position.set(0, 0.54, MM_ZP + 0.0325);
+    ammCase.add(mmGlare);
+
+    const MM_DIGITS = {
+      "0": "abcdef", "1": "bc", "2": "abdeg", "3": "abcdg", "4": "bcfg",
+      "5": "acdfg", "6": "acdefg", "7": "abc", "8": "abcdefg", "9": "abcdfg"
+    };
+    function mmSeg7(c, x, y, w, h, t, mask) {
+      const gp = 3;
+      const hz = (x0, x1, cy) => {
+        c.beginPath();
+        c.moveTo(x0, cy); c.lineTo(x0 + t / 2, cy - t / 2); c.lineTo(x1 - t / 2, cy - t / 2);
+        c.lineTo(x1, cy); c.lineTo(x1 - t / 2, cy + t / 2); c.lineTo(x0 + t / 2, cy + t / 2);
+        c.closePath(); c.fill();
+      };
+      const vt = (cx, y0, y1) => {
+        c.beginPath();
+        c.moveTo(cx, y0); c.lineTo(cx + t / 2, y0 + t / 2); c.lineTo(cx + t / 2, y1 - t / 2);
+        c.lineTo(cx, y1); c.lineTo(cx - t / 2, y1 - t / 2); c.lineTo(cx - t / 2, y0 + t / 2);
+        c.closePath(); c.fill();
+      };
+      const xl = x + t / 2, xr = x + w - t / 2;
+      const yt = y + t / 2, ym = y + h / 2, yb = y + h - t / 2;
+      if (mask.includes("a")) hz(xl + gp, xr - gp, yt);
+      if (mask.includes("g")) hz(xl + gp, xr - gp, ym);
+      if (mask.includes("d")) hz(xl + gp, xr - gp, yb);
+      if (mask.includes("f")) vt(xl, yt + gp, ym - gp);
+      if (mask.includes("b")) vt(xr, yt + gp, ym - gp);
+      if (mask.includes("e")) vt(xl, ym + gp, yb - gp);
+      if (mask.includes("c")) vt(xr, ym + gp, yb - gp);
+    }
+
+    let mmLcdKey = "";
+    function drawAmmScreen() {
+      const val = Math.max(0, Math.round(state.currentMa));
+      const reverse = state.ammeterReverse && val > 0;
+      const key = val + "|" + reverse;
+      if (key === mmLcdKey) return;
+      mmLcdKey = key;
+
+      const c = mmLcd;
+      const INK = "#141a12";
+      // glass background + vignette
+      const g = c.createLinearGradient(0, 0, 0, 300);
+      g.addColorStop(0, "#bcc6b0"); g.addColorStop(1, "#cdd5c2");
+      c.globalAlpha = 1;
+      c.fillStyle = g; c.fillRect(0, 0, 660, 300);
+      const vg = c.createRadialGradient(330, 150, 130, 330, 150, 430);
+      vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,0.24)");
+      c.fillStyle = vg; c.fillRect(0, 0, 660, 300);
+
+      c.fillStyle = INK;
+      c.textBaseline = "middle";
+
+      // annunciators (ghosted when inactive)
+      const ann = (txt, x, on) => {
+        c.globalAlpha = on ? 0.88 : 0.09;
+        c.font = "bold 24px Arial, Helvetica, sans-serif";
+        c.textAlign = "left";
+        c.fillText(txt, x, 36);
+      };
+      ann("AUTO", 26, true);
+      ann("DC", 112, true);
+      ann("HOLD", 175, false);
+      ann("REL", 262, false);
+      ann("MAX", 326, false);
+      ann("MIN", 392, false);
+      // battery
+      c.globalAlpha = 0.85;
+      c.strokeStyle = INK; c.lineWidth = 3;
+      c.strokeRect(588, 24, 42, 22);
+      c.fillRect(631, 31, 5, 8);
+      for (let i = 0; i < 3; i++) c.fillRect(593 + i * 12, 29, 9, 12);
+
+      // 7-segment digits (italic slant)
+      const DW = 82, DH = 150, DT = 17, DY = 66, DX0 = 120, DSTEP = 100;
+      c.save();
+      const yc = DY + DH / 2;
+      c.transform(1, 0, -0.1, 1, 0.1 * yc, 0);
+      c.globalAlpha = 0.06;
+      for (let i = 0; i < 4; i++) mmSeg7(c, DX0 + i * DSTEP, DY, DW, DH, DT, "abcdefg");
+      c.globalAlpha = 0.9;
+      if (reverse) mmSeg7(c, 20, DY, DW, DH, DT, "g");
+      else { c.globalAlpha = 0.06; mmSeg7(c, 20, DY, DW, DH, DT, "g"); c.globalAlpha = 0.9; }
+      const str = String(Math.min(val, 9999)).padStart(4, " ");
+      for (let i = 0; i < 4; i++) {
+        const m = MM_DIGITS[str[i]];
+        if (m) mmSeg7(c, DX0 + i * DSTEP, DY, DW, DH, DT, m);
+      }
+      c.restore();
+
+      // unit
+      c.globalAlpha = 0.9;
+      c.font = "bold 62px Arial, Helvetica, sans-serif";
+      c.textAlign = "left";
+      c.fillText("mA", 530, DY + DH - 30);
+
+      // analogue bar graph (0 – 1600 mA, 40 segments)
+      const SEGS = 40, BX = 40, BW = 580, STEP = BW / SEGS;
+      const lit = Math.min(SEGS, Math.round(val / 1600 * SEGS));
+      for (let i = 0; i < SEGS; i++) {
+        c.globalAlpha = i < lit ? 0.9 : 0.09;
+        c.fillRect(BX + i * STEP, 248, STEP - 4, 24);
+      }
+      c.globalAlpha = 0.8;
+      c.font = "bold 16px Arial, Helvetica, sans-serif";
+      c.textAlign = "center";
+      [0, 10, 20, 30, 40].forEach(i => {
+        const x = BX + i * STEP - (i === 40 ? 4 : 0);
+        c.fillRect(x - 1, 274, 2, 8);
+        c.fillText(String(i * 40), Math.min(Math.max(x, 22), 640), 290);
+      });
+
+      c.globalAlpha = 1;
+      mmLcdTex.needsUpdate = true;
+    }
+    drawAmmScreen();
+
+    // ---- soft keys ----------------------------------------------------------------
+    [-0.285, -0.095, 0.095, 0.285].forEach((x, i) => {
+      const b = mmSlab(0.15, 0.075, 0.03, 0.012, 0.01,
+        new THREE.MeshStandardMaterial({ color: i === 0 ? 0xf5c20c : 0x4b5563, roughness: 0.5, metalness: 0.05 }));
+      b.position.set(x, 0.205, MM_ZP + 0.03);
+      ammCase.add(b);
+    });
+
+    // ---- rotary dial -----------------------------------------------------------------
+    const mmDialBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.215, 0.225, 0.02, 48),
+      new THREE.MeshStandardMaterial({ color: 0x0f141a, roughness: 0.5 })
+    );
+    mmDialBase.rotation.x = Math.PI / 2;
+    mmDialBase.position.set(0, MM_DIAL_Y, MM_ZP + 0.01);
+    ammCase.add(mmDialBase);
+    const mmDialRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.215, 0.007, 8, 64),
+      new THREE.MeshStandardMaterial({ color: 0xa1a8b3, metalness: 0.85, roughness: 0.3 })
+    );
+    mmDialRing.position.set(0, MM_DIAL_Y, MM_ZP + 0.02);
+    ammCase.add(mmDialRing);
+
+    const mmKnob = new THREE.Group();
+    mmKnob.position.set(0, MM_DIAL_Y, MM_ZP + 0.02);
+    mmKnob.rotation.z = -60 * Math.PI / 180;           // pointing at "mA"
+    ammCase.add(mmKnob);
+
+    const mmKnobShape = new THREE.Shape();
+    const MM_SEG = 540, MM_TEETH = 36;
+    for (let i = 0; i < MM_SEG; i++) {
+      const a = (i / MM_SEG) * Math.PI * 2;
+      const r = 0.178 + 0.009 * Math.tanh(3 * Math.sin(a * MM_TEETH));
+      const px = Math.cos(a) * r, py = Math.sin(a) * r;
+      if (i === 0) mmKnobShape.moveTo(px, py); else mmKnobShape.lineTo(px, py);
+    }
+    const mmKnobBody = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(mmKnobShape, { depth: 0.055, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.006, bevelSegments: 2 }),
+      new THREE.MeshStandardMaterial({ color: 0x1f2630, roughness: 0.62, metalness: 0.1 })
+    );
+    mmKnobBody.castShadow = true;
+    mmKnob.add(mmKnobBody);
+
+    const mmKnobCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.15, 0.15, 0.01, 48),
+      new THREE.MeshStandardMaterial({ color: 0x2f3945, roughness: 0.35, metalness: 0.55 })
+    );
+    mmKnobCap.rotation.x = Math.PI / 2;
+    mmKnobCap.position.z = 0.0665;
+    mmKnob.add(mmKnobCap);
+    const mmKnobDimple = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.045, 0.004, 24),
+      new THREE.MeshStandardMaterial({ color: 0x151a21, roughness: 0.5, metalness: 0.4 })
+    );
+    mmKnobDimple.rotation.x = Math.PI / 2;
+    mmKnobDimple.position.z = 0.0705;
+    mmKnob.add(mmKnobDimple);
+
+    const mmPtrShape = new THREE.Shape();
+    mmPtrShape.moveTo(-0.016, 0.03); mmPtrShape.lineTo(0.016, 0.03);
+    mmPtrShape.lineTo(0.008, 0.148); mmPtrShape.lineTo(-0.008, 0.148);
+    mmPtrShape.closePath();
+    const mmPtr = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(mmPtrShape, { depth: 0.004, bevelEnabled: false }),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4, emissive: 0x222222 })
+    );
+    mmPtr.position.z = 0.0705;
+    mmKnob.add(mmPtr);
+
+    // ---- input jacks (mA / COM are the real, wire-able terminals) ------------------------
+    const MM_JACK_X = [-0.30, -0.10, 0.10, 0.30];
+    function mmDecoJack(x, ringColor) {
+      const g = new THREE.Group();
+      g.position.set(x, MM_JACK_Y, MM_ZP);
+      const shroud = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.066, 0.074, 0.04, 28),
+        new THREE.MeshStandardMaterial({ color: 0x0b0f14, roughness: 0.5 })
+      );
+      shroud.rotation.x = Math.PI / 2; shroud.position.z = 0.02;
+      g.add(shroud);
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.05, 0.009, 10, 28),
+        new THREE.MeshStandardMaterial({ color: ringColor, roughness: 0.35 })
+      );
+      ring.position.z = 0.041;
+      g.add(ring);
+      const hole = new THREE.Mesh(new THREE.CircleGeometry(0.034, 24), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+      hole.position.z = 0.0415;
+      g.add(hole);
+      const contact = new THREE.Mesh(
+        new THREE.TorusGeometry(0.024, 0.006, 8, 20),
+        new THREE.MeshStandardMaterial({ color: 0xd4a73a, metalness: 0.9, roughness: 0.3 })
+      );
+      contact.position.z = 0.0425;
+      g.add(contact);
+      ammCase.add(g);
+    }
+    mmDecoJack(MM_JACK_X[0], 0xdc2626);   // 10 A
+    mmDecoJack(MM_JACK_X[3], 0xdc2626);   // V Ω
+
+    function mmJackSurround(x, ringColor) {
+      const washer = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.09, 0.09, 0.012, 32),
+        new THREE.MeshStandardMaterial({ color: 0x0b0f14, roughness: 0.5 })
+      );
+      washer.rotation.x = Math.PI / 2;
+      washer.position.set(x, MM_JACK_Y, MM_ZP + 0.006);
+      ammCase.add(washer);
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.093, 0.007, 8, 40),
+        new THREE.MeshStandardMaterial({ color: ringColor, roughness: 0.4 })
+      );
+      ring.position.set(x, MM_JACK_Y, MM_ZP + 0.012);
+      ammCase.add(ring);
+    }
+    mmJackSurround(MM_JACK_X[1], 0xdc2626);
+    mmJackSurround(MM_JACK_X[2], 0xe5e7eb);
+
+    const ammPosTerm = createTerminal("amm_ma", "Ampèremètre mA (+)", 0xdc2626, new THREE.Vector3(MM_JACK_X[1], MM_JACK_Y, MM_ZP + 0.01), ammCase);
+    ammPosTerm.rotation.x = Math.PI / 2;
+    ammPosTerm.scale.setScalar(0.7);
+    terminals["amm_ma"].hitSphere.scale.setScalar(1.5);
+    const ammNegTerm = createTerminal("amm_com", "Ampèremètre COM (−)", 0x111827, new THREE.Vector3(MM_JACK_X[2], MM_JACK_Y, MM_ZP + 0.01), ammCase);
+    ammNegTerm.rotation.x = Math.PI / 2;
+    ammNegTerm.scale.setScalar(0.7);
+    terminals["amm_com"].hitSphere.scale.setScalar(1.5);
+
+    // ---- kickstand ------------------------------------------------------------------------------
+    ammCase.updateMatrix();
+    const mmStandTop = new THREE.Vector3(0, 0.35, -MM.D / 2 - 0.005).applyMatrix4(ammCase.matrix);
+    const mmStandDy = -mmStandTop.y + 0.01, mmStandDz = -0.62;
+    const mmStandLen = Math.hypot(mmStandDy, mmStandDz);
+    const mmStandGeo = new THREE.BoxGeometry(0.5, mmStandLen, 0.035);
+    mmStandGeo.translate(0, -mmStandLen / 2, 0);
+    const mmStand = new THREE.Mesh(mmStandGeo, new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.6 }));
+    mmStand.position.copy(mmStandTop);
+    mmStand.rotation.x = Math.atan2(-mmStandDz, mmStandDy * -1);
+    mmStand.castShadow = true;
+    ammGroup.add(mmStand);
+
+    // 6. Copper & Silver Anode Plates
+    const anodeBenchPos = new THREE.Vector3(-1.35, 0.04, 1.45);
+    const anodeObj = new THREE.Mesh(
+      new THREE.BoxGeometry(0.34, 0.05, 1.08),
+      new THREE.MeshStandardMaterial({ color: CU.color, metalness: 0.9, roughness: 0.18 })
+    );
+    anodeObj.position.copy(anodeBenchPos);
+    anodeObj.castShadow = true;
+    scene.add(anodeObj);
+    registerInteractable(anodeObj, { type: "anode", metal: "cu", label: "Anode soluble de Cuivre (Cu)" });
+
+    const agAnodeBenchPos = new THREE.Vector3(-0.75, 0.04, 1.45);
+    const agAnodeObj = new THREE.Mesh(
+      new THREE.BoxGeometry(0.34, 0.05, 1.08),
+      new THREE.MeshStandardMaterial({ color: AG.color, metalness: 0.96, roughness: 0.12 })
+    );
+    agAnodeObj.position.copy(agAnodeBenchPos);
+    agAnodeObj.castShadow = true;
+    scene.add(agAnodeObj);
+    registerInteractable(agAnodeObj, { type: "anode", metal: "ag", label: "Anode soluble d'Argent (Ag)" });
+
+    // 7. Statuette Mold (Wax/Resin core + Copper electroformed shell)
+    function buildStatuetteMesh(material) {
+      const g = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.12, 24), material);
+      base.position.y = -0.34;
+      g.add(base);
+      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.21, 0.36, 24), material);
+      skirt.position.y = -0.10;
+      g.add(skirt);
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.22, 24), material);
+      torso.position.y = 0.18;
+      g.add(torso);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 20, 16), material);
+      head.position.y = 0.38;
+      g.add(head);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.015, 10, 18), material);
+      ring.position.y = 0.52;
+      g.add(ring);
+      return g;
+    }
+
+    const moldMat = new THREE.MeshStandardMaterial({ color: 0xd6c7a9, metalness: 0.05, roughness: 0.85, emissive: 0x000000 });
+    const shellMat = new THREE.MeshStandardMaterial({
+      color: CU.color, metalness: 0.92, roughness: 0.15,
+      emissive: CU.emissive, emissiveIntensity: 0.35,
+      transparent: true, opacity: 0.0
+    });
+
+    const statuetteGroup = new THREE.Group();
+    const statuetteBenchPos = new THREE.Vector3(1.15, 0.40, 1.45);
+    statuetteGroup.position.copy(statuetteBenchPos);
+
+    const moldCore = buildStatuetteMesh(moldMat);
+    const copperShell = buildStatuetteMesh(shellMat);
+    copperShell.scale.set(1.03, 1.02, 1.03);
+    copperShell.visible = false;
+    statuetteGroup.add(moldCore);
+    statuetteGroup.add(copperShell);
+    scene.add(statuetteGroup);
+
+    statuetteGroup.traverse(ch => {
+      if (ch.isMesh) registerInteractable(ch, { type: "statuette", label: "Moule de statuette (cathode)" });
+    });
+
+    // Separate copper statue displayed after unmolding (so mold stays visible as empty core on bench)
+    const unmoldedStatueMat = new THREE.MeshStandardMaterial({
+      color: CU.color, metalness: 0.94, roughness: 0.14, emissive: CU.emissive, emissiveIntensity: 0.4
+    });
+    const unmoldedStatue = buildStatuetteMesh(unmoldedStatueMat);
+    unmoldedStatue.position.set(1.85, 0.40, 1.45);
+    unmoldedStatue.visible = false;
+    scene.add(unmoldedStatue);
+    unmoldedStatue.traverse(ch => {
+      if (ch.isMesh) registerInteractable(ch, { type: "unmolded", label: "Statuette en cuivre obtenue par galvanoplastie" });
+    });
+
+    // 8. Moule de la médaille simphysique.tn (en cire/résine à graphiter et électroformer)
+    function makeSimphysiqueLogoTexture(isMold) {
+      const cv = document.createElement("canvas");
+      cv.width = 512; cv.height = 512;
+      const ctx = cv.getContext("2d");
+
+      const grad = ctx.createRadialGradient(210, 190, 20, 256, 256, 256);
+      if (isMold) {
+        grad.addColorStop(0, "#e5dac3");
+        grad.addColorStop(0.6, "#d6c7a9");
+        grad.addColorStop(1, "#b8a686");
+      } else {
+        grad.addColorStop(0, "#ffffff");
+        grad.addColorStop(0.55, "#d1d5db");
+        grad.addColorStop(0.88, "#9ca3af");
+        grad.addColorStop(1, "#6b7280");
+      }
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(256, 256, 250, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = isMold ? "#8c7a5b" : "#4b5563";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.arc(256, 256, 224, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = isMold ? "#efe6d2" : "#f9fafb";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(256, 256, 212, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(256, 215);
+      ctx.strokeStyle = isMold ? "#6e5f44" : "#1e3a8a";
+      ctx.lineWidth = 9;
+      for (let i = 0; i < 3; i++) {
+        ctx.save();
+        ctx.rotate((i * Math.PI) / 3);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 118, 44, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = isMold ? "#7d6c4e" : "#0284c7";
+      ctx.beginPath();
+      ctx.arc(0, 0, 20, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = isMold ? "#4a3f2c" : "#0f172a";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = isMold ? "#4a3f2c" : "#0f172a";
+      ctx.font = "bold 46px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("simphysique", 256, 365);
+
+      ctx.fillStyle = isMold ? "#6e5f44" : "#1d4ed8";
+      ctx.font = "bold 30px sans-serif";
+      ctx.fillText(".tn", 256, 412);
+
+      return new THREE.CanvasTexture(cv);
+    }
+
+    const medalGroup = new THREE.Group();
+    const medalBenchPos = new THREE.Vector3(2.85, 0.16, 1.55);
+    medalGroup.position.copy(medalBenchPos);
+
+    // Small wooden support for the medal mold
+    const standBase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 0.08, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0x3f2e21, roughness: 0.65 })
+    );
+    standBase.position.set(0, -0.12, 0);
+    standBase.castShadow = true;
+    medalGroup.add(standBase);
+
+    // Mold body in wax/resin (non-conductive before graphite)
+    const medalMoldMat = new THREE.MeshStandardMaterial({
+      color: 0xd6c7a9, metalness: 0.05, roughness: 0.85
+    });
+    const medalBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.42, 0.06, 48),
+      medalMoldMat
+    );
+    medalBody.rotation.x = Math.PI / 2 - 0.18;
+    medalBody.position.set(0, 0.32, 0);
+    medalBody.castShadow = true;
+    medalGroup.add(medalBody);
+
+    // Front & back embossed logo mold faces
+    const moldLogoTex = makeSimphysiqueLogoTexture(true);
+    const faceMat = new THREE.MeshStandardMaterial({
+      map: moldLogoTex, metalness: 0.05, roughness: 0.82
+    });
+    const medalFront = new THREE.Mesh(new THREE.CircleGeometry(0.40, 48), faceMat);
+    medalFront.position.set(0, 0.032, 0);
+    medalFront.rotation.x = -Math.PI / 2;
+    medalBody.add(medalFront);
+
+    const medalBack = new THREE.Mesh(new THREE.CircleGeometry(0.40, 48), faceMat);
+    medalBack.position.set(0, -0.032, 0);
+    medalBack.rotation.x = Math.PI / 2;
+    medalBody.add(medalBack);
+
+    // Suspension ring attached cleanly to the top edge of the tilted medal
+    const medalRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.055, 0.015, 10, 18),
+      medalMoldMat
+    );
+    medalRing.position.set(0, 0.755, -0.075);
+    medalRing.rotation.x = -0.18;
+    medalGroup.add(medalRing);
+
+    // Metallic electroformed shell covering the medal mold during electrolysis
+    const medalShellMat = new THREE.MeshStandardMaterial({
+      color: CU.color, metalness: 0.94, roughness: 0.14,
+      emissive: CU.emissive, emissiveIntensity: 0.35,
+      transparent: true, opacity: 0.0
+    });
+    const medalShell = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.435, 0.435, 0.072, 48),
+      medalShellMat
+    );
+    medalShell.rotation.x = Math.PI / 2 - 0.18;
+    medalShell.position.set(0, 0.32, 0);
+    medalShell.visible = false;
+    medalGroup.add(medalShell);
+
+    const finishedLogoTex = makeSimphysiqueLogoTexture(false);
+    const medalShellFaceMat = new THREE.MeshStandardMaterial({
+      map: finishedLogoTex, color: CU.color, metalness: 0.9, roughness: 0.2,
+      transparent: true, opacity: 0.0
+    });
+    const medalShellFront = new THREE.Mesh(new THREE.CircleGeometry(0.415, 48), medalShellFaceMat);
+    medalShellFront.position.set(0, 0.041, 0);
+    medalShellFront.rotation.x = -Math.PI / 2;
+    medalShell.add(medalShellFront);
+    const medalShellBack = new THREE.Mesh(new THREE.CircleGeometry(0.415, 48), medalShellFaceMat);
+    medalShellBack.position.set(0, -0.041, 0);
+    medalShellBack.rotation.x = Math.PI / 2;
+    medalShell.add(medalShellBack);
+
+    // Separate finished unmolded medal displayed on its own wooden support
+    const unmoldedMedalGroup = new THREE.Group();
+    unmoldedMedalGroup.position.set(3.85, 0.16, 1.55);
+    const uStandBase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 0.08, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0x3f2e21, roughness: 0.65 })
+    );
+    uStandBase.position.set(0, -0.12, 0);
+    uStandBase.castShadow = true;
+    unmoldedMedalGroup.add(uStandBase);
+
+    const uMedalBodyMat = new THREE.MeshStandardMaterial({
+      color: CU.color, metalness: 0.94, roughness: 0.14,
+      emissive: CU.emissive, emissiveIntensity: 0.35
+    });
+    const uMedalBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.42, 0.06, 48),
+      uMedalBodyMat
+    );
+    uMedalBody.rotation.x = Math.PI / 2 - 0.18;
+    uMedalBody.position.set(0, 0.32, 0);
+    uMedalBody.castShadow = true;
+    unmoldedMedalGroup.add(uMedalBody);
+
+    const uMedalFaceMat = new THREE.MeshStandardMaterial({
+      map: finishedLogoTex, color: CU.color, metalness: 0.88, roughness: 0.2
+    });
+    const uMedalFront = new THREE.Mesh(new THREE.CircleGeometry(0.40, 48), uMedalFaceMat);
+    uMedalFront.position.set(0, 0.032, 0);
+    uMedalFront.rotation.x = -Math.PI / 2;
+    uMedalBody.add(uMedalFront);
+    const uMedalBack = new THREE.Mesh(new THREE.CircleGeometry(0.40, 48), uMedalFaceMat);
+    uMedalBack.position.set(0, -0.032, 0);
+    uMedalBack.rotation.x = Math.PI / 2;
+    uMedalBody.add(uMedalBack);
+
+    const uMedalRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.055, 0.015, 10, 18),
+      uMedalBodyMat
+    );
+    uMedalRing.position.set(0, 0.755, -0.075);
+    uMedalRing.rotation.x = -0.18;
+    unmoldedMedalGroup.add(uMedalRing);
+
+    unmoldedMedalGroup.visible = false;
+    scene.add(unmoldedMedalGroup);
+    [uMedalBody, uMedalFront, uMedalBack, uMedalRing].forEach(m =>
+      registerInteractable(m, { type: "unmolded_medal", label: "Médaille simphysique.tn démoulée sur son support" })
+    );
+
+    scene.add(medalGroup);
+    [medalBody, medalFront, medalBack, medalRing, medalShell, medalShellFront, medalShellBack].forEach(m =>
+      registerInteractable(m, { type: "medal_mold", label: "Moule de la médaille simphysique.tn (à graphiter)" })
+    );
+
+    // Ion particles
+    const ionCount = 48;
+    const ionGeo = new THREE.SphereGeometry(0.032, 8, 8);
+    const ionsGroup = new THREE.Group();
+    ionsGroup.visible = false;
+    scene.add(ionsGroup);
+    const ions = [];
+    for (let i = 0; i < ionCount; i++) {
+      const m = new THREE.Mesh(ionGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+      resetIon(m);
+      ionsGroup.add(m);
+      ions.push(m);
+    }
+    function resetIon(m) {
+      m.position.set((Math.random() - 0.5) * 0.9 - 0.15, 0.25 + Math.random() * 0.8, 0.15 + (Math.random() - 0.5) * 0.7);
+    }
+
+    // Wires
+    const wiresGroup = new THREE.Group();
+    scene.add(wiresGroup);
+
+    function getTermWorldPos(id) {
+      const v = new THREE.Vector3();
+      terminals[id].socket.getWorldPosition(v);
+      return v;
+    }
+
+    function addWire(fromId, toId) {
+      if (fromId === toId) return;
+      if (state.wires.some(w => (w.from === fromId && w.to === toId) || (w.from === toId && w.to === fromId))) return;
+      const p1 = getTermWorldPos(fromId);
+      const p2 = getTermWorldPos(toId);
+      const mid = p1.clone().lerp(p2, 0.5);
+      mid.y = Math.max(p1.y, p2.y) + 0.35;
+      mid.z += 0.35;
+      const curve = new THREE.CatmullRomCurve3([p1, mid, p2]);
+      const isPos = fromId.includes("pos") || fromId === "anode" || fromId === "amm_ma";
+      const color = isPos ? 0xdc2626 : 0x1e293b;
+      const mesh = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 24, 0.026, 10, false),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.45 })
+      );
+      mesh.userData = { type: "wire", from: fromId, to: toId, label: "Fil électrique (clic droit pour retirer)" };
+      wiresGroup.add(mesh);
+      state.wires.push({ from: fromId, to: toId, mesh });
+      evaluateCircuit();
+    }
+
+    function clearWires() {
+      state.wires.forEach(w => wiresGroup.remove(w.mesh));
+      state.wires = [];
+      state.selectedTerminal = null;
+      highlightTerminal(null);
+      evaluateCircuit();
+    }
+
+    function findPath(start, end) {
+      const queue = [[start]];
+      const visited = new Set([start]);
+      while (queue.length) {
+        const path = queue.shift();
+        const cur = path[path.length - 1];
+        if (cur === end) return path;
+        const neighbors = [];
+        for (const w of state.wires) {
+          if (w.from === cur) neighbors.push(w.to);
+          else if (w.to === cur) neighbors.push(w.from);
+        }
+        if (cur === "amm_ma") neighbors.push("amm_com");
+        else if (cur === "amm_com") neighbors.push("amm_ma");
+        for (const next of neighbors) {
+          if (!visited.has(next)) {
+            visited.add(next);
+            queue.push([...path, next]);
+          }
+        }
+      }
+      return null;
+    }
+
+    function evaluateCircuit() {
+      state.circuitOk = false;
+      state.reversePolarity = false;
+      state.ammeterReverse = false;
+      const directShort = state.wires.some(
+        w => (w.from === "gen_pos" && w.to === "gen_neg") || (w.from === "gen_neg" && w.to === "gen_pos")
+      );
+      const pPosAnode = findPath("gen_pos", "anode");
+      const pCathNeg = findPath("cathode", "gen_neg");
+      const pPosCath = findPath("gen_pos", "cathode");
+      const pAnodeNeg = findPath("anode", "gen_neg");
+
+      if (!directShort && pPosAnode && pCathNeg) {
+        state.circuitOk = true;
+        const checkAmm = p => {
+          const iMa = p.indexOf("amm_ma");
+          const iCom = p.indexOf("amm_com");
+          if (iMa !== -1 && iCom !== -1 && iMa > iCom) state.ammeterReverse = true;
+        };
+        checkAmm(pPosAnode);
+        checkAmm(pCathNeg);
+      } else if (pPosCath && pAnodeNeg) {
+        state.reversePolarity = true;
+      }
+      updateUI();
+    }
+
+    function applyMoldAppearance() {
+      const spec = state.metal === "ag" ? AG : CU;
+      const stInfo = state.molds.statuette;
+      const mdInfo = state.molds.medal;
+
+      // Statuette graphite state (deep matte black-charcoal, clearly darker than silver)
+      if (!stInfo.graphited) {
+        moldMat.color.setHex(0xd6c7a9);
+        moldMat.metalness = 0.05;
+        moldMat.roughness = 0.85;
+      } else {
+        moldMat.color.setHex(0x0b0f19);
+        moldMat.metalness = 0.12;
+        moldMat.roughness = 0.88;
+      }
+
+      // Medal graphite state (deep matte black-charcoal)
+      if (!mdInfo.graphited) {
+        medalMoldMat.color.setHex(0xd6c7a9);
+        medalMoldMat.metalness = 0.05;
+        medalMoldMat.roughness = 0.85;
+        faceMat.color.setHex(0xffffff);
+        faceMat.metalness = 0.05;
+        faceMat.roughness = 0.82;
+      } else {
+        medalMoldMat.color.setHex(0x0b0f19);
+        medalMoldMat.metalness = 0.12;
+        medalMoldMat.roughness = 0.88;
+        faceMat.color.setHex(0x1e293b);
+        faceMat.metalness = 0.12;
+        faceMat.roughness = 0.85;
+      }
+
+      // Statuette shell
+      if (stInfo.deposit > 0 && !stInfo.unmolded) {
+        copperShell.visible = true;
+        shellMat.color.setHex(spec.color);
+        shellMat.emissive.setHex(spec.emissive);
+        shellMat.metalness = state.metal === "ag" ? 0.98 : 0.92;
+        shellMat.roughness = state.metal === "ag" ? 0.08 : 0.15;
+        shellMat.opacity = Math.min(1, 0.25 + stInfo.deposit * 0.8);
+        const s = 1.02 + stInfo.deposit * 0.07;
+        copperShell.scale.set(s, 1.01 + stInfo.deposit * 0.04, s);
+      } else {
+        copperShell.visible = false;
+        shellMat.opacity = 0;
+      }
+
+      // Medal shell (uses Ag or Cu tint accurately)
+      if (mdInfo.deposit > 0 && !mdInfo.unmolded) {
+        medalShell.visible = true;
+        medalShellMat.color.setHex(spec.color);
+        medalShellMat.emissive.setHex(spec.emissive);
+        medalShellMat.metalness = state.metal === "ag" ? 0.98 : 0.94;
+        medalShellMat.roughness = state.metal === "ag" ? 0.08 : 0.14;
+        medalShellMat.opacity = Math.min(1, 0.25 + mdInfo.deposit * 0.8);
+        medalShellFaceMat.color.setHex(state.metal === "ag" ? 0xf1f5f9 : 0xfbbf24);
+        medalShellFaceMat.metalness = 0.30;
+        medalShellFaceMat.roughness = 0.38;
+        medalShellFaceMat.opacity = Math.min(1, 0.55 + mdInfo.deposit * 0.45);
+      } else {
+        medalShell.visible = false;
+        medalShellMat.opacity = 0;
+        medalShellFaceMat.opacity = 0;
+      }
+
+      // Unmolded medal keeps the metal it was actually plated with
+      const mdMetal = mdInfo.unmoldedMetal || state.metal;
+      const mdSpec = mdMetal === "ag" ? AG : CU;
+      uMedalBodyMat.color.setHex(mdSpec.color);
+      uMedalBodyMat.emissive.setHex(mdSpec.emissive);
+      uMedalBodyMat.metalness = mdMetal === "ag" ? 0.98 : 0.94;
+      uMedalBodyMat.roughness = mdMetal === "ag" ? 0.08 : 0.14;
+      uMedalFaceMat.color.setHex(mdMetal === "ag" ? 0xf1f5f9 : 0xfbbf24);
+      uMedalFaceMat.metalness = 0.30;
+      uMedalFaceMat.roughness = 0.38;
+
+      // Unmolded statue keeps the metal it was actually plated with
+      const stMetal = stInfo.unmoldedMetal || state.metal;
+      const stSpec = stMetal === "ag" ? AG : CU;
+      unmoldedStatueMat.color.setHex(stSpec.color);
+      unmoldedStatueMat.emissive.setHex(stSpec.emissive);
+      unmoldedStatueMat.metalness = stMetal === "ag" ? 0.98 : 0.94;
+      unmoldedStatueMat.roughness = stMetal === "ag" ? 0.08 : 0.14;
+    }
+
+    function placeMold(mode, which = state.activeMold) {
+      if (which) state.activeMold = which;
+      state.moldState = mode;
+      const isMedal = state.activeMold === "medal";
+      const activeGroup = isMedal ? medalGroup : statuetteGroup;
+      const otherGroup = isMedal ? statuetteGroup : medalGroup;
+      const activeBench = isMedal ? medalBenchPos : statuetteBenchPos;
+      const otherBench = isMedal ? statuetteBenchPos : medalBenchPos;
+
+      // Return the other mold to the bench
+      otherGroup.scale.set(1, 1, 1);
+      otherGroup.rotation.set(0, 0, 0);
+      otherGroup.position.copy(otherBench);
+
+      const info = state.molds[state.activeMold];
+      info.state = mode;
+      if (mode === "hook") {
+        state.moldMounted = true;
+        activeGroup.rotation.set(0, 0, 0);
+        if (isMedal) {
+          standBase.visible = false;
+          activeGroup.scale.set(0.68, 0.68, 0.68);
+          activeGroup.position.set(0.48, 0.58, 0.15);
+        } else {
+          activeGroup.scale.set(1, 1, 1);
+          activeGroup.position.set(0.48, 0.62, 0.15);
+        }
+      } else if (mode === "inspect") {
+        if (isMedal) standBase.visible = false;
+        activeGroup.scale.set(isMedal ? 0.85 : 1.22, isMedal ? 0.85 : 1.22, isMedal ? 0.85 : 1.22);
+        activeGroup.rotation.set(0, -0.35, 0);
+        activeGroup.position.set(1.25, 1.45, 1.15);
+      } else {
+        if (isMedal) standBase.visible = true;
+        state.moldMounted = false;
+        activeGroup.scale.set(1, 1, 1);
+        activeGroup.rotation.set(0, 0, 0);
+        activeGroup.position.copy(activeBench);
+      }
+      applyMoldAppearance();
+    }
+
+    function updateUI() {
+      const statusEl = document.getElementById("status-msg");
+      const btnPower = document.getElementById("btn-power");
+      btnPower.textContent = state.powerOn ? "Éteindre Générateur" : "Allumer Générateur";
+      btnPower.className = state.powerOn ? "btn btn-danger" : "btn btn-primary";
+
+      const activeDeposit = state.molds[state.activeMold].deposit;
+      const btnUnmold = document.getElementById("btn-unmold");
+      btnUnmold.disabled = !(activeDeposit >= 0.3 && !state.molds[state.activeMold].unmolded);
+
+      if (state.moldState === "unmolded") {
+        statusEl.className = "status-box ok";
+        statusEl.innerHTML = "<strong>Démoulage réussi !</strong> La statuette autonome en cuivre est posée à côté du moule graphité.";
+      } else if (state.reversePolarity) {
+        statusEl.className = "status-box err";
+        statusEl.innerHTML = "<strong>Polarité inversée :</strong> reliez le <strong>+</strong> (rouge) à l'anode Cu et le <strong>−</strong> (noir) au moule.";
+      } else if (!state.graphited) {
+        statusEl.className = "status-box warn";
+        statusEl.innerHTML = "Le moule en cire est <strong>isolant</strong>. Cliquez sur <strong>Graphiter le moule</strong> (ou sur le flacon Graphite) pour le rendre conducteur.";
+      } else if (!state.solution) {
+        statusEl.className = "status-box";
+        statusEl.innerHTML = "Moule graphité prêt ! Cliquez sur le flacon <strong>CuSO₄</strong> pour remplir le bécher.";
+      } else if (!state.anodeMounted || !state.moldMounted) {
+        statusEl.className = "status-box";
+        statusEl.innerHTML = "Cliquez sur l'<strong>anode Cu</strong> et sur le <strong>moule graphité</strong> pour les suspendre dans le bain.";
+      } else if (!state.circuitOk) {
+        statusEl.className = "status-box";
+        statusEl.innerHTML = "Fermez le circuit en série (ou cliquez sur <strong>Câblage auto</strong>).";
+      } else if (state.moldState === "inspect") {
+        statusEl.className = "status-box ok";
+        statusEl.innerHTML = "Observation de la coque de cuivre hors du bécher (" + Math.round(state.deposit * 100) + " %).";
+      } else if (!state.powerOn) {
+        statusEl.className = "status-box ok";
+        statusEl.innerHTML = "Circuit prêt ! Allumez le générateur pour démarrer l'électroformage du cuivre.";
+      } else if (state.deposit >= 0.3) {
+        statusEl.className = "status-box ok";
+        statusEl.innerHTML = "Coque épaisse formée (" + Math.round(state.deposit * 100) + " %) ! Vous pouvez cliquer sur <strong>Démouler la pièce</strong>.";
+      } else {
+        statusEl.className = "status-box ok";
+        statusEl.innerHTML = "Électroformage en cours : le cuivre s'épaissit sur le moule graphité.";
+      }
+
+      document.getElementById("val-current").textContent = (state.ammeterReverse && state.currentMa > 0 ? "-" : "") + state.currentMa.toFixed(0) + " mA";
+      document.getElementById("val-deposit").textContent = Math.round(state.deposit * 100) + " %";
+      document.getElementById("val-time").textContent = state.timeSec.toFixed(1).replace(".", ",") + " s";
+      document.getElementById("val-mass").textContent = state.massMg.toFixed(2).replace(".", ",") + " mg";
+      document.getElementById("val-thickness").textContent = state.thicknessUm.toFixed(2).replace(".", ",") + " µm";
+
+      const wiresEl = document.getElementById("wires-list");
+      const pending = state.selectedTerminal
+        ? "<div style=\"color:#38bdf8; margin-bottom:3px;\">Fil en cours : " + terminals[state.selectedTerminal].label + " (cliquez une 2e borne)</div>"
+        : "";
+      const items = state.wires.length
+        ? state.wires.map(w => "• " + terminals[w.from].label + " ↔ " + terminals[w.to].label).join("<br>")
+        : "Aucun fil branché.";
+      wiresEl.innerHTML = pending + items;
+
+      const prereqEl = document.getElementById("prereq-list");
+      if (prereqEl) {
+        const chk = (ok, txt) => `<div style="color:${ok ? '#34d399' : '#f87171'};">${ok ? '✓' : '✗'} ${txt}</div>`;
+        prereqEl.innerHTML =
+          chk(state.graphited, "Moule graphité") +
+          chk(state.solution, "Bain CuSO₄ versé") +
+          chk(state.anodeMounted, "Anode Cu suspendue") +
+          chk(state.moldMounted && state.moldState === "hook", "Moule suspendu dans le bécher") +
+          chk(state.circuitOk, "Circuit série fermé (sans inversion)") +
+          chk(state.powerOn && state.voltage > 0, "Générateur allumé (U > 0 V)");
+      }
+      drawGenScreen();
+      drawAmmScreen();
+    }
+
+    // Raycasting
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    const tooltip = document.getElementById("tooltip");
+
+    renderer.domElement.addEventListener("pointermove", e => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects([...interactables, ...wiresGroup.children], false);
+      if (hits.length > 0 && hits[0].object.userData.label) {
+        tooltip.style.display = "block";
+        tooltip.style.left = (e.clientX + 12) + "px";
+        tooltip.style.top = (e.clientY + 12) + "px";
+        tooltip.textContent = hits[0].object.userData.label;
+        renderer.domElement.style.cursor = "pointer";
+      } else {
+        tooltip.style.display = "none";
+        renderer.domElement.style.cursor = "default";
+      }
+    });
+
+    renderer.domElement.addEventListener("contextmenu", e => {
+      e.preventDefault();
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(wiresGroup.children, false);
+      if (hits.length > 0) {
+        const mesh = hits[0].object;
+        wiresGroup.remove(mesh);
+        state.wires = state.wires.filter(w => w.mesh !== mesh);
+        evaluateCircuit();
+      }
+    });
+
+    renderer.domElement.addEventListener("pointerdown", e => {
+      if (e.button !== 0) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(mouse, camera);
+      const hits = raycaster.intersectObjects(interactables, false);
+      if (!hits.length) return;
+      const data = hits[0].object.userData;
+      if (data.type === "bottle") {
+        if (data.key === "CuSO4" || data.key === "AgNO3") {
+          state.metal = data.key === "AgNO3" ? "ag" : "cu";
+          const spec = state.metal === "ag" ? AG : CU;
+          state.solution = true;
+          liquidMesh.material.color.setHex(spec.liqColor);
+          ions.forEach(m => m.material.color.setHex(spec.ionColor));
+          liquidMesh.visible = true;
+          ionsGroup.visible = true;
+        } else if (data.key === "Graphite") {
+          state.graphited = true;
+          state.molds[state.activeMold].graphited = true;
+          applyMoldAppearance();
+        }
+        updateUI();
+      } else if (data.type === "anode") {
+        const clickedMetal = data.metal || state.metal;
+        if (state.anodeMounted && state.metal === clickedMetal) {
+          state.anodeMounted = false;
+          anodeObj.rotation.set(0, 0, 0); anodeObj.position.copy(anodeBenchPos);
+          agAnodeObj.rotation.set(0, 0, 0); agAnodeObj.position.copy(agAnodeBenchPos);
+        } else {
+          state.metal = clickedMetal;
+          state.anodeMounted = true;
+          if (clickedMetal === "ag") {
+            agAnodeObj.rotation.set(Math.PI / 2, 0, 0); agAnodeObj.position.set(-0.48, 0.66, 0.15);
+            anodeObj.rotation.set(0, 0, 0); anodeObj.position.copy(anodeBenchPos);
+          } else {
+            anodeObj.rotation.set(Math.PI / 2, 0, 0); anodeObj.position.set(-0.48, 0.66, 0.15);
+            agAnodeObj.rotation.set(0, 0, 0); agAnodeObj.position.copy(agAnodeBenchPos);
+          }
+        }
+        updateUI();
+      } else if (data.type === "statuette" || data.type === "medal_mold") {
+        const clickedMoldCheck = data.type === "medal_mold" ? "medal" : "statuette";
+        if (!state.molds[clickedMoldCheck].graphited && !state.graphited) {
+          const toast = document.getElementById("warn-toast");
+          if (toast) {
+            toast.textContent = "enduire avec le graphite";
+            toast.style.display = "block";
+            clearTimeout(window._warnToastTimer);
+            window._warnToastTimer = setTimeout(() => { toast.style.display = "none"; }, 2200);
+          }
+          const statusEl = document.getElementById("status-msg");
+          if (statusEl) {
+            statusEl.className = "status-box warn";
+            statusEl.innerHTML = "<strong>enduire avec le graphite</strong> avant de déplacer ou suspendre le moule.";
+          }
+          return;
+        }
+        const clickedMold = data.type === "medal_mold" ? "medal" : "statuette";
+        if (state.activeMold !== clickedMold) {
+          placeMold("hook", clickedMold);
+        } else if (state.moldState === "bench" || state.moldState === "unmolded") {
+          placeMold("hook", clickedMold);
+        } else if (state.moldState === "hook") {
+          placeMold("inspect", clickedMold);
+        } else {
+          placeMold("bench", clickedMold);
+        }
+        updateUI();
+      } else if (data.type === "powerBtn") {
+        state.powerOn = !state.powerOn;
+        updateUI();
+      } else if (data.type === "unmolded_medal") {
+        state.medalRotation = !state.medalRotation;
+        syncRotBtn();
+      } else if (data.type === "unmolded") {
+        state.statueRotation = !state.statueRotation;
+      } else if (data.type === "terminal") {
+        if (!state.selectedTerminal) {
+          state.selectedTerminal = data.id;
+          highlightTerminal(data.id);
+        } else if (state.selectedTerminal === data.id) {
+          state.selectedTerminal = null;
+          highlightTerminal(null);
+        } else {
+          addWire(state.selectedTerminal, data.id);
+          state.selectedTerminal = null;
+          highlightTerminal(null);
+        }
+        updateUI();
+      }
+    });
+
+    // Buttons
+    document.getElementById("btn-toggle-panel").onclick = () => document.getElementById("control-panel").classList.toggle("hidden");
+    document.getElementById("btn-toggle-theory").onclick = () => document.getElementById("theory-panel").classList.toggle("hidden");
+    document.getElementById("btn-reset-cam").onclick = () => { camera.position.copy(defaultCamPos); controls.target.copy(defaultTarget); controls.update(); };
+    function setMetalMode(m) {
+      state.metal = m;
+      const spec = m === "ag" ? AG : CU;
+      shellMat.color.setHex(spec.color);
+      shellMat.emissive.setHex(spec.emissive);
+      medalShellMat.color.setHex(spec.color);
+      medalShellMat.emissive.setHex(spec.emissive);
+      medalShellFaceMat.color.setHex(spec.color);
+      if (!state.molds.medal.unmolded) {
+        uMedalBodyMat.color.setHex(spec.color);
+        uMedalBodyMat.emissive.setHex(spec.emissive);
+        uMedalFaceMat.color.setHex(m === "ag" ? 0xf1f5f9 : 0xfbbf24);
+      }
+      if (!state.molds.statuette.unmolded) {
+        unmoldedStatueMat.color.setHex(spec.color);
+        unmoldedStatueMat.emissive.setHex(spec.emissive);
+        unmoldedStatueMat.metalness = m === "ag" ? 0.98 : 0.94;
+        unmoldedStatueMat.roughness = m === "ag" ? 0.08 : 0.14;
+      }
+      if (state.solution) {
+        liquidMesh.material.color.setHex(spec.liqColor);
+        ions.forEach(ion => ion.material.color.setHex(spec.ionColor));
+      }
+      if (state.anodeMounted) {
+        if (m === "ag") {
+          agAnodeObj.rotation.set(Math.PI / 2, 0, 0); agAnodeObj.position.set(-0.48, 0.66, 0.15);
+          anodeObj.rotation.set(0, 0, 0); anodeObj.position.copy(anodeBenchPos);
+        } else {
+          anodeObj.rotation.set(Math.PI / 2, 0, 0); anodeObj.position.set(-0.48, 0.66, 0.15);
+          agAnodeObj.rotation.set(0, 0, 0); agAnodeObj.position.copy(agAnodeBenchPos);
+        }
+      }
+      updateUI();
+    }
+    document.getElementById("btn-metal-cu").onclick = () => setMetalMode("cu");
+    document.getElementById("btn-metal-ag").onclick = () => setMetalMode("ag");
+    document.getElementById("btn-graphite").onclick = () => {
+      state.graphited = true;
+      state.molds[state.activeMold].graphited = true;
+      applyMoldAppearance();
+      updateUI();
+    };
+    document.getElementById("btn-empty-beaker").onclick = () => {
+      state.solution = false;
+      liquidMesh.visible = false;
+      ionsGroup.visible = false;
+      updateUI();
+    };
+    document.getElementById("btn-inspect").onclick = () => {
+      if (state.moldState === "hook") placeMold("inspect");
+      else placeMold("hook");
+      updateUI();
+    };
+    const btnToggleRot = document.getElementById("btn-toggle-rotation");
+    function syncRotBtn() {
+      btnToggleRot.textContent = "Rotation médaille : " + (state.medalRotation ? "ON" : "OFF");
+      btnToggleRot.className = state.medalRotation ? "btn btn-primary" : "btn";
+    }
+    syncRotBtn();
+    btnToggleRot.onclick = () => {
+      state.medalRotation = !state.medalRotation;
+      syncRotBtn();
+    };
+    document.getElementById("btn-unmold").onclick = () => {
+      const info = state.molds[state.activeMold];
+      if (info.deposit < 0.3) return;
+      state.powerOn = false;
+      state.currentMa = 0;
+      info.unmolded = true;
+      info.unmoldedMetal = state.metal;
+      placeMold("bench");
+      state.moldState = "unmolded";
+      if (state.activeMold === "medal") {
+        medalShell.visible = false;
+        // Lay the medal mold flat on one of its faces on the benchtop, same scale as the medal
+        standBase.visible = false;
+        medalGroup.scale.set(0.68, 0.68, 0.68);
+        medalGroup.rotation.set(0, 0, 0);
+        medalGroup.position.set(2.85, 0.03, 1.55);
+        medalBody.rotation.x = 0;
+        medalBody.position.set(0, 0.03, 0);
+        medalRing.rotation.x = -Math.PI / 2;
+        medalRing.position.set(0, 0.03, -0.46);
+        // Display the finished unmolded medal on its rotating support at the exact same scale
+        uStandBase.visible = true;
+        unmoldedMedalGroup.scale.set(0.68, 0.68, 0.68);
+        unmoldedMedalGroup.position.set(3.85, 0.12, 1.55);
+        unmoldedMedalGroup.visible = true;
+      } else {
+        copperShell.visible = false;
+        unmoldedStatue.visible = true;
+      }
+      applyMoldAppearance();
+      updateUI();
+    };
+    document.getElementById("btn-power").onclick = () => { state.powerOn = !state.powerOn; updateUI(); };
+    document.getElementById("slider-voltage").oninput = e => {
+      state.voltage = parseFloat(e.target.value);
+      document.getElementById("lbl-voltage").textContent = state.voltage.toFixed(1).replace(".", ",") + " V";
+      drawGenScreen();
+    };
+    document.getElementById("btn-auto-wire").onclick = () => {
+      // Préparer automatiquement le bain et les électrodes si ce n'est pas déjà fait
+      if (!state.graphited || !state.molds[state.activeMold].graphited) {
+        state.graphited = true;
+        state.molds[state.activeMold].graphited = true;
+        applyMoldAppearance();
+      }
+      if (!state.solution) {
+        const spec = state.metal === "ag" ? AG : CU;
+        state.solution = true;
+        liquidMesh.material.color.setHex(spec.liqColor);
+        ions.forEach(ion => ion.material.color.setHex(spec.ionColor));
+        liquidMesh.visible = true;
+        ionsGroup.visible = true;
+      }
+      if (!state.anodeMounted) {
+        state.anodeMounted = true;
+        if (state.metal === "ag") {
+          agAnodeObj.rotation.set(Math.PI / 2, 0, 0);
+          agAnodeObj.position.set(-0.48, 0.66, 0.15);
+          anodeObj.rotation.set(0, 0, 0);
+          anodeObj.position.copy(anodeBenchPos);
+        } else {
+          anodeObj.rotation.set(Math.PI / 2, 0, 0);
+          anodeObj.position.set(-0.48, 0.66, 0.15);
+          agAnodeObj.rotation.set(0, 0, 0);
+          agAnodeObj.position.copy(agAnodeBenchPos);
+        }
+      }
+      if (state.moldState !== "hook") {
+        placeMold("hook");
+      }
+      clearWires();
+      addWire("gen_pos", "amm_ma");
+      addWire("amm_com", "anode");
+      addWire("gen_neg", "cathode");
+      state.powerOn = true;
+      evaluateCircuit();
+      updateUI();
+    };
+    document.getElementById("btn-clear-wires").onclick = clearWires;
+    document.getElementById("btn-reset-all").onclick = () => {
+      state.powerOn = false; state.solution = false; state.graphited = false;
+      state.anodeMounted = false; state.moldMounted = false; state.moldState = "bench";
+      state.deposit = 0; state.timeSec = 0; state.massMg = 0; state.thicknessUm = 0; state.currentMa = 0;
+      state.molds.statuette = { graphited: false, deposit: 0, state: "bench", unmolded: false, unmoldedMetal: null };
+      state.molds.medal = { graphited: false, deposit: 0, state: "bench", unmolded: false, unmoldedMetal: null };
+      liquidMesh.visible = false; ionsGroup.visible = false;
+      unmoldedStatue.visible = false;
+      unmoldedStatue.rotation.y = 0;
+      state.statueRotation = true;
+      unmoldedMedalGroup.visible = false;
+      standBase.visible = true;
+      uStandBase.visible = true;
+      unmoldedMedalGroup.scale.set(1, 1, 1);
+      unmoldedMedalGroup.position.set(3.85, 0.16, 1.55);
+      unmoldedMedalGroup.rotation.y = 0;
+      state.medalRotation = true;
+      syncRotBtn();
+      medalBody.rotation.x = Math.PI / 2 - 0.18;
+      medalBody.position.set(0, 0.32, 0);
+      medalRing.rotation.x = -0.18;
+      medalRing.position.set(0, 0.755, -0.075);
+      anodeObj.rotation.set(0, 0, 0);
+      anodeObj.position.copy(anodeBenchPos);
+      agAnodeObj.rotation.set(0, 0, 0);
+      agAnodeObj.position.copy(agAnodeBenchPos);
+      placeMold("bench");
+      clearWires();
+      updateUI();
+    };
+
+    window.addEventListener("keydown", e => {
+      if (e.code === "Space") { e.preventDefault(); state.powerOn = !state.powerOn; updateUI(); }
+    });
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      const running = state.powerOn && state.circuitOk && state.solution && state.graphited && state.anodeMounted && state.moldMounted && state.moldState === "hook";
+      if (running && state.voltage > 0) {
+        state.currentMa = state.voltage * 120;
+        state.timeSec += dt;
+        state.deposit = Math.min(1, state.deposit + dt * (state.voltage / 12) * 0.09);
+        state.molds[state.activeMold].deposit = Math.min(1, state.molds[state.activeMold].deposit + dt * (state.voltage / 12) * 0.09);
+        const spec = state.metal === "ag" ? AG : CU;
+        const dmMg = ((spec.M * (state.currentMa / 1000) * dt) / (spec.n * 96500)) * 1000;
+        state.massMg += dmMg;
+        state.thicknessUm = ((state.massMg / 1000) / (spec.rho * SURFACE_CM2)) * 10000;
+        applyMoldAppearance();
+
+        ions.forEach(m => {
+          m.position.x += dt * 0.35 * (state.voltage / 6);
+          if (m.position.x > 0.42) resetIon(m);
+        });
+      } else {
+        state.currentMa = 0;
+      }
+
+      if (unmoldedMedalGroup.visible && state.medalRotation) {
+        unmoldedMedalGroup.rotation.y += dt * 0.9;
+      }
+      if (unmoldedStatue.visible && state.statueRotation) {
+        unmoldedStatue.rotation.y += dt * 0.9;
+      }
+
+      updateUI();
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    updateUI();
+    animate();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1662 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laboratoire Virtuel de Chimie 3D — Dosage Manganimétrique</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
+            onerror="var s=document.createElement('script');s.src='https://unpkg.com/three@0.128.0/build/three.min.js';document.head.appendChild(s);"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"
+            onerror="var s=document.createElement('script');s.src='https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js';document.head.appendChild(s);"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            user-select: none;
+            background-color: #0a1122;
+        }
+        .font-mono-digital {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(241, 245, 249, 0.5);
+            border-radius: 8px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.7);
+            border-radius: 8px;
+        }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.94);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.75);
+            box-shadow: 0 12px 32px -6px rgba(3, 10, 24, 0.45), 0 4px 12px -2px rgba(3, 10, 24, 0.3);
+        }
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            opacity: 1;
+            height: 22px;
+            cursor: pointer;
+        }
+        #canvas-container canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+            outline: none;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen relative text-slate-800">
+
+    <!-- Conteneur WebGL plein écran -->
+    <div id="canvas-container" class="fixed inset-0 z-0 cursor-grab active:cursor-grabbing"></div>
+
+    <!-- Écran de chargement / erreur WebGL -->
+    <div id="webgl-loader" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-900/90 text-white transition-opacity duration-300">
+        <div class="w-12 h-12 border-4 border-purple-500 border-t-transparent rounded-full animate-spin mb-4"></div>
+        <p class="text-sm font-semibold tracking-wide" id="loader-text">Initialisation de la paillasse 3D (Dosage Manganimétrique)...</p>
+    </div>
+
+    <!-- En-tête supérieur flottant -->
+    <header id="header-bar" class="fixed top-3 left-3 right-3 z-20 flex items-start justify-between gap-2 pointer-events-none">
+        <div class="flex flex-col items-start gap-2 pointer-events-none">
+            <div class="glass-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 pointer-events-auto shrink-0">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-purple-600 to-indigo-700 flex items-center justify-center text-white shadow-sm">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 3h6m-4 0v5.172a2 2 0 01-.586 1.414l-4.828 4.828A2 2 0 005 15.828V19a2 2 0 002 2h10a2 2 0 002-2v-3.172a2 2 0 00-.586-1.414l-4.828-4.828A2 2 0 0113 8.172V3" />
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-sm sm:text-base font-bold text-slate-900 tracking-tight">Dosage Manganimétrique (KMnO₄)</h1>
+                    </div>
+                    <p class="text-xs text-slate-600 hidden md:block">Prélevez FeSO₄ ou H₂O₂ à la pipette, ajoutez H₂SO₄, activez l'agitateur magnétique, puis versez KMnO₄.</p>
+                </div>
+            </div>
+
+            <!-- Bouton d'ouverture du panneau Paramètres -->
+            <button id="btn-toggle-params" aria-expanded="false" class="glass-panel hover:bg-slate-50 text-slate-800 font-semibold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl transition flex items-center gap-2 cursor-pointer border-slate-200 pointer-events-auto">
+                <svg class="w-4 h-4 text-purple-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                </svg>
+                <span>Paramètres du Dosage</span>
+            </button>
+        </div>
+
+        <!-- Boutons d'action rapides (Aperçu théorique remplace Exporter) -->
+        <div class="flex flex-wrap items-center justify-end gap-2 ml-auto pointer-events-auto">
+            <button id="btn-toggle-theory" aria-expanded="false" class="glass-panel hover:bg-purple-50 text-purple-900 font-semibold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl transition flex items-center gap-2 cursor-pointer border-purple-200">
+                <svg class="w-4 h-4 text-purple-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                </svg>
+                <span>Aperçu théorique</span>
+            </button>
+            <div class="glass-panel rounded-xl px-2 py-1.5 flex items-center gap-1 border-slate-200">
+                <span class="text-[11px] font-bold text-slate-500 px-1.5 hidden xl:inline">Caméra :</span>
+                <button id="btn-cam-overview" title="Vue d'ensemble" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-purple-600 text-white transition cursor-pointer">
+                    Ensemble
+                </button>
+                <button id="btn-cam-bottles" title="Zoom flacons" class="px-2.5 py-1 rounded-lg text-xs font-semibold hover:bg-slate-100 text-slate-700 transition cursor-pointer">
+                    Flacons
+                </button>
+                <button id="btn-cam-erlen" title="Zoom erlenmeyer-burette" class="px-2.5 py-1 rounded-lg text-xs font-semibold hover:bg-slate-100 text-slate-700 transition cursor-pointer">
+                    Erlenmeyer-Burette
+                </button>
+            </div>
+            <button id="btn-reset-exp" class="bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl shadow-md transition flex items-center gap-1.5 cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span>Réinitialiser</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Panneau gauche : Préparation et réglages -->
+    <aside id="left-controls" class="hidden fixed top-32 left-3 z-20 w-[345px] max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-9rem)] overflow-y-auto custom-scroll glass-panel rounded-2xl p-4 space-y-3.5">
+        <div class="flex items-center justify-between border-b border-slate-200/80 pb-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-purple-800">Paramètres de la réaction</span>
+            <button id="btn-close-params" class="p-1 rounded-lg text-slate-500 hover:bg-slate-200/70 transition cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+
+        <!-- Section 1 : Solution titrée (Erlenmeyer) -->
+        <div class="space-y-2">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-600">1. Solution titrée (Erlenmeyer)</span>
+                <span id="badge-reaction-type" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200">MnO₄⁻ / Fe²⁺</span>
+            </div>
+
+            <div>
+                <label for="select-titrand" class="block text-[11px] font-medium text-slate-600 mb-1">Espèce réductrice à doser :</label>
+                <select id="select-titrand" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 shadow-sm focus:border-purple-500 focus:outline-none cursor-pointer">
+                    <option value="feso4" selected>Sulfate de fer(II) : Fe²⁺ + SO₄²⁻</option>
+                    <option value="h2o2">Peroxyde d'hydrogène (Eau oxygénée) : H₂O₂</option>
+                </select>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+                <div class="bg-slate-50/90 rounded-xl p-2 border border-slate-200/80">
+                    <label for="input-c-titrand" class="block text-[11px] text-slate-600 font-medium mb-1">Conc. C_red (mol·L⁻¹) :</label>
+                    <input id="input-c-titrand" type="number" min="0.005" max="0.500" step="0.001" value="0.100" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-mono-digital font-bold text-slate-800 focus:border-purple-500 focus:outline-none">
+                </div>
+                <div class="bg-slate-50/90 rounded-xl p-2 border border-slate-200/80">
+                    <label for="select-v-titrand" class="block text-[11px] text-slate-600 font-medium mb-1">Volume V_red :</label>
+                    <select id="select-v-titrand" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-mono-digital font-bold text-slate-800 cursor-pointer">
+                        <option value="10">10,0 mL</option>
+                        <option value="15">15,0 mL</option>
+                        <option value="20" selected>20,0 mL</option>
+                        <option value="25">25,0 mL</option>
+                    </select>
+                </div>
+            </div>
+
+            <button id="btn-pour-titrand" class="w-full py-2.5 px-3 rounded-xl font-semibold text-xs text-white bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+                </svg>
+                <span id="btn-pour-titrand-text">Prélever 20,0 mL de FeSO₄ à la pipette</span>
+            </button>
+
+            <button id="btn-add-h2so4" class="w-full py-2 px-3 rounded-xl font-semibold text-xs text-slate-800 bg-slate-200 hover:bg-slate-300 border border-slate-300 shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
+                <span id="h2so4-status-dot" class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                <span id="btn-add-h2so4-text">Ajouter 5 mL de H₂SO₄ (2 mol·L⁻¹)</span>
+            </button>
+        </div>
+
+        <hr class="border-slate-200/80">
+
+        <!-- Section 2 : Solution titrante (Burette) -->
+        <div class="space-y-2">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-600">2. Solution titrante (Burette)</span>
+                <span id="vol-burette-badge" class="font-mono-digital text-xs font-bold px-2 py-0.5 rounded-md bg-purple-100 text-purple-800">V = 0,00 mL</span>
+            </div>
+
+            <div class="space-y-2">
+                <div class="bg-purple-900/10 rounded-xl p-2.5 border border-purple-200 text-xs flex justify-between items-center">
+                    <span class="font-semibold text-purple-900">Titrant : KMnO₄ (violet)</span>
+                    <span id="veq-badge" class="font-mono-digital text-[11px] bg-purple-700 text-white font-bold px-2 py-0.5 rounded">V_eq = 20,00 mL</span>
+                </div>
+
+                <div class="bg-slate-50/90 rounded-xl p-2 border border-slate-200/80">
+                    <label for="input-c-titrant" class="block text-[11px] text-slate-600 font-medium mb-1">Conc. C_ox (KMnO₄, mol·L⁻¹) :</label>
+                    <input id="input-c-titrant" type="number" min="0.002" max="0.200" step="0.001" value="0.020" class="w-full rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-mono-digital font-bold text-slate-800 focus:border-purple-700 focus:outline-none">
+                </div>
+
+                <button id="btn-fill-burette" class="w-full py-2 px-3 rounded-xl font-semibold text-xs text-white bg-gradient-to-r from-purple-700 to-indigo-700 hover:from-purple-600 hover:to-indigo-600 shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14" />
+                    </svg>
+                    <span>Remplir la burette avec KMnO₄</span>
+                </button>
+            </div>
+
+            <div id="erlen-empty-notice" class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-900 font-medium flex items-center gap-2">
+                <span>⚠️</span>
+                <span id="erlen-empty-notice-text">Préparez l'erlenmeyer, ajoutez H₂SO₄, remplissez la burette avec KMnO₄ et activez l'agitateur magnétique avant de commencer le dosage.</span>
+            </div>
+
+            <div id="burette-controls-box" class="space-y-2 opacity-50 pointer-events-none transition-opacity">
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button id="btn-valve-closed" class="valve-btn py-2 px-2 rounded-xl text-xs font-semibold border transition cursor-pointer bg-slate-800 text-white border-slate-800">Fermé</button>
+                    <button id="btn-valve-drop" class="valve-btn py-2 px-2 rounded-xl text-xs font-semibold border transition cursor-pointer bg-white text-slate-700 border-slate-200 hover:bg-purple-50">Gouttes</button>
+                    <button id="btn-valve-stream" class="valve-btn py-2 px-2 rounded-xl text-xs font-semibold border transition cursor-pointer bg-white text-slate-700 border-slate-200 hover:bg-purple-50">Filet</button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="btn-add-drop" class="py-1.5 px-2.5 rounded-xl text-xs font-medium bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 transition cursor-pointer">+ 1 goutte</button>
+                    <button id="btn-add-1ml" class="py-1.5 px-2.5 rounded-xl text-xs font-medium bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 transition cursor-pointer">+ 1,00 mL</button>
+                </div>
+            </div>
+        </div>
+
+        <hr class="border-slate-200/80">
+
+        <!-- Section 3 : Agitation magnétique -->
+        <div class="space-y-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-600 block">3. Agitation magnétique</span>
+
+            <div class="bg-slate-50/90 rounded-xl p-2.5 border border-slate-200/80 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-slate-700">Agitateur magnétique</span>
+                    <button id="btn-toggle-stirrer" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-400 text-white transition cursor-pointer">OFF</button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-[11px] text-slate-500">Vitesse :</span>
+                    <input id="slider-stir-speed" type="range" min="1" max="10" value="6" class="w-full accent-slate-700 cursor-pointer">
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Panneau droit : Aperçu théorique (MASQUÉ PAR DÉFAUT) -->
+    <section id="theory-panel" class="hidden fixed top-20 right-3 z-20 w-[430px] max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-6rem)] overflow-y-auto custom-scroll glass-panel rounded-2xl p-4 space-y-3.5">
+        <div class="flex items-center justify-between border-b border-slate-200/80 pb-2">
+            <div>
+                <h2 class="text-sm font-bold text-slate-900">Aperçu théorique</h2>
+                <p id="theory-subtitle" class="text-[11px] text-slate-500">Dosage manganimétrique de FeSO₄ par KMnO₄</p>
+            </div>
+            <button id="btn-close-theory" title="Fermer l'aperçu théorique" class="p-1 rounded-lg text-slate-500 hover:bg-slate-200/70 transition cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+
+        <div class="space-y-2.5 text-xs">
+            <div class="rounded-xl bg-indigo-50/90 border border-indigo-200/80 p-3 space-y-1">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-800 block">Demi-équation de réduction</span>
+                <p id="theory-reduction" class="font-mono-digital text-[12px] font-bold text-slate-900">
+                    MnO₄⁻ + 8 H⁺ + 5 e⁻ ⇌ Mn²⁺ + 4 H₂O
+                </p>
+            </div>
+
+            <div class="rounded-xl bg-emerald-50/90 border border-emerald-200/80 p-3 space-y-1">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-800 block">Demi-équation d'oxydation</span>
+                <p id="theory-oxidation" class="font-mono-digital text-[12px] font-bold text-slate-900">
+                    Fe²⁺ ⇌ Fe³⁺ + e⁻  (×5)
+                </p>
+            </div>
+
+            <div class="rounded-xl bg-purple-50/90 border border-purple-200/80 p-3 space-y-1">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-purple-900 block">Équation-bilan de la réaction</span>
+                <p id="theory-overall" class="font-mono-digital text-[12px] font-bold text-purple-950">
+                    MnO₄⁻ + 5 Fe²⁺ + 8 H⁺ → Mn²⁺ + 5 Fe³⁺ + 4 H₂O
+                </p>
+            </div>
+
+            <div class="rounded-xl bg-amber-50/90 border border-amber-200/80 p-3 space-y-1.5">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-amber-900 block">Relation à l'équivalence & calcul de V_eq</span>
+                <p id="theory-eq-relation" class="font-mono-digital text-[12px] font-bold text-slate-900">
+                    n(Fe²⁺) / 5 = n(MnO₄⁻) ⇒ C_red · V_red = 5 · C_ox · V_eq
+                </p>
+                <div class="pt-1 border-t border-amber-200/70 flex items-center justify-between font-mono-digital text-[12px]">
+                    <span id="theory-veq-formula" class="text-slate-700">V_eq = (C_red · V_red) / (5 · C_ox)</span>
+                    <span id="theory-veq-value" class="font-bold text-purple-900 bg-white px-2 py-0.5 rounded border border-amber-300">20,00 mL</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Notifications Toast -->
+    <div id="toast-container" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-2 pointer-events-none"></div>
+
+    <!-- Infobulle 3D -->
+    <div id="scene-tooltip" class="hidden fixed z-30 pointer-events-none bg-slate-900/95 text-white px-3 py-1.5 rounded-xl shadow-xl border border-purple-400/50 text-xs backdrop-blur-md">
+        <div id="scene-tooltip-title" class="font-bold text-purple-300"></div>
+        <div id="scene-tooltip-sub" class="text-[11px] text-slate-300"></div>
+    </div>
+
+    <script>
+        const SPECIES_DATA = {
+            feso4: { name: 'Sulfate de fer(II)', shortLabel: 'FeSO₄', z: 5, bottleColor: 0x9ccc65, labelBg: '#f1f8e9', labelText: '#33691e' },
+            h2o2:  { name: 'Eau oxygénée', shortLabel: 'H₂O₂', z: 2.5, bottleColor: 0x64b5f6, labelBg: '#e1f5fe', labelText: '#01579b' },
+            kmno4: { name: 'Permanganate de potassium', shortLabel: 'KMnO₄', bottleColor: 0x4a0e4e, labelBg: '#f3e5f5', labelText: '#4a148c' },
+            h2so4: { name: 'Acide sulfurique (2M)', shortLabel: 'H₂SO₄', bottleColor: 0xb0bec5, labelBg: '#eceff1', labelText: '#263238' }
+        };
+
+        const simState = {
+            titrand: 'feso4',
+            titrant: 'kmno4',
+            cTitrand: 0.100,
+            vTitrand: 20.0,
+            cTitrant: 0.020,
+            isErlenFilled: false,
+            isH2SO4Added: false,
+            isBuretteFilled: false,
+            vAdded: 0.0,
+            vBuretteCumul: 0.0,
+            buretteRefills: 0,
+            maxBurette: 25.0,
+            valveMode: 'closed',
+            stirrerOn: false,
+            stirSpeed: 6
+        };
+
+        function computeVeq() {
+            const z = SPECIES_DATA[simState.titrand].z;
+            return (simState.cTitrand * simState.vTitrand) / (z * simState.cTitrant);
+        }
+
+        function computeErlenColor(vAdded) {
+            const vEq = computeVeq();
+            const isFe = simState.titrand === 'feso4';
+            const baseColor = isFe ? { r: 190, g: 220, b: 190 } : { r: 220, g: 235, b: 245 };
+            const fe3Color = { r: 212, g: 172, b: 100 };
+            const pinkEq = { r: 236, g: 72, b: 153 };       // Rose persistant vif à l'équivalence
+            const purpleKMnO4 = { r: 145, g: 20, b: 120 };  // Violet KMnO₄ en léger excès
+            const deepPurple = { r: 85, g: 10, b: 75 };     // Violet foncé en fort excès
+
+            const ratio = vAdded / Math.max(0.001, vEq);
+            let r, g, b, opacity = 0.56;
+
+            if (ratio < 0.98) {
+                const t = Math.min(1, ratio);
+                if (isFe) {
+                    r = Math.round(baseColor.r + t * (fe3Color.r - baseColor.r));
+                    g = Math.round(baseColor.g + t * (fe3Color.g - baseColor.g));
+                    b = Math.round(baseColor.b + t * (fe3Color.b - baseColor.b));
+                } else {
+                    r = baseColor.r; g = baseColor.g; b = baseColor.b;
+                }
+            } else if (ratio < 1.03) {
+                const t = Math.min(1, (ratio - 0.98) / 0.02);
+                const start = isFe ? fe3Color : baseColor;
+                r = Math.round(start.r + t * (pinkEq.r - start.r));
+                g = Math.round(start.g + t * (pinkEq.g - start.g));
+                b = Math.round(start.b + t * (pinkEq.b - start.b));
+                opacity = 0.58 + t * 0.20;
+            } else if (ratio < 1.25) {
+                const t = (ratio - 1.03) / 0.22;
+                r = Math.round(pinkEq.r + t * (purpleKMnO4.r - pinkEq.r));
+                g = Math.round(pinkEq.g + t * (purpleKMnO4.g - pinkEq.g));
+                b = Math.round(pinkEq.b + t * (purpleKMnO4.b - pinkEq.b));
+                opacity = 0.78 + t * 0.04;
+            } else {
+                const t = Math.min(1, (ratio - 1.25) / 0.45);
+                r = Math.round(purpleKMnO4.r + t * (deepPurple.r - purpleKMnO4.r));
+                g = Math.round(purpleKMnO4.g + t * (deepPurple.g - purpleKMnO4.g));
+                b = Math.round(purpleKMnO4.b + t * (deepPurple.b - purpleKMnO4.b));
+                opacity = 0.82;
+            }
+
+            return { hex: (r << 16) | (g << 8) | b, opacity };
+        }
+
+        function isReadyToTitrate() {
+            return simState.isErlenFilled && simState.isH2SO4Added && simState.isBuretteFilled;
+        }
+
+        let scene, camera, renderer, controls, clock;
+        let dropTimer = 0;
+        const bottlesMap = {};
+        const clickableObjects = [];
+        const fallingDrops = [];
+        let activePourAnim = null;
+        let activeBottleMoveAnim = null;
+        let activePipetteAnim = null;
+        let activeCameraAnim = null;
+
+        const CAMERA_PRESETS = {
+            overview: { pos: new THREE.Vector3(0.15, 3.85, 9.65), target: new THREE.Vector3(0.0, 1.95, -0.25) },
+            bottles:  { pos: new THREE.Vector3(0.0, 4.75, 2.35),  target: new THREE.Vector3(0.0, 4.65, -1.95) },
+            erlen:    { pos: new THREE.Vector3(0.15, 2.15, 3.35), target: new THREE.Vector3(0.0, 1.75, 0.2) }
+        };
+
+        const sceneRefs = {
+            buretteLiquid: null,
+            buretteStopcock: null,
+            buretteStream: null,
+            erlenLiquid: null,
+            stirBar: null,
+            stirrerLed: null,
+            pipetteGroup: null,
+            pipetteHomePos: null,
+            pipetteHomeRot: null,
+            pipetteLiquid: null,
+            pipetteBulb: null
+        };
+
+        function init3DScene() {
+            const container = document.getElementById('canvas-container');
+            const loader = document.getElementById('webgl-loader');
+
+            try {
+                clock = new THREE.Clock();
+                scene = new THREE.Scene();
+                scene.background = new THREE.Color(0x0a1122);
+
+                camera = new THREE.PerspectiveCamera(44, container.clientWidth / container.clientHeight, 0.1, 100);
+                camera.position.copy(CAMERA_PRESETS.overview.pos);
+
+                renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+                renderer.setSize(container.clientWidth, container.clientHeight);
+                renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+                renderer.shadowMap.enabled = true;
+                renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                renderer.toneMappingExposure = 1.08;
+                container.appendChild(renderer.domElement);
+
+                if (typeof THREE.OrbitControls !== 'undefined') {
+                    controls = new THREE.OrbitControls(camera, renderer.domElement);
+                    controls.target.copy(CAMERA_PRESETS.overview.target);
+                    controls.enableDamping = true;
+                    controls.dampingFactor = 0.07;
+                    controls.minDistance = 2.0;
+                    controls.maxDistance = 15.0;
+                    controls.maxPolarAngle = Math.PI * 0.49;
+                    controls.update();
+                }
+
+                const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.95);
+                hemiLight.position.set(0, 12, 0);
+                scene.add(hemiLight);
+
+                const mainLight = new THREE.DirectionalLight(0xffffff, 1.05);
+                mainLight.position.set(4.5, 9.5, 6.5);
+                mainLight.castShadow = true;
+                mainLight.shadow.mapSize.width = 2048;
+                mainLight.shadow.mapSize.height = 2048;
+                mainLight.shadow.camera.near = 1;
+                mainLight.shadow.camera.far = 25;
+                const d = 7;
+                mainLight.shadow.camera.left = -d;
+                mainLight.shadow.camera.right = d;
+                mainLight.shadow.camera.top = d;
+                mainLight.shadow.camera.bottom = -d;
+                scene.add(mainLight);
+
+                const rimLight = new THREE.DirectionalLight(0xe8d5e8, 0.45);
+                rimLight.position.set(-5, 6, -4);
+                scene.add(rimLight);
+
+                buildLabEnvironment();
+                buildBuretteStand();
+                buildStirrerAndErlenmeyer();
+                buildPipetteOnBench();
+                buildShelfBottles();
+                setup3DInteractions();
+
+                const ro = new ResizeObserver(() => {
+                    if (!container.clientWidth || !container.clientHeight) return;
+                    camera.aspect = container.clientWidth / container.clientHeight;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(container.clientWidth, container.clientHeight);
+                });
+                ro.observe(container);
+
+                updateAllDisplays();
+                renderer.render(scene, camera);
+
+                if (loader) {
+                    loader.style.opacity = '0';
+                    setTimeout(() => loader.remove(), 350);
+                }
+            } catch (err) {
+                console.error(err);
+                document.getElementById('loader-text').textContent = 'Erreur lors du rendu WebGL 3D.';
+            }
+        }
+
+        function buildLabEnvironment() {
+            const tileCanvas = document.createElement('canvas');
+            tileCanvas.width = 512;
+            tileCanvas.height = 512;
+            const tCtx = tileCanvas.getContext('2d');
+            tCtx.fillStyle = '#e2e8f0';
+            tCtx.fillRect(0, 0, 512, 512);
+            tCtx.strokeStyle = '#cbd5e1';
+            tCtx.lineWidth = 4;
+            const step = 64;
+            for (let i = 0; i <= 512; i += step) {
+                tCtx.beginPath(); tCtx.moveTo(i, 0); tCtx.lineTo(i, 512); tCtx.stroke();
+                tCtx.beginPath(); tCtx.moveTo(0, i); tCtx.lineTo(512, i); tCtx.stroke();
+            }
+            const wallTex = new THREE.CanvasTexture(tileCanvas);
+            wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
+            wallTex.repeat.set(6, 4);
+
+            const backWall = new THREE.Mesh(
+                new THREE.PlaneGeometry(24, 14),
+                new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.45, metalness: 0.05 })
+            );
+            backWall.position.set(0, 3.2, -2.5);
+            backWall.receiveShadow = true;
+            scene.add(backWall);
+
+            const floorCanvas = document.createElement('canvas');
+            floorCanvas.width = 256;
+            floorCanvas.height = 256;
+            const fCtx = floorCanvas.getContext('2d');
+            fCtx.fillStyle = '#1e293b';
+            fCtx.fillRect(0, 0, 256, 256);
+            fCtx.fillStyle = '#293548';
+            fCtx.fillRect(0, 0, 128, 128);
+            fCtx.fillRect(128, 128, 128, 128);
+            const floorTex = new THREE.CanvasTexture(floorCanvas);
+            floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+            floorTex.repeat.set(14, 14);
+
+            const floorMesh = new THREE.Mesh(
+                new THREE.PlaneGeometry(28, 22),
+                new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.75 })
+            );
+            floorMesh.rotation.x = -Math.PI / 2;
+            floorMesh.position.set(0, -3.2, 2.0);
+            floorMesh.receiveShadow = true;
+            scene.add(floorMesh);
+
+            const benchW = 10.6, benchD = 4.6;
+            const benchMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(benchW, 0.36, benchD),
+                new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.05 })
+            );
+            benchMesh.position.set(0, -0.18, 0.4);
+            benchMesh.castShadow = benchMesh.receiveShadow = true;
+            scene.add(benchMesh);
+
+            const signCanvas = document.createElement('canvas');
+            signCanvas.width = 1024;
+            signCanvas.height = 128;
+            const sCtx = signCanvas.getContext('2d');
+            sCtx.fillStyle = '#4a148c';
+            sCtx.font = 'bold 34px JetBrains Mono, monospace';
+            sCtx.textAlign = 'right';
+            sCtx.textBaseline = 'middle';
+            sCtx.fillText('simphysique.tn  -  chrif.md@gmail.com', 990, 64);
+
+            const signPlane = new THREE.Mesh(
+                new THREE.PlaneGeometry(4.6, 0.56),
+                new THREE.MeshBasicMaterial({
+                    map: new THREE.CanvasTexture(signCanvas),
+                    transparent: true,
+                    depthWrite: false
+                })
+            );
+            signPlane.rotation.x = -Math.PI / 2;
+            signPlane.position.set(benchW / 2 - 2.45, 0.004, 0.4 + benchD / 2 - 0.34);
+            scene.add(signPlane);
+
+            const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.65 });
+            const legPositions = [
+                [-benchW / 2 + 0.35, -1.78, 0.4 - benchD / 2 + 0.35],
+                [ benchW / 2 - 0.35, -1.78, 0.4 - benchD / 2 + 0.35],
+                [-benchW / 2 + 0.35, -1.78, 0.4 + benchD / 2 - 0.35],
+                [ benchW / 2 - 0.35, -1.78, 0.4 + benchD / 2 - 0.35]
+            ];
+            legPositions.forEach(([lx, ly, lz]) => {
+                const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.84, 0.18), frameMat);
+                leg.position.set(lx, ly, lz);
+                leg.castShadow = true;
+                scene.add(leg);
+            });
+
+            const shelfMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(10.0, 0.14, 0.95),
+                new THREE.MeshStandardMaterial({ color: 0x581c87, roughness: 0.45, metalness: 0.25 })
+            );
+            shelfMesh.position.set(0, 4.36, -1.95);
+            shelfMesh.castShadow = shelfMesh.receiveShadow = true;
+            scene.add(shelfMesh);
+        }
+
+        function buildBuretteStand() {
+            const standGroup = new THREE.Group();
+            const metalMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.3, metalness: 0.8 });
+            const baseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.4 });
+
+            const base = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.12, 1.05), baseMat);
+            base.position.set(-0.62, 0.06, -0.35);
+            base.castShadow = base.receiveShadow = true;
+            standGroup.add(base);
+
+            const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 6.2, 20), metalMat);
+            rod.position.set(-0.62, 3.1, -0.55);
+            rod.castShadow = true;
+            standGroup.add(rod);
+
+            const clampBoss = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), baseMat);
+            clampBoss.position.set(-0.62, 4.15, -0.55);
+            standGroup.add(clampBoss);
+
+            const clampArm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.98, 16), metalMat);
+            clampArm.rotation.z = Math.PI / 2;
+            clampArm.rotation.y = -0.65;
+            clampArm.position.set(-0.31, 4.15, -0.18);
+            standGroup.add(clampArm);
+
+            const buretteGroup = new THREE.Group();
+            buretteGroup.position.set(0, 2.55, 0.2);
+            standGroup.add(buretteGroup);
+
+            const tubeHeight = 3.15, tubeRadius = 0.115;
+            const glassMat = new THREE.MeshPhysicalMaterial({
+                color: 0xe0f2fe, transparent: true, opacity: 0.34, roughness: 0.08, depthWrite: false
+            });
+
+            const tubeMesh = new THREE.Mesh(new THREE.CylinderGeometry(tubeRadius, tubeRadius, tubeHeight, 32, 1, true), glassMat);
+            tubeMesh.position.y = tubeHeight / 2;
+            tubeMesh.renderOrder = 3;
+            buretteGroup.add(tubeMesh);
+
+            const funnelMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(tubeRadius * 1.65, tubeRadius, 0.22, 32, 1, true),
+                glassMat
+            );
+            funnelMesh.position.y = tubeHeight + 0.11;
+            funnelMesh.renderOrder = 3;
+            buretteGroup.add(funnelMesh);
+
+            const gradCanvas = document.createElement('canvas');
+            gradCanvas.width = 256; gradCanvas.height = 1024;
+            const gCtx = gradCanvas.getContext('2d');
+            gCtx.fillStyle = '#4a148c'; gCtx.strokeStyle = '#4a148c';
+            gCtx.font = 'bold 28px JetBrains Mono, monospace';
+            for (let ml = 0; ml <= 25; ml++) {
+                const y = 70 + (ml / 25) * 880;
+                const isMajor = (ml % 5 === 0);
+                gCtx.lineWidth = isMajor ? 4 : 2;
+                gCtx.beginPath(); gCtx.moveTo(45, y); gCtx.lineTo(isMajor ? 105 : 80, y); gCtx.stroke();
+                if (isMajor) gCtx.fillText(String(ml), 114, y);
+            }
+            const gradMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(tubeRadius + 0.002, tubeRadius + 0.002, tubeHeight * 0.94, 32, 1, true),
+                new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gradCanvas), transparent: true, depthWrite: false })
+            );
+            gradMesh.position.y = tubeHeight / 2;
+            gradMesh.rotation.y = -Math.PI / 2;
+            gradMesh.renderOrder = 4;
+            buretteGroup.add(gradMesh);
+
+            const liqGeo = new THREE.CylinderGeometry(tubeRadius * 0.86, tubeRadius * 0.86, tubeHeight * 0.88, 24);
+            liqGeo.translate(0, (tubeHeight * 0.88) / 2, 0);
+            const buretteLiquid = new THREE.Mesh(
+                liqGeo,
+                new THREE.MeshStandardMaterial({ color: 0x4a0e4e, transparent: true, opacity: 0.88, roughness: 0.1 })
+            );
+            buretteLiquid.position.y = 0.02;
+            buretteLiquid.scale.y = 0.001;
+            buretteLiquid.visible = false;
+            buretteLiquid.renderOrder = 2;
+            buretteGroup.add(buretteLiquid);
+            sceneRefs.buretteLiquid = buretteLiquid;
+
+            const stopcockGroup = new THREE.Group();
+            stopcockGroup.position.set(0, -0.14, 0);
+            buretteGroup.add(stopcockGroup);
+
+            const valveBody = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.24, 20), glassMat);
+            valveBody.rotation.z = Math.PI / 2;
+            stopcockGroup.add(valveBody);
+
+            const butterflyGroup = new THREE.Group();
+            butterflyGroup.position.x = 0.17;
+            const valveUserData = { action: 'valve_press', title: 'Robinet papillon de la burette', sub: 'Clic : +1 goutte • Maintenir : filet continu' };
+            const wingMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(0.055, 0.32, 0.14),
+                new THREE.MeshStandardMaterial({ color: 0x6b21a8, roughness: 0.35 })
+            );
+            wingMesh.userData = valveUserData;
+            butterflyGroup.add(wingMesh);
+            // Zone de clic agrandie (invisible) pour saisir le robinet très facilement
+            const valveHitbox = new THREE.Mesh(
+                new THREE.SphereGeometry(0.28, 12, 12),
+                new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false })
+            );
+            valveHitbox.position.set(0.02, 0, 0);
+            valveHitbox.userData = valveUserData;
+            butterflyGroup.add(valveHitbox);
+            clickableObjects.push(wingMesh, valveHitbox);
+            stopcockGroup.add(butterflyGroup);
+            sceneRefs.buretteStopcock = butterflyGroup;
+
+            const tipMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.022, 0.38, 20, 1, true), glassMat);
+            tipMesh.position.y = -0.35;
+            buretteGroup.add(tipMesh);
+
+            const streamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.95, 12), new THREE.MeshStandardMaterial({ color: 0x4a0e4e, transparent: true, opacity: 0.72 }));
+            streamMesh.position.y = -0.95;
+            streamMesh.visible = false;
+            buretteGroup.add(streamMesh);
+            sceneRefs.buretteStream = streamMesh;
+
+            scene.add(standGroup);
+        }
+
+        function buildStirrerAndErlenmeyer() {
+            const group = new THREE.Group();
+            group.position.set(0, 0, 0.2);
+
+            // Agitateur magnétique
+            const bodyMesh = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.36, 1.55), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 }));
+            bodyMesh.position.y = 0.18;
+            bodyMesh.castShadow = bodyMesh.receiveShadow = true;
+            group.add(bodyMesh);
+
+            const plateMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.04, 32), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35 }));
+            plateMesh.position.y = 0.38;
+            group.add(plateMesh);
+
+            const btnMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.08, 20), new THREE.MeshStandardMaterial({ color: 0x7e22ce }));
+            btnMesh.rotation.x = Math.PI / 2; btnMesh.position.set(-0.42, 0.18, 0.79);
+            btnMesh.userData = { action: 'toggle_stirrer', title: 'Agitateur magnétique', sub: 'Cliquer pour démarrer/arrêter l’agitation' };
+            group.add(btnMesh);
+            clickableObjects.push(btnMesh);
+
+            const ledMesh = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 16), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+            ledMesh.position.set(-0.22, 0.18, 0.79);
+            group.add(ledMesh);
+            sceneRefs.stirrerLed = ledMesh;
+
+            // Erlenmeyer 100 mL en verre borosilicaté (LatheGeometry)
+            const baseY = 0.40;
+            const erlenGlassMat = new THREE.MeshPhysicalMaterial({
+                color: 0xf8fafc,
+                transparent: true,
+                opacity: 0.30,
+                roughness: 0.08,
+                metalness: 0.05,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+
+            const profilePoints = [
+                new THREE.Vector2(0.0, 0.0),
+                new THREE.Vector2(0.46, 0.0),
+                new THREE.Vector2(0.51, 0.05),
+                new THREE.Vector2(0.51, 0.16),
+                new THREE.Vector2(0.20, 0.96),
+                new THREE.Vector2(0.18, 1.06),
+                new THREE.Vector2(0.18, 1.32),
+                new THREE.Vector2(0.215, 1.37)
+            ];
+            const erlenGeo = new THREE.LatheGeometry(profilePoints, 40);
+            const erlenMesh = new THREE.Mesh(erlenGeo, erlenGlassMat);
+            erlenMesh.position.y = baseY;
+            erlenMesh.renderOrder = 3;
+            group.add(erlenMesh);
+
+            // Rebord supérieur du col
+            const rim = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.015, 12, 32), erlenGlassMat);
+            rim.rotation.x = Math.PI / 2;
+            rim.position.y = baseY + 1.37;
+            group.add(rim);
+
+            // Graduations blanches sur la paroi conique de l'erlenmeyer 100 mL
+            const eCanvas = document.createElement('canvas');
+            eCanvas.width = 512;
+            eCanvas.height = 256;
+            const eCtx = eCanvas.getContext('2d');
+            eCtx.clearRect(0, 0, 512, 256);
+            eCtx.fillStyle = 'rgba(255,255,255,0.92)';
+            eCtx.strokeStyle = 'rgba(255,255,255,0.92)';
+            eCtx.lineWidth = 3;
+            eCtx.font = 'bold 26px Inter, sans-serif';
+            eCtx.fillText('100 mL', 90, 95);
+            eCtx.font = 'bold 18px Inter, sans-serif';
+            eCtx.fillText('BORO 3.3', 90, 130);
+            [
+                { label: '75', y: 78 },
+                { label: '50', y: 128 },
+                { label: '25', y: 178 }
+            ].forEach(g => {
+                eCtx.beginPath();
+                eCtx.moveTo(285, g.y);
+                eCtx.lineTo(335, g.y);
+                eCtx.stroke();
+                eCtx.font = 'bold 22px JetBrains Mono, monospace';
+                eCtx.fillText(g.label, 345, g.y + 8);
+            });
+            const labelCone = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.245, 0.485, 0.72, 36, 1, true),
+                new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(eCanvas), transparent: true, depthWrite: false })
+            );
+            labelCone.position.y = baseY + 0.54;
+            labelCone.rotation.y = -Math.PI * 0.42;
+            labelCone.renderOrder = 4;
+            group.add(labelCone);
+
+            // Barreau aimanté au fond de l'erlenmeyer
+            const stirBarGroup = new THREE.Group();
+            stirBarGroup.position.set(0, baseY + 0.045, 0);
+            const barCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.26, 16), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+            barCyl.rotation.z = Math.PI / 2;
+            stirBarGroup.add(barCyl);
+            group.add(stirBarGroup);
+            sceneRefs.stirBar = stirBarGroup;
+
+            // Liquide interne épousant exactement la forme intérieure de l'erlenmeyer 100 mL
+            const erlenLiquidMat = new THREE.MeshPhysicalMaterial({
+                color: 0xc8e6c9, transparent: true, opacity: 0.56, roughness: 0.12, depthWrite: false, side: THREE.DoubleSide
+            });
+            const erlenLiquid = new THREE.Mesh(new THREE.BufferGeometry(), erlenLiquidMat);
+            erlenLiquid.position.y = baseY + 0.012;
+            erlenLiquid.visible = false;
+            erlenLiquid.renderOrder = 2;
+            group.add(erlenLiquid);
+            sceneRefs.erlenLiquid = erlenLiquid;
+
+            scene.add(group);
+        }
+
+        function buildPipetteOnBench() {
+            const pipetteGroup = new THREE.Group();
+            const homePos = new THREE.Vector3(-2.65, 0.16, 1.35);
+            const homeRot = new THREE.Euler(0, 0.25, Math.PI / 2);
+            pipetteGroup.position.copy(homePos); pipetteGroup.rotation.copy(homeRot);
+
+            const restMat = new THREE.MeshStandardMaterial({ color: 0x475569 });
+            [-3.15, -2.15].forEach((rx) => {
+                const rest = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.14, 0.28), restMat);
+                rest.position.set(rx, 0.07, 1.35 + (rx + 2.65) * -0.25);
+                scene.add(rest);
+            });
+
+            const glassMat = new THREE.MeshPhysicalMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.45, roughness: 0.08, depthWrite: false });
+            const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.45, 20), glassMat);
+            tube.userData = { action: 'use_pipette', title: 'Pipette jaugée 20 mL + Propipette', sub: 'Cliquer pour prélever la solution et la verser dans l’erlenmeyer' };
+            pipetteGroup.add(tube);
+            clickableObjects.push(tube);
+
+            const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.015, 0.25, 16), glassMat);
+            tip.position.y = -0.85; pipetteGroup.add(tip);
+
+            const liqGeo = new THREE.CylinderGeometry(0.036, 0.036, 1.25, 16);
+            liqGeo.translate(0, 0.625, 0);
+            const pipetteLiquid = new THREE.Mesh(liqGeo, new THREE.MeshStandardMaterial({ color: 0x9ccc65, transparent: true, opacity: 0.8 }));
+            pipetteLiquid.position.y = -0.72; pipetteLiquid.scale.y = 0.001; pipetteLiquid.visible = false;
+            pipetteGroup.add(pipetteLiquid);
+
+            const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 20, 16), new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.45 }));
+            bulb.scale.set(1, 1.35, 1); bulb.position.y = 0.94; bulb.userData = tube.userData;
+            pipetteGroup.add(bulb); clickableObjects.push(bulb);
+
+            scene.add(pipetteGroup);
+            sceneRefs.pipetteGroup = pipetteGroup;
+            sceneRefs.pipetteHomePos = homePos; sceneRefs.pipetteHomeRot = homeRot;
+            sceneRefs.pipetteLiquid = pipetteLiquid; sceneRefs.pipetteBulb = bulb;
+        }
+
+        function buildShelfBottles() {
+            const items = [
+                { id: 'kmno4', label: 'KMnO₄', title: 'Permanganate de potassium (0,02 M)', color: 0x4a0e4e, bg: '#f3e5f5', fg: '#4a148c', sub: 'Solution titrante de KMnO₄ (0,020 mol/L)' },
+                { id: 'feso4', label: 'FeSO₄', title: 'Sulfate de fer(II) (0,10 M)', color: 0x9ccc65, bg: '#f1f8e9', fg: '#33691e', sub: 'Solution à doser (Fe²⁺ + SO₄²⁻)' },
+                { id: 'h2o2',  label: 'H₂O₂',  title: 'Eau oxygénée', color: 0xb3e5fc, bg: '#e1f5fe', fg: '#01579b', sub: 'Solution à doser (H₂O₂)' },
+                { id: 'h2so4', label: 'H₂SO₄', title: 'Acide sulfurique (2M)', color: 0xb0bec5, bg: '#eceff1', fg: '#263238', sub: 'Cliquer pour ajouter 5 mL d’acide dans l’erlenmeyer' }
+            ];
+
+            const spacing = 0.85;
+            const startX = -((items.length - 1) * spacing) / 2;
+
+            items.forEach((item, idx) => {
+                const bGroup = new THREE.Group();
+                const homePos = new THREE.Vector3(startX + idx * spacing, 4.43, -1.95);
+                bGroup.position.copy(homePos);
+
+                const bodyR = 0.23, bodyH = 0.68;
+                const bodyMesh = new THREE.Mesh(
+                    new THREE.CylinderGeometry(bodyR, bodyR, bodyH, 24),
+                    new THREE.MeshPhysicalMaterial({ color: item.color, transparent: true, opacity: 0.82, roughness: 0.15 })
+                );
+                bodyMesh.position.y = bodyH / 2;
+                bodyMesh.castShadow = true;
+                bodyMesh.userData = { action: 'click_bottle', bottleId: item.id, title: item.title, sub: item.sub };
+                bGroup.add(bodyMesh);
+                clickableObjects.push(bodyMesh);
+
+                const cap = new THREE.Mesh(new THREE.CylinderGeometry(bodyR * 0.48, bodyR * 0.48, 0.16, 16), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+                cap.position.y = bodyH + 0.08; bGroup.add(cap);
+
+                const lCanvas = document.createElement('canvas'); lCanvas.width = 256; lCanvas.height = 128;
+                const lCtx = lCanvas.getContext('2d'); lCtx.fillStyle = item.bg; lCtx.fillRect(0, 0, 256, 128);
+                lCtx.strokeStyle = item.fg; lCtx.lineWidth = 8; lCtx.strokeRect(4, 4, 248, 120);
+                lCtx.fillStyle = item.fg; lCtx.font = 'bold 34px Inter'; lCtx.textAlign = 'center'; lCtx.textBaseline = 'middle';
+                lCtx.fillText(item.label, 128, 64);
+
+                const labelMesh = new THREE.Mesh(
+                    new THREE.CylinderGeometry(bodyR + 0.004, bodyR + 0.004, bodyH * 0.56, 24, 1, true, -Math.PI * 0.35, Math.PI * 0.7),
+                    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(lCanvas) })
+                );
+                labelMesh.position.y = bodyH * 0.5; bGroup.add(labelMesh);
+
+                scene.add(bGroup);
+                bottlesMap[item.id] = { group: bGroup, homePos, onBench: false, item };
+            });
+        }
+
+        function returnAllBottlesToShelf() {
+            Object.values(bottlesMap).forEach((entry) => {
+                entry.group.position.copy(entry.homePos);
+                entry.group.rotation.set(0, 0, 0);
+                entry.onBench = false;
+            });
+        }
+
+        function focusCameraPreset(presetName) {
+            const preset = CAMERA_PRESETS[presetName];
+            if (!preset || !camera || !controls) return;
+            activeCameraAnim = {
+                startPos: camera.position.clone(), endPos: preset.pos.clone(),
+                startTarget: controls.target.clone(), endTarget: preset.target.clone(),
+                elapsed: 0, duration: 0.75
+            };
+            ['overview', 'bottles', 'erlen'].forEach((key) => {
+                const btn = document.getElementById(`btn-cam-${key}`);
+                if (btn) btn.className = (key === presetName)
+                    ? 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-purple-600 text-white transition cursor-pointer'
+                    : 'px-2.5 py-1 rounded-lg text-xs font-semibold hover:bg-slate-100 text-slate-700 transition cursor-pointer';
+            });
+        }
+
+        function fillBuretteFromKMnO4() {
+            if (activePourAnim || activeBottleMoveAnim || activePipetteAnim) return;
+            setValveMode('closed');
+            const entry = bottlesMap['kmno4'];
+            const benchSpotRight = new THREE.Vector3(1.18, 0.0, 0.92);
+            const buretteTopPos = new THREE.Vector3(0.84, 6.22, 0.2);
+
+            const applyRefill = () => {
+                if (simState.isBuretteFilled && simState.vAdded > 0) {
+                    simState.vBuretteCumul = +(simState.vBuretteCumul + simState.vAdded).toFixed(3);
+                    simState.buretteRefills += 1;
+                }
+                simState.isBuretteFilled = true;
+                simState.vAdded = 0.0;
+                updateAllDisplays();
+                const msg = simState.buretteRefills > 0
+                    ? `Burette remplie une ${simState.buretteRefills + 1}ᵉ fois à 0,00 mL (volume cumulé déjà versé : ${simState.vBuretteCumul.toFixed(2).replace('.', ',')} mL). Continuez le titrage.`
+                    : 'Burette remplie à 0,00 mL avec KMnO₄ ; flacon posé sur la paillasse.';
+                showToast(msg, 'info');
+            };
+
+            if (!entry) {
+                applyRefill();
+                return;
+            }
+
+            entry.onBench = true;
+            activePourAnim = {
+                group: entry.group,
+                startPos: entry.group.position.clone(),
+                pourPos: buretteTopPos, endPos: benchSpotRight,
+                elapsed: 0, duration: 1.55, applied: false,
+                onComplete: applyRefill
+            };
+        }
+
+        function addH2SO4ToErlenmeyer() {
+            if (activePourAnim || activeBottleMoveAnim || activePipetteAnim) return;
+            const entry = bottlesMap['h2so4'];
+            const benchSpot = new THREE.Vector3(2.15, 0.0, 0.95);
+            const pourPos = new THREE.Vector3(0.84, 2.15, 0.2);
+
+            if (!entry) {
+                simState.isH2SO4Added = true;
+                updateAllDisplays();
+                return;
+            }
+
+            entry.onBench = true;
+            activePourAnim = {
+                group: entry.group,
+                startPos: entry.group.position.clone(),
+                pourPos, endPos: benchSpot,
+                elapsed: 0, duration: 1.35, applied: false,
+                onComplete: () => {
+                    simState.isH2SO4Added = true;
+                    updateAllDisplays();
+                    showToast('5 mL de H₂SO₄ ajoutés : le milieu est acidifié, vous pouvez doser.', 'info');
+                }
+            };
+        }
+
+        function moveBottleToBench(bottleId, benchPos, onComplete) {
+            const entry = bottlesMap[bottleId];
+            if (!entry) { if (onComplete) onComplete(); return; }
+            entry.onBench = true;
+            activeBottleMoveAnim = {
+                group: entry.group, startPos: entry.group.position.clone(), endPos: benchPos.clone(),
+                elapsed: 0, duration: 0.85, onComplete
+            };
+        }
+
+        function spawnFallingDrop() {
+            const drop = new THREE.Mesh(
+                new THREE.SphereGeometry(0.032, 12, 12),
+                new THREE.MeshStandardMaterial({ color: 0x4a0e4e, transparent: true, opacity: 0.85 })
+            );
+            drop.position.set(0, 2.02, 0.2);
+            scene.add(drop);
+            fallingDrops.push({ mesh: drop, vy: 0 });
+        }
+
+        function animateLoop() {
+            requestAnimationFrame(animateLoop);
+            if (!renderer || !scene || !camera) return;
+            const dt = Math.min(clock.getDelta(), 0.05);
+
+            if (activeCameraAnim && camera && controls) {
+                activeCameraAnim.elapsed += dt;
+                const t = Math.min(1, activeCameraAnim.elapsed / activeCameraAnim.duration);
+                const ease = t * t * (3 - 2 * t);
+                camera.position.lerpVectors(activeCameraAnim.startPos, activeCameraAnim.endPos, ease);
+                controls.target.lerpVectors(activeCameraAnim.startTarget, activeCameraAnim.endTarget, ease);
+                controls.update();
+                if (t >= 1) activeCameraAnim = null;
+            }
+
+            if (activeBottleMoveAnim) {
+                activeBottleMoveAnim.elapsed += dt;
+                const t = Math.min(1, activeBottleMoveAnim.elapsed / activeBottleMoveAnim.duration);
+                const ease = t * t * (3 - 2 * t);
+                activeBottleMoveAnim.group.position.lerpVectors(activeBottleMoveAnim.startPos, activeBottleMoveAnim.endPos, ease);
+                activeBottleMoveAnim.group.position.y += Math.sin(t * Math.PI) * 0.65;
+                if (t >= 1) {
+                    activeBottleMoveAnim.group.position.y = 0;
+                    const done = activeBottleMoveAnim.onComplete;
+                    activeBottleMoveAnim = null;
+                    if (done) done();
+                }
+            }
+
+            if (activePourAnim) {
+                activePourAnim.elapsed += dt;
+                const t = Math.min(1, activePourAnim.elapsed / activePourAnim.duration);
+                if (t < 0.4) {
+                    const u = t / 0.4;
+                    activePourAnim.group.position.lerpVectors(activePourAnim.startPos, activePourAnim.pourPos, u);
+                    activePourAnim.group.rotation.z = u * 0.45;
+                } else if (t < 0.72) {
+                    const u = (t - 0.4) / 0.32;
+                    const tilt = 0.45 + Math.sin(u * Math.PI) * 1.25;
+                    activePourAnim.group.position.copy(activePourAnim.pourPos);
+                    // Compensation pour que l'ouverture du col reste centrée au-dessus de l'axe x=0
+                    activePourAnim.group.position.x = Math.sin(tilt) * 0.84;
+                    activePourAnim.group.rotation.z = tilt;
+                    if (!activePourAnim.applied && u >= 0.5) activePourAnim.applied = true;
+                } else {
+                    const u = (t - 0.72) / 0.28;
+                    activePourAnim.group.position.lerpVectors(activePourAnim.pourPos, activePourAnim.endPos, u);
+                    activePourAnim.group.rotation.z = (1 - u) * 0.45;
+                }
+                if (t >= 1) {
+                    activePourAnim.group.position.copy(activePourAnim.endPos);
+                    activePourAnim.group.position.y = 0;
+                    activePourAnim.group.rotation.set(0, 0, 0);
+                    const done = activePourAnim.onComplete;
+                    activePourAnim = null;
+                    if (done) done();
+                }
+            }
+
+            if (activePipetteAnim && sceneRefs.pipetteGroup) {
+                activePipetteAnim.elapsed += dt;
+                const t = Math.min(1, activePipetteAnim.elapsed / activePipetteAnim.duration);
+                const pip = sceneRefs.pipetteGroup;
+                const bottleAspPos = activePipetteAnim.bottlePos || new THREE.Vector3(-1.85, 1.45, 0.72);
+                const erlenPourPos = new THREE.Vector3(0.05, 2.52, 0.2);
+                const fillScale = Math.max(0.25, Math.min(1.0, simState.vTitrand / 25.0));
+
+                if (t < 0.22) {
+                    const u = t / 0.22;
+                    pip.position.lerpVectors(sceneRefs.pipetteHomePos, bottleAspPos, u);
+                    pip.rotation.set(0, 0.25 * (1 - u), (Math.PI / 2) * (1 - u));
+                } else if (t < 0.48) {
+                    const u = (t - 0.22) / 0.26;
+                    pip.position.copy(bottleAspPos);
+                    pip.position.y -= Math.sin(u * Math.PI) * 0.32;
+                    if (sceneRefs.pipetteLiquid) {
+                        sceneRefs.pipetteLiquid.visible = true;
+                        sceneRefs.pipetteLiquid.scale.y = Math.max(0.01, u * fillScale);
+                    }
+                    if (sceneRefs.pipetteBulb) {
+                        const squeeze = 1 - Math.sin(u * Math.PI) * 0.32;
+                        sceneRefs.pipetteBulb.scale.set(squeeze, 1.35 * squeeze, squeeze);
+                    }
+                } else if (t < 0.68) {
+                    const u = (t - 0.48) / 0.20;
+                    pip.position.lerpVectors(bottleAspPos, erlenPourPos, u);
+                    pip.position.y += Math.sin(u * Math.PI) * 0.45;
+                } else if (t < 0.85) {
+                    const u = (t - 0.68) / 0.17;
+                    pip.position.copy(erlenPourPos);
+                    if (sceneRefs.pipetteLiquid) {
+                        sceneRefs.pipetteLiquid.scale.y = Math.max(0.001, (1 - u) * fillScale);
+                        if (u > 0.92) sceneRefs.pipetteLiquid.visible = false;
+                    }
+                } else {
+                    const u = (t - 0.85) / 0.15;
+                    pip.position.lerpVectors(erlenPourPos, sceneRefs.pipetteHomePos, u);
+                    pip.rotation.set(0, 0.25 * u, (Math.PI / 2) * u);
+                }
+
+                if (t >= 1) {
+                    pip.position.copy(sceneRefs.pipetteHomePos);
+                    pip.rotation.copy(sceneRefs.pipetteHomeRot);
+                    if (sceneRefs.pipetteLiquid) sceneRefs.pipetteLiquid.visible = false;
+                    const done = activePipetteAnim.onComplete;
+                    activePipetteAnim = null;
+                    if (done) done();
+                }
+            }
+
+            if (simState.stirrerOn && sceneRefs.stirBar) {
+                sceneRefs.stirBar.rotation.y += dt * (2.5 + simState.stirSpeed * 2.2);
+            }
+
+            if (isReadyToTitrate() && simState.vAdded < simState.maxBurette) {
+                if (simState.valveMode === 'drop') {
+                    dropTimer += dt;
+                    if (dropTimer >= 0.45) {
+                        dropTimer = 0;
+                        spawnFallingDrop();
+                        addTitrantVolume(0.05);
+                    }
+                } else if (simState.valveMode === 'stream') {
+                    addTitrantVolume(dt * 1.35);
+                }
+            }
+
+            for (let i = fallingDrops.length - 1; i >= 0; i--) {
+                const d = fallingDrops[i];
+                d.vy += 9.8 * dt; d.mesh.position.y -= d.vy * dt;
+                if (d.mesh.position.y <= 0.72) {
+                    scene.remove(d.mesh); fallingDrops.splice(i, 1);
+                }
+            }
+
+            if (controls) controls.update();
+            renderer.render(scene, camera);
+        }
+
+        function getErlenInnerRadius(y) {
+            // Profil intérieur (légèrement plus petit que la paroi externe)
+            if (y <= 0.05) return 0.44 + (y / 0.05) * 0.045;
+            if (y <= 0.16) return 0.485;
+            if (y <= 0.96) return 0.485 - ((y - 0.16) / 0.80) * 0.305;
+            if (y <= 1.06) return 0.18 - ((y - 0.96) / 0.10) * 0.015;
+            return 0.165;
+        }
+
+        function updateErlenLiquidGeometry(fillHeight) {
+            if (!sceneRefs.erlenLiquid) return;
+            const h = Math.max(0.05, Math.min(0.92, fillHeight));
+            const pts = [new THREE.Vector2(0.0, 0.0)];
+            const steps = 12;
+            for (let i = 0; i <= steps; i++) {
+                const y = (i / steps) * h;
+                pts.push(new THREE.Vector2(getErlenInnerRadius(y), y));
+            }
+            pts.push(new THREE.Vector2(0.0, h));
+            const newGeo = new THREE.LatheGeometry(pts, 40);
+            if (sceneRefs.erlenLiquid.geometry) sceneRefs.erlenLiquid.geometry.dispose();
+            sceneRefs.erlenLiquid.geometry = newGeo;
+        }
+
+        function updateErlenLiquidVisuals() {
+            if (!sceneRefs.erlenLiquid) return;
+            if (!simState.isErlenFilled && !simState.isH2SO4Added) {
+                sceneRefs.erlenLiquid.visible = false;
+                return;
+            }
+            sceneRefs.erlenLiquid.visible = true;
+            const vTotalAdded = simState.vBuretteCumul + simState.vAdded;
+            const totalMl = (simState.isErlenFilled ? simState.vTitrand : 0) + (simState.isH2SO4Added ? 5.0 : 0) + vTotalAdded;
+            const fillHeight = Math.max(0.12, Math.min(0.90, (totalMl / 80.0) * 0.85));
+            updateErlenLiquidGeometry(fillHeight);
+
+            if (!simState.isErlenFilled && simState.isH2SO4Added) {
+                sceneRefs.erlenLiquid.material.color.setHex(0xdbeafe);
+                sceneRefs.erlenLiquid.material.opacity = 0.38;
+                return;
+            }
+            const col = computeErlenColor(vTotalAdded);
+            sceneRefs.erlenLiquid.material.color.setHex(col.hex);
+            sceneRefs.erlenLiquid.material.opacity = col.opacity;
+        }
+
+        function updateTheoryPanel() {
+            const vEq = computeVeq();
+            const vEqStr = `${vEq.toFixed(2).replace('.', ',')} mL`;
+            const isFe = simState.titrand === 'feso4';
+
+            const veqBadge = document.getElementById('veq-badge');
+            if (veqBadge) veqBadge.textContent = `V_eq = ${vEqStr}`;
+
+            const sub = document.getElementById('theory-subtitle');
+            const ox = document.getElementById('theory-oxidation');
+            const red = document.getElementById('theory-reduction');
+            const overall = document.getElementById('theory-overall');
+            const eqRel = document.getElementById('theory-eq-relation');
+            const veqForm = document.getElementById('theory-veq-formula');
+            const veqVal = document.getElementById('theory-veq-value');
+
+            if (red) red.textContent = isFe
+                ? 'MnO₄⁻ + 8 H⁺ + 5 e⁻ ⇌ Mn²⁺ + 4 H₂O'
+                : 'MnO₄⁻ + 8 H⁺ + 5 e⁻ ⇌ Mn²⁺ + 4 H₂O  (×2)';
+
+            if (isFe) {
+                if (sub) sub.textContent = 'Dosage manganimétrique de FeSO₄ par KMnO₄';
+                if (ox) ox.textContent = 'Fe²⁺ ⇌ Fe³⁺ + e⁻  (×5)';
+                if (overall) overall.textContent = 'MnO₄⁻ + 5 Fe²⁺ + 8 H⁺ → Mn²⁺ + 5 Fe³⁺ + 4 H₂O';
+                if (eqRel) eqRel.textContent = 'n(Fe²⁺) / 5 = n(MnO₄⁻) ⇒ C_red · V_red = 5 · C_ox · V_eq';
+                if (veqForm) veqForm.textContent = 'V_eq = (C_red · V_red) / (5 · C_ox)';
+            } else {
+                if (sub) sub.textContent = 'Dosage manganimétrique de H₂O₂ par KMnO₄';
+                if (ox) ox.textContent = 'H₂O₂ ⇌ O₂ + 2 H⁺ + 2 e⁻  (×5)';
+                if (overall) overall.textContent = '2 MnO₄⁻ + 5 H₂O₂ + 6 H⁺ → 2 Mn²⁺ + 5 O₂ + 8 H₂O';
+                if (eqRel) eqRel.textContent = 'n(H₂O₂) / 5 = n(MnO₄⁻) / 2 ⇒ 2 · C_red · V_red = 5 · C_ox · V_eq';
+                if (veqForm) veqForm.textContent = 'V_eq = (2 · C_red · V_red) / (5 · C_ox)';
+            }
+            if (veqVal) veqVal.textContent = vEqStr;
+        }
+
+        function updateAllDisplays() {
+            const remRatio = Math.max(0.01, (simState.maxBurette - simState.vAdded) / simState.maxBurette);
+            if (sceneRefs.buretteLiquid) {
+                if (!simState.isBuretteFilled) {
+                    sceneRefs.buretteLiquid.visible = false;
+                    sceneRefs.buretteLiquid.scale.y = 0.001;
+                } else {
+                    sceneRefs.buretteLiquid.visible = true;
+                    sceneRefs.buretteLiquid.scale.y = remRatio;
+                }
+            }
+            const vTot = simState.vBuretteCumul + simState.vAdded;
+            document.getElementById('vol-burette-badge').textContent = simState.isBuretteFilled
+                ? (simState.vBuretteCumul > 0
+                    ? `V = ${vTot.toFixed(2).replace('.', ',')} mL (${simState.vAdded.toFixed(2).replace('.', ',')}/25)`
+                    : `V = ${simState.vAdded.toFixed(2).replace('.', ',')} mL`)
+                : 'Burette vide';
+
+            const fillBtnSpan = document.querySelector('#btn-fill-burette span');
+            if (fillBtnSpan) {
+                if (simState.isBuretteFilled && simState.vAdded >= simState.maxBurette && vTot < computeVeq()) {
+                    fillBtnSpan.textContent = `Remplir la burette une ${simState.buretteRefills + 2}ᵉ fois (KMnO₄)`;
+                } else {
+                    fillBtnSpan.textContent = 'Remplir la burette avec KMnO₄';
+                }
+            }
+
+            const dot = document.getElementById('h2so4-status-dot');
+            const h2BtnTxt = document.getElementById('btn-add-h2so4-text');
+            if (dot && h2BtnTxt) {
+                if (simState.isH2SO4Added) {
+                    dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+                    h2BtnTxt.textContent = 'H₂SO₄ ajouté (milieu acide prêt)';
+                } else {
+                    dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+                    h2BtnTxt.textContent = 'Ajouter 5 mL de H₂SO₄ (2 mol·L⁻¹)';
+                }
+            }
+
+            const noticeEl = document.getElementById('erlen-empty-notice');
+            const noticeTxt = document.getElementById('erlen-empty-notice-text');
+            const controlsBox = document.getElementById('burette-controls-box');
+
+            if (isReadyToTitrate()) {
+                controlsBox.classList.remove('opacity-50', 'pointer-events-none');
+                if (!simState.stirrerOn) {
+                    noticeEl.classList.remove('hidden');
+                    noticeTxt.textContent = 'N’oubliez pas de faire fonctionner l’agitateur magnétique avant de commencer le dosage.';
+                } else {
+                    noticeEl.classList.add('hidden');
+                }
+            } else {
+                noticeEl.classList.remove('hidden');
+                controlsBox.classList.add('opacity-50', 'pointer-events-none');
+                const missing = [];
+                if (!simState.isErlenFilled) missing.push('prélever la solution titrée');
+                if (!simState.isH2SO4Added) missing.push('ajouter H₂SO₄');
+                if (!simState.isBuretteFilled) missing.push('remplir la burette avec KMnO₄');
+                if (!simState.stirrerOn) missing.push('activer l’agitateur magnétique');
+                noticeTxt.textContent = 'Avant de doser, il faut : ' + missing.join(', ') + '.';
+            }
+
+            updateErlenLiquidVisuals();
+
+            const btnStir = document.getElementById('btn-toggle-stirrer');
+            if (btnStir) {
+                btnStir.textContent = simState.stirrerOn ? 'ON' : 'OFF';
+                btnStir.className = simState.stirrerOn
+                    ? 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-purple-600 text-white transition cursor-pointer'
+                    : 'px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-400 text-white transition cursor-pointer';
+            }
+            if (sceneRefs.stirrerLed) {
+                sceneRefs.stirrerLed.material.color.setHex(simState.stirrerOn ? 0xa855f7 : 0xef4444);
+            }
+
+            const badgeEl = document.getElementById('badge-reaction-type');
+            if (badgeEl) {
+                badgeEl.textContent = simState.titrand === 'feso4' ? 'MnO₄⁻ / Fe²⁺' : 'MnO₄⁻ / H₂O₂';
+            }
+
+            updateTheoryPanel();
+        }
+
+        function pourTitrandIntoErlenmeyer() {
+            if (activePipetteAnim || activeBottleMoveAnim || activePourAnim) return;
+            const entry = bottlesMap[simState.titrand];
+
+            const executePipetteStep = () => {
+                const currentEntry = bottlesMap[simState.titrand];
+                const bottlePos = currentEntry
+                    ? new THREE.Vector3(currentEntry.group.position.x, 1.45, currentEntry.group.position.z)
+                    : new THREE.Vector3(-1.85, 1.45, 0.72);
+                if (sceneRefs.pipetteLiquid) {
+                    sceneRefs.pipetteLiquid.material.color.setHex(SPECIES_DATA[simState.titrand].bottleColor);
+                }
+                activePipetteAnim = {
+                    elapsed: 0, duration: 2.35, bottlePos,
+                    onComplete: () => {
+                        simState.isErlenFilled = true;
+                        simState.vAdded = 0.0;
+                        updateAllDisplays();
+                        const nextTip = simState.isH2SO4Added ? '' : ' Ajoutez maintenant H₂SO₄ pour commencer le dosage.';
+                        showToast(`${simState.vTitrand.toFixed(1).replace('.', ',')} mL de ${SPECIES_DATA[simState.titrand].name} versés dans l’erlenmeyer.${nextTip}`, 'info');
+                    }
+                };
+            };
+
+            if (!entry || !entry.onBench) {
+                moveBottleToBench(simState.titrand, new THREE.Vector3(-1.85, 0.0, 0.72), executePipetteStep);
+            } else {
+                executePipetteStep();
+            }
+        }
+
+        function addTitrantVolume(dv) {
+            if (!isReadyToTitrate()) {
+                if (!simState.isH2SO4Added) {
+                    showToast('Impossible de doser : ajoutez d’abord H₂SO₄ !', 'warning');
+                }
+                return;
+            }
+            simState.vAdded = Math.min(simState.maxBurette, +(simState.vAdded + dv).toFixed(3));
+            if (simState.vAdded >= simState.maxBurette) {
+                setValveMode('closed');
+                const vEq = computeVeq();
+                const vTotal = simState.vBuretteCumul + simState.vAdded;
+                if (vTotal < vEq) {
+                    showToast(`Burette vide (25,0 mL) et V_eq (${vEq.toFixed(2).replace('.', ',')} mL) non atteint ! Cliquez sur KMnO₄ pour remplir la burette une 2ᵉ fois.`, 'warning');
+                } else {
+                    showToast('Burette vide (25,0 mL).', 'warning');
+                }
+            }
+            updateAllDisplays();
+        }
+
+        function setValveMode(mode) {
+            if (mode !== 'closed' && !isReadyToTitrate()) {
+                showToast('Ajoutez d’abord la solution titrée, H₂SO₄ et remplissez la burette avec KMnO₄ !', 'warning');
+                return;
+            }
+            simState.valveMode = mode;
+            if (sceneRefs.buretteStopcock) {
+                sceneRefs.buretteStopcock.rotation.z = mode === 'closed' ? 0 : (mode === 'drop' ? 0.55 : Math.PI / 2);
+            }
+            if (sceneRefs.buretteStream) {
+                sceneRefs.buretteStream.visible = (mode === 'stream' && isReadyToTitrate() && simState.vAdded < simState.maxBurette);
+            }
+
+            const btnClosed = document.getElementById('btn-valve-closed');
+            const btnDrop = document.getElementById('btn-valve-drop');
+            const btnStream = document.getElementById('btn-valve-stream');
+            const activeCls = 'valve-btn py-2 px-2 rounded-xl text-xs font-semibold border transition cursor-pointer bg-purple-800 text-white border-purple-800';
+            const idleCls = 'valve-btn py-2 px-2 rounded-xl text-xs font-semibold border transition cursor-pointer bg-white text-slate-700 border-slate-200 hover:bg-purple-50';
+            if (btnClosed) btnClosed.className = mode === 'closed' ? activeCls : idleCls;
+            if (btnDrop) btnDrop.className = mode === 'drop' ? activeCls : idleCls;
+            if (btnStream) btnStream.className = mode === 'stream' ? activeCls : idleCls;
+        }
+
+        function resetExperiment(notify = true) {
+            setValveMode('closed');
+            returnAllBottlesToShelf();
+            simState.isErlenFilled = false;
+            simState.isH2SO4Added = false;
+            simState.isBuretteFilled = false;
+            simState.vAdded = 0.0;
+            simState.vBuretteCumul = 0.0;
+            simState.buretteRefills = 0;
+            updateAllDisplays();
+            if (notify) showToast('Laboratoire réinitialisé.', 'info');
+        }
+
+        // =========================================================================
+        // INTERACTIONS 3D & GLISSER-DÉPOSER DES FLACONS SUR LA PAILLASSE
+        // =========================================================================
+        const raycaster = new THREE.Raycaster();
+        const pointerNDC = new THREE.Vector2();
+        const benchDragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+        const dragIntersectPoint = new THREE.Vector3();
+        const dragOffset = new THREE.Vector3();
+        let draggedBottleEntry = null;
+        let dragStartClient = { x: 0, y: 0 };
+        let hasDraggedBottle = false;
+        let valveHoldTimer = null, valveHoldingStream = false;
+
+        function setup3DInteractions() {
+            const container = document.getElementById('canvas-container');
+            const tooltip = document.getElementById('scene-tooltip');
+            const ttTitle = document.getElementById('scene-tooltip-title');
+            const ttSub = document.getElementById('scene-tooltip-sub');
+
+            function updatePointer(e) {
+                const rect = container.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+                pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+                return { clientX, clientY };
+            }
+
+            container.addEventListener('pointermove', (e) => {
+                if (!camera || !renderer) return;
+                const { clientX, clientY } = updatePointer(e);
+                raycaster.setFromCamera(pointerNDC, camera);
+
+                if (draggedBottleEntry) {
+                    const distMoved = Math.hypot(clientX - dragStartClient.x, clientY - dragStartClient.y);
+                    if (distMoved > 5) {
+                        hasDraggedBottle = true;
+                        tooltip.classList.add('hidden');
+                    }
+                    if (hasDraggedBottle && raycaster.ray.intersectPlane(benchDragPlane, dragIntersectPoint)) {
+                        const nx = Math.max(-4.8, Math.min(4.8, dragIntersectPoint.x + dragOffset.x));
+                        const nz = Math.max(-1.45, Math.min(2.35, dragIntersectPoint.z + dragOffset.z));
+                        draggedBottleEntry.group.position.set(nx, 0, nz);
+                        container.style.cursor = 'grabbing';
+                    }
+                    return;
+                }
+
+                const hits = raycaster.intersectObjects(clickableObjects, false);
+                if (hits.length > 0 && hits[0].object.userData && hits[0].object.userData.title) {
+                    const data = hits[0].object.userData;
+                    const bEntry = data.bottleId ? bottlesMap[data.bottleId] : null;
+                    container.style.cursor = (bEntry && bEntry.onBench) ? 'grab' : 'pointer';
+                    ttTitle.textContent = data.title;
+                    ttSub.textContent = (bEntry && bEntry.onBench)
+                        ? 'Glisser-déposer pour déplacer le flacon sur la paillasse'
+                        : (data.sub || '');
+                    tooltip.style.left = `${Math.min(window.innerWidth - 260, clientX + 14)}px`;
+                    tooltip.style.top = `${Math.max(12, clientY - 36)}px`;
+                    tooltip.classList.remove('hidden');
+                } else {
+                    container.style.cursor = 'grab';
+                    tooltip.classList.add('hidden');
+                }
+            });
+
+            container.addEventListener('pointerdown', (e) => {
+                if (!camera) return;
+                const { clientX, clientY } = updatePointer(e);
+                raycaster.setFromCamera(pointerNDC, camera);
+                const hits = raycaster.intersectObjects(clickableObjects, false);
+                if (hits.length === 0) return;
+
+                const data = hits[0].object.userData;
+                if (!data) return;
+
+                if (data.action === 'valve_press') {
+                    if (!simState.isBuretteFilled) {
+                        showToast('Remplissez d’abord la burette avec KMnO₄ !', 'warning'); return;
+                    }
+                    if (!simState.isErlenFilled) {
+                        showToast('Versez d’abord la solution à doser dans l’erlenmeyer !', 'warning'); return;
+                    }
+                    if (!simState.isH2SO4Added) {
+                        showToast('Ajoutez d’abord H₂SO₄ pour acidifier le milieu avant de doser !', 'warning'); return;
+                    }
+                    if (controls) controls.enabled = false;
+                    valveHoldingStream = false;
+                    valveHoldTimer = setTimeout(() => {
+                        valveHoldingStream = true; setValveMode('stream');
+                    }, 240);
+                } else if (data.action === 'toggle_stirrer') {
+                    simState.stirrerOn = !simState.stirrerOn; updateAllDisplays();
+                } else if (data.action === 'use_pipette') {
+                    pourTitrandIntoErlenmeyer();
+                } else if (data.action === 'click_bottle') {
+                    const entry = bottlesMap[data.bottleId];
+                    if (entry && entry.onBench && raycaster.ray.intersectPlane(benchDragPlane, dragIntersectPoint)) {
+                        draggedBottleEntry = entry;
+                        dragStartClient = { x: clientX, y: clientY };
+                        hasDraggedBottle = false;
+                        dragOffset.subVectors(entry.group.position, dragIntersectPoint);
+                        if (controls) controls.enabled = false;
+                        return;
+                    }
+
+                    if (data.bottleId === 'kmno4') {
+                        fillBuretteFromKMnO4();
+                    } else if (data.bottleId === 'feso4' || data.bottleId === 'h2o2') {
+                        simState.titrand = data.bottleId;
+                        document.getElementById('select-titrand').value = data.bottleId;
+                        document.getElementById('btn-pour-titrand-text').textContent = `Prélever ${simState.vTitrand.toFixed(1).replace('.', ',')} mL de ${SPECIES_DATA[simState.titrand].shortLabel} à la pipette`;
+                        resetExperiment(false);
+                        moveBottleToBench(data.bottleId, new THREE.Vector3(-1.85, 0.0, 0.72), () => {
+                            showToast(`Flacon de ${SPECIES_DATA[data.bottleId].shortLabel} posé sur la paillasse.`, 'info');
+                        });
+                    } else if (data.bottleId === 'h2so4') {
+                        addH2SO4ToErlenmeyer();
+                    }
+                }
+            });
+
+            window.addEventListener('pointerup', () => {
+                if (controls) controls.enabled = true;
+                if (draggedBottleEntry) {
+                    const entry = draggedBottleEntry;
+                    draggedBottleEntry = null;
+                    if (!hasDraggedBottle && entry.item) {
+                        if (entry.item.id === 'h2so4' && !simState.isH2SO4Added) {
+                            addH2SO4ToErlenmeyer();
+                        } else if (entry.item.id === 'kmno4' && simState.isBuretteFilled && simState.vAdded >= simState.maxBurette) {
+                            fillBuretteFromKMnO4();
+                        }
+                    }
+                    hasDraggedBottle = false;
+                }
+                if (valveHoldTimer) {
+                    clearTimeout(valveHoldTimer); valveHoldTimer = null;
+                    if (valveHoldingStream) {
+                        setValveMode('closed'); valveHoldingStream = false;
+                    } else if (isReadyToTitrate() && simState.vAdded < simState.maxBurette) {
+                        spawnFallingDrop(); addTitrantVolume(0.05);
+                    }
+                }
+            });
+        }
+
+        function showToast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const toast = document.createElement('div');
+            const bg = type === 'warning' ? 'bg-amber-900/95 border-amber-500 text-amber-100' : 'bg-slate-900/95 border-purple-500/60 text-white';
+            toast.className = `${bg} border px-4 py-2 rounded-xl shadow-xl text-xs font-medium backdrop-blur-md transition-opacity duration-300`;
+            toast.textContent = msg;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function bindUIEvents() {
+            const btnParams = document.getElementById('btn-toggle-params');
+            const panelParams = document.getElementById('left-controls');
+            btnParams.addEventListener('click', () => {
+                const isHidden = panelParams.classList.toggle('hidden');
+                btnParams.setAttribute('aria-expanded', String(!isHidden));
+            });
+            document.getElementById('btn-close-params').addEventListener('click', () => {
+                panelParams.classList.add('hidden'); btnParams.setAttribute('aria-expanded', 'false');
+            });
+
+            const btnTheory = document.getElementById('btn-toggle-theory');
+            const panelTheory = document.getElementById('theory-panel');
+            btnTheory.addEventListener('click', () => {
+                const isHidden = panelTheory.classList.toggle('hidden');
+                btnTheory.setAttribute('aria-expanded', String(!isHidden));
+                if (!isHidden) updateTheoryPanel();
+            });
+            document.getElementById('btn-close-theory').addEventListener('click', () => {
+                panelTheory.classList.add('hidden'); btnTheory.setAttribute('aria-expanded', 'false');
+            });
+
+            document.getElementById('select-titrand').addEventListener('change', (e) => {
+                simState.titrand = e.target.value;
+                document.getElementById('btn-pour-titrand-text').textContent = `Prélever ${simState.vTitrand.toFixed(1).replace('.', ',')} mL de ${SPECIES_DATA[simState.titrand].shortLabel} à la pipette`;
+                resetExperiment(false);
+            });
+
+            document.getElementById('input-c-titrand').addEventListener('input', (e) => {
+                const v = parseFloat(e.target.value);
+                if (!isNaN(v) && v > 0) {
+                    simState.cTitrand = Math.max(0.001, Math.min(2.0, v));
+                    updateAllDisplays();
+                }
+            });
+
+            document.getElementById('select-v-titrand').addEventListener('change', (e) => {
+                simState.vTitrand = parseFloat(e.target.value);
+                document.getElementById('btn-pour-titrand-text').textContent = `Prélever ${simState.vTitrand.toFixed(1).replace('.', ',')} mL de ${SPECIES_DATA[simState.titrand].shortLabel} à la pipette`;
+                updateAllDisplays();
+            });
+
+            document.getElementById('input-c-titrant').addEventListener('input', (e) => {
+                const v = parseFloat(e.target.value);
+                if (!isNaN(v) && v > 0) {
+                    simState.cTitrant = Math.max(0.001, Math.min(2.0, v));
+                    updateAllDisplays();
+                }
+            });
+
+            document.getElementById('btn-pour-titrand').addEventListener('click', () => pourTitrandIntoErlenmeyer());
+            document.getElementById('btn-add-h2so4').addEventListener('click', () => addH2SO4ToErlenmeyer());
+            document.getElementById('btn-fill-burette').addEventListener('click', () => fillBuretteFromKMnO4());
+
+            document.getElementById('btn-valve-closed').addEventListener('click', () => setValveMode('closed'));
+            document.getElementById('btn-valve-drop').addEventListener('click', () => setValveMode('drop'));
+            document.getElementById('btn-valve-stream').addEventListener('click', () => setValveMode('stream'));
+            document.getElementById('btn-add-drop').addEventListener('click', () => {
+                if (!isReadyToTitrate()) return;
+                spawnFallingDrop(); addTitrantVolume(0.05);
+            });
+            document.getElementById('btn-add-1ml').addEventListener('click', () => addTitrantVolume(1.0));
+
+            document.getElementById('btn-toggle-stirrer').addEventListener('click', () => {
+                simState.stirrerOn = !simState.stirrerOn; updateAllDisplays();
+            });
+            document.getElementById('slider-stir-speed').addEventListener('input', (e) => {
+                simState.stirSpeed = parseInt(e.target.value, 10);
+            });
+
+            document.getElementById('btn-cam-overview').addEventListener('click', () => focusCameraPreset('overview'));
+            document.getElementById('btn-cam-bottles').addEventListener('click', () => focusCameraPreset('bottles'));
+            document.getElementById('btn-cam-erlen').addEventListener('click', () => focusCameraPreset('erlen'));
+            document.getElementById('btn-reset-exp').addEventListener('click', () => resetExperiment(true));
+        }
+
+        window.onload = function () {
+            bindUIEvents();
+            init3DScene();
+            animateLoop();
+        };
+    </script>
+</body>
+</html>
