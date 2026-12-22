@@ -1163,9 +1163,9 @@
             chassisGeo.rotateY(-Math.PI / 2);
 
             const chassisMat = new THREE.MeshStandardMaterial({
-                color: 0x111827,
-                roughness: 0.36,
-                metalness: 0.22
+                color: 0xd8dce0,
+                roughness: 0.55,
+                metalness: 0.04
             });
             const chassisMesh = new THREE.Mesh(chassisGeo, chassisMat);
             chassisMesh.position.y = 0.34;
@@ -1226,6 +1226,29 @@
                 bezelGroup.add(kMesh);
             });
 
+            // Sérigraphies (touches, marque) et vitre de protection de l'écran
+            const addLabel = (txt, w, h, x, y, z) => {
+                const c = document.createElement('canvas');
+                c.width = 256; c.height = Math.round(256 * h / w);
+                const g = c.getContext('2d');
+                g.fillStyle = '#e2e8f0';
+                g.font = `bold ${Math.round(c.height * 0.72)}px Inter, sans-serif`;
+                g.textAlign = 'center'; g.textBaseline = 'middle';
+                g.fillText(txt, 128, c.height / 2, 250);
+                const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+                    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
+                m.position.set(x, y, z);
+                bezelGroup.add(m);
+            };
+            [['CAL', -0.34, -0.24], ['MODE', -0.08, -0.24], ['MEM', -0.34, -0.35], ['°C', -0.08, -0.35]]
+                .forEach(([t, x, y]) => addLabel(t, 0.18, 0.065, x, y, 0.067));
+            addLabel('pH-mètre  PH 210', 0.5, 0.042, -0.22, 0.41, 0.043);
+            addLabel('ON / OFF', 0.18, 0.04, 0.36, -0.40, 0.043);
+            const lens = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.50),
+                new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.07, roughness: 0.02, depthWrite: false }));
+            lens.position.set(0, 0.11, 0.06);
+            bezelGroup.add(lens);
+
             // Touche ronde / principale ON-OFF cliquable à droite
             const phBtn = new THREE.Mesh(
                 new THREE.CylinderGeometry(0.072, 0.076, 0.045, 24),
@@ -1259,32 +1282,98 @@
                 group.add(foot);
             });
 
-            // Sonde pH immergée dans le bécher (à x = -0.24 dans le bécher)
-            const probeHolder = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.032, 0.032, 1.05, 16),
-                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 })
-            );
-            probeHolder.position.set(-0.24, 1.05, 0.2);
-            scene.add(probeHolder);
+            // Électrode de verre combinée, immergée dans le bécher
+            const mat = (color, roughness = 0.35, metalness = 0.1) =>
+                new THREE.MeshStandardMaterial({ color, roughness, metalness });
+            const glass = (color, opacity) => new THREE.MeshPhysicalMaterial({
+                color, transparent: true, opacity, roughness: 0.03, clearcoat: 1, depthWrite: false });
+            const black = mat(0x15181d, 0.45);
+            const steel = mat(0xb8c0c8, 0.28, 0.85);
+            const probe = new THREE.Group();
+            probe.position.set(-0.24, 0, 0.2);
+            scene.add(probe);
+            const part = (geo, m, y, x = 0, z = 0, parent = probe) => {
+                const mesh = new THREE.Mesh(geo, m);
+                mesh.position.set(x, y, z);
+                mesh.castShadow = !m.transparent;
+                parent.add(mesh);
+                return mesh;
+            };
+            const cyl = (rt, rb, h, n = 32) => new THREE.CylinderGeometry(rt, rb, h, n);
 
-            const probeBulb = new THREE.Mesh(
-                new THREE.SphereGeometry(0.042, 16, 16),
-                new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75, roughness: 0.1 })
-            );
-            probeBulb.position.set(-0.24, 0.52, 0.2);
-            scene.add(probeBulb);
+            // Membrane sensible (bulbe), tige en verre, référence Ag/AgCl et diaphragme
+            const bulb = part(new THREE.SphereGeometry(0.046, 32, 24), glass(0xcfefff, 0.5), 0.535);
+            bulb.scale.y = 1.2;
+            bulb.renderOrder = 2;
+            part(cyl(0.036, 0.036, 0.82), glass(0xe8f6ff, 0.3), 0.975).renderOrder = 2;
+            part(cyl(0.014, 0.014, 0.74, 12), glass(0xffffff, 0.35), 0.93);
+            part(cyl(0.004, 0.004, 0.82, 8), steel, 0.98);
+            part(cyl(0.007, 0.007, 0.16, 8), mat(0x8a7f70, 0.5, 0.6), 0.64);
+            part(new THREE.SphereGeometry(0.009, 8, 8), mat(0xffffff, 0.9), 0.66, 0, 0.035);
 
-            // Câble souple reliant l'arrière du pupitre à la sonde
+            // Cage de protection du bulbe
+            const guard = mat(0x23272e, 0.5);
+            for (let i = 0; i < 4; i++) {
+                const t = i * Math.PI / 2 + Math.PI / 4;
+                part(cyl(0.007, 0.007, 0.17, 8), guard, 0.545, 0.057 * Math.cos(t), 0.057 * Math.sin(t));
+            }
+            part(new THREE.TorusGeometry(0.057, 0.008, 8, 32), guard, 0.462).rotation.x = Math.PI / 2;
+            part(cyl(0.064, 0.064, 0.05), guard, 0.65).material.side = THREE.DoubleSide;
+
+            // Corps, étiquette, tête de vissage crantée et passe-câble
+            part(cyl(0.056, 0.056, 0.58), black, 1.66);
+            const lc = document.createElement('canvas');
+            lc.width = 512; lc.height = 256;
+            const lg = lc.getContext('2d');
+            lg.fillStyle = '#f1f5f9'; lg.fillRect(0, 0, 512, 256);
+            lg.fillStyle = '#0369a1'; lg.fillRect(0, 0, 512, 34);
+            lg.translate(256, 145); lg.rotate(-Math.PI / 2);
+            lg.fillStyle = '#0f172a'; lg.textAlign = 'center';
+            lg.font = 'bold 66px Inter, sans-serif';
+            lg.fillText('pH 0–14', 0, 22);
+            const labelTex = new THREE.CanvasTexture(lc);
+            const label = part(cyl(0.058, 0.058, 0.34),
+                new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.5 }), 1.62);
+            label.rotation.y = Math.PI;
+            part(cyl(0.066, 0.066, 0.12), mat(0x0369a1, 0.4), 2.01);
+            for (let i = 0; i < 20; i++) {
+                const t = i * Math.PI / 10;
+                part(cyl(0.005, 0.005, 0.11, 6), mat(0x075985, 0.5), 2.01, 0.066 * Math.cos(t), 0.066 * Math.sin(t));
+            }
+            part(cyl(0.022, 0.048, 0.14), black, 2.14);
+
+            // Porte-électrode : socle lesté, tige inox, noix, bras et pince
+            const holder = new THREE.Group();
+            scene.add(holder);
+            part(cyl(0.19, 0.21, 0.09), mat(0x2b3038, 0.5, 0.5), 0.045, 1.02, -0.2, holder);
+            part(cyl(0.028, 0.028, 1.95, 20), steel, 1.05, 1.02, -0.2, holder);
+            part(new THREE.BoxGeometry(0.11, 0.13, 0.11), black, 1.82, 1.02, -0.2, holder);
+            part(cyl(0.04, 0.04, 0.06, 16), steel, 1.82, 1.1, -0.2, holder).rotation.z = Math.PI / 2;
+            const from = new THREE.Vector3(1.02, 1.82, -0.2), to = new THREE.Vector3(-0.17, 1.82, 0.178);
+            const dir = to.clone().sub(from);
+            const arm = part(cyl(0.02, 0.02, dir.length(), 12), steel, 0, 0, 0, holder);
+            arm.position.copy(from).addScaledVector(dir, 0.5);
+            arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+            part(new THREE.TorusGeometry(0.068, 0.016, 12, 32), black, 1.82).rotation.x = Math.PI / 2;
+
+            // Connecteur BNC à l'arrière du boîtier et câble souple
+            const bnc = new THREE.Group();
+            bnc.position.set(-0.3, 0.45, -0.7);
+            bnc.rotation.x = Math.PI / 2;
+            group.add(bnc);
+            part(cyl(0.075, 0.075, 0.09, 24), steel, 0, 0, 0, bnc);
+            part(cyl(0.085, 0.085, 0.025, 12), steel, 0.02, 0, 0, bnc);
+            part(cyl(0.028, 0.05, 0.13, 16), black, -0.1, 0, 0, bnc);
+            group.updateMatrixWorld(true);
             const curve = new THREE.CatmullRomCurve3([
-                new THREE.Vector3(1.72, 0.58, -0.28),
-                new THREE.Vector3(0.95, 1.72, 0.05),
-                new THREE.Vector3(-0.24, 1.58, 0.2)
+                new THREE.Vector3(-0.24, 2.19, 0.2),
+                new THREE.Vector3(-0.19, 2.48, 0.16),
+                new THREE.Vector3(0.4, 2.4, -0.3),
+                new THREE.Vector3(1.3, 1.3, -0.75),
+                group.localToWorld(new THREE.Vector3(-0.3, 0.45, -1.05)),
+                group.localToWorld(new THREE.Vector3(-0.3, 0.45, -0.85))
             ]);
-            const cableMesh = new THREE.Mesh(
-                new THREE.TubeGeometry(curve, 24, 0.018, 8, false),
-                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 })
-            );
-            scene.add(cableMesh);
+            part(new THREE.TubeGeometry(curve, 96, 0.019, 10, false), mat(0x1b1f26, 0.65), 0, 0, 0, scene);
 
             scene.add(group);
         }
@@ -1755,67 +1844,40 @@
             const tex = sceneRefs.phScreenTex;
             if (!ctx || !tex) return;
 
-            const w = 512, h = 300;
-            // Écran LCD moderne à fort contraste (éteint : gris-bleu sombre, allumé : fond noir profond avec chiffres bleu ciel)
-            ctx.fillStyle = simState.phMeterOn ? '#050b14' : '#1e293b';
+            // Écran LCD rétroéclairé à chiffres 7 segments
+            const w = 512, h = 300, on = simState.phMeterOn;
+            const ink = '#14241c';
+            ctx.fillStyle = on ? '#bfd8c4' : '#6f7d74';
             ctx.fillRect(0, 0, w, h);
 
-            ctx.strokeStyle = simState.phMeterOn ? '#0ea5e9' : '#334155';
-            ctx.lineWidth = 6;
-            ctx.strokeRect(4, 4, w - 8, h - 8);
+            const SEG = { '0':'abcdef', '1':'bc', '2':'abged', '3':'abgcd', '4':'fgbc', '5':'afgcd',
+                          '6':'afgedc', '7':'abc', '8':'abcdefg', '9':'abfgcd', '-':'g' };
+            const R = { a:[10,0,56,14], b:[64,10,14,58], c:[64,80,14,58], d:[10,134,56,14],
+                        e:[0,80,14,58], f:[0,10,14,58], g:[10,67,56,14] };
+            const digit = (ch, x) => Object.keys(R).forEach(k => {
+                const lit = on && (SEG[ch] || '').includes(k);
+                ctx.fillStyle = lit ? ink : 'rgba(20,36,28,0.07)';
+                const [rx, ry, rw, rh] = R[k];
+                ctx.fillRect(x + rx, 78 + ry, rw, rh);
+            });
+            const ready = simState.isBeakerFilled && simState.currentPH !== null;
+            const val = ready ? simState.currentPH.toFixed(2).padStart(5, ' ') : '--.--';
+            [val[0], val[1], val[3], val[4]].forEach((ch, i) => digit(ch, [42, 134, 260, 352][i]));
+            ctx.fillStyle = on ? ink : 'rgba(20,36,28,0.07)';
+            ctx.fillRect(230, 210, 16, 16);
 
-            if (!simState.phMeterOn) {
-                ctx.fillStyle = '#475569';
-                ctx.font = 'bold 92px JetBrains Mono, monospace';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText('OFF', w / 2, h / 2);
-                tex.needsUpdate = true;
-                return;
+            if (on) {
+                ctx.textBaseline = 'alphabetic';
+                ctx.font = 'bold 24px Inter, sans-serif';
+                ctx.textAlign = 'left';
+                ctx.fillText('MESURE', 24, 42);
+                ctx.fillText(ready ? 'STABLE' : '', 24, 278);
+                ctx.textAlign = 'right';
+                ctx.fillText('ATC  25,0 °C', w - 24, 42);
+                ctx.font = 'bold 40px Inter, sans-serif';
+                ctx.fillText('pH', w - 24, 224);
+                ctx.fillRect(24, 54, w - 48, 3);
             }
-
-            // Barre d'état supérieure
-            ctx.fillStyle = '#0ea5e9';
-            ctx.fillRect(22, 22, 68, 32);
-            ctx.fillStyle = '#050b14';
-            ctx.font = 'bold 22px Inter, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('pH', 56, 38);
-
-            ctx.fillStyle = '#7dd3fc';
-            ctx.font = 'bold 22px JetBrains Mono, monospace';
-            ctx.textAlign = 'right';
-            ctx.fillText('ATC • 25.0°C', w - 24, 38);
-
-            // Valeur principale pH en très grand format
-            ctx.fillStyle = '#e0f2fe';
-            ctx.font = 'bold 128px JetBrains Mono, monospace';
-            ctx.textAlign = 'right';
-            ctx.textBaseline = 'middle';
-            const valStr = (!simState.isBeakerFilled || simState.currentPH === null)
-                ? '--.--'
-                : simState.currentPH.toFixed(2).replace('.', ',');
-            ctx.fillText(valStr, w - 42, 162);
-
-            // Barre d'échelle 0 - 14 en bas
-            const barX = 28, barY = 252, barW = w - 56, barH = 18;
-            ctx.fillStyle = '#1e293b';
-            ctx.fillRect(barX, barY, barW, barH);
-            if (simState.isBeakerFilled && simState.currentPH !== null) {
-                const ratio = Math.max(0, Math.min(1, simState.currentPH / 14));
-                ctx.fillStyle = '#38bdf8';
-                ctx.fillRect(barX, barY, barW * ratio, barH);
-            }
-            ctx.fillStyle = '#94a3b8';
-            ctx.font = 'bold 18px JetBrains Mono, monospace';
-            ctx.textAlign = 'left';
-            ctx.fillText('0', barX, barY - 12);
-            ctx.textAlign = 'center';
-            ctx.fillText('7', barX + barW / 2, barY - 12);
-            ctx.textAlign = 'right';
-            ctx.fillText('14', barX + barW, barY - 12);
-
             tex.needsUpdate = true;
         }
 
