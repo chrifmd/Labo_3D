@@ -1,0 +1,1705 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cuve à Ondes 3D - Laboratoire Virtuel (Terminale)</title>
+    <!-- Tailwind CSS pour une interface moderne et responsive -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Police Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls pour Three.js r128 -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #0f172a;
+            color: #e2e8f0;
+            user-select: none;
+        }
+        .font-mono-sci {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Personnalisation des curseurs */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 15px;
+            width: 15px;
+            border-radius: 50%;
+            background: #38bdf8;
+            cursor: pointer;
+            margin-top: -5px;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+            transition: transform 0.1s;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 5px;
+            cursor: pointer;
+            background: #334155;
+            border-radius: 3px;
+        }
+        /* Flèches haut/bas visibles et compactes pour les champs numériques */
+        .num-field {
+            background: transparent;
+            border: none;
+            outline: none;
+            text-align: right;
+            width: 3.6rem;
+            color: inherit;
+            font: inherit;
+        }
+        .num-field::-webkit-inner-spin-button,
+        .num-field::-webkit-outer-spin-button {
+            opacity: 1;
+            height: 18px;
+            cursor: pointer;
+            margin-left: 3px;
+        }
+        /* Barre de défilement discrète pour le panneau */
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 4px;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+        /* Indicateur de flash stroboscopique subtil */
+        .strobe-active-badge {
+            animation: pulse-strobe 1.2s infinite;
+        }
+        @keyframes pulse-strobe {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <!-- Conteneur 3D principal -->
+    <div id="canvas-container"></div>
+
+    <!-- Barre d'en-tête discrète -->
+    <header class="fixed top-3 left-3 z-20 pointer-events-none">
+        <div class="pointer-events-auto bg-slate-900/80 backdrop-blur-md border border-slate-700/60 rounded-xl px-4 py-2.5 shadow-xl flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-400">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/>
+                    <circle cx="12" cy="12" r="9" stroke-opacity="0.3"/>
+                </svg>
+            </div>
+            <div>
+                <h1 class="text-sm font-bold text-slate-100 leading-tight">Cuve à Ondes 3D</h1>
+                <p class="text-[11px] text-slate-400">Ondes progressives circulaires • Niveau Terminale</p>
+            </div>
+        </div>
+    </header>
+
+    <!-- Bouton pour ouvrir/fermer le panneau de contrôle sur la droite -->
+    <button id="toggle-panel-btn" class="fixed top-3 right-3 z-30 bg-slate-900/85 hover:bg-slate-800 backdrop-blur-md border border-slate-600/60 text-slate-100 rounded-xl px-3.5 py-2 text-xs font-medium shadow-lg flex items-center gap-2 transition">
+        <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/>
+        </svg>
+        <span id="toggle-panel-text">Masquer contrôles</span>
+    </button>
+
+    <!-- Panneau latéral de contrôle (compact & repliable) -->
+    <aside id="control-panel" class="fixed top-14 right-3 bottom-10 w-80 max-w-[92vw] z-20 bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-2xl shadow-2xl flex flex-col overflow-hidden transition-transform duration-300">
+        <div class="p-4 space-y-4 overflow-y-auto custom-scroll flex-1">
+
+            <!-- Bouton principal ON/OFF du vibreur -->
+            <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-700/60">
+                <div>
+                    <div class="text-xs font-semibold text-slate-200 uppercase tracking-wider">Vibreur (Source S)</div>
+                    <div id="vibrator-status" class="text-[11px] text-amber-400 font-medium mt-0.5">En attente (OFF)</div>
+                </div>
+                <button id="btn-power" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-900/40 transition flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-white"></span>
+                    <span id="btn-power-label">Démarrer</span>
+                </button>
+            </div>
+
+            <!-- Sélecteur de type de source (Pointe S / Réglette) -->
+            <div class="space-y-1.5 pb-3 border-b border-slate-700/60">
+                <div class="text-[11px] font-semibold text-slate-300 uppercase tracking-wider">Type d'excitateur</div>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button id="btn-src-point" class="py-1.5 px-2 rounded-xl text-xs font-semibold bg-sky-600 text-white border border-sky-400/60 shadow transition">
+                        Pointe (circulaire)
+                    </button>
+                    <button id="btn-src-bar" class="py-1.5 px-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600/60 transition">
+                        Réglette (rectiligne)
+                    </button>
+                </div>
+            </div>
+
+            <!-- Paramètres de l'onde -->
+            <div class="space-y-3">
+                <div class="flex justify-between items-center">
+                    <label for="val-N" class="text-xs font-medium text-slate-300">Fréquence <span class="text-sky-400 font-bold">N</span></label>
+                    <div class="font-mono-sci text-xs font-semibold text-sky-300 bg-sky-950/60 border border-sky-700/50 px-1.5 py-0.5 rounded flex items-center gap-1">
+                        <input type="number" id="val-N" class="num-field" min="1" max="50" step="0.1" value="15.0">
+                        <span>Hz</span>
+                    </div>
+                </div>
+                <input type="range" id="slider-N" min="1" max="50" step="0.5" value="15">
+
+                <div class="flex justify-between items-center pt-1">
+                    <label for="val-a" class="text-xs font-medium text-slate-300">Amplitude <span class="text-sky-400 font-bold">a</span></label>
+                    <div class="font-mono-sci text-xs font-semibold text-slate-200 bg-slate-800 border border-slate-700/60 px-1.5 py-0.5 rounded flex items-center gap-1">
+                        <input type="number" id="val-a" class="num-field" min="0.5" max="6.0" step="0.1" value="3.0">
+                        <span>mm</span>
+                    </div>
+                </div>
+                <input type="range" id="slider-a" min="0.5" max="6.0" step="0.1" value="3.0">
+
+                <div class="flex justify-between items-center pt-1">
+                    <label for="val-v" class="text-xs font-medium text-slate-300">Célérité <span class="text-sky-400 font-bold">v</span> (profondeur)</label>
+                    <div class="font-mono-sci text-xs font-semibold text-emerald-300 bg-emerald-950/60 border border-emerald-700/50 px-1.5 py-0.5 rounded flex items-center gap-1">
+                        <input type="number" id="val-v" class="num-field" min="10" max="60" step="0.5" value="30.0">
+                        <span>cm/s</span>
+                    </div>
+                </div>
+                <input type="range" id="slider-v" min="10" max="60" step="1" value="30">
+
+                <!-- Affichage calculé de la longueur d'onde lambda -->
+                <div class="bg-slate-800/80 border border-slate-700/80 rounded-xl p-2.5 flex items-center justify-between">
+                    <span class="text-xs text-slate-300">Longueur d'onde <strong class="text-amber-300">λ = v / N</strong></span>
+                    <span id="val-lambda" class="font-mono-sci text-sm font-bold text-amber-300">2.00 cm</span>
+                </div>
+            </div>
+
+            <!-- Stroboscope virtuel -->
+            <div class="pt-3 border-t border-slate-700/60 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-semibold text-slate-200 uppercase tracking-wider">Stroboscope</span>
+                        <span id="strobe-badge" class="hidden text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 px-1.5 py-0.5 rounded strobe-active-badge">ACTIF</span>
+                    </div>
+                    <button id="btn-strobe" class="px-3 py-1 rounded-lg text-[11px] font-semibold bg-slate-700 hover:bg-slate-600 text-slate-200 transition">OFF</button>
+                </div>
+
+                <div id="strobe-controls" class="space-y-2 opacity-60 pointer-events-none transition-opacity">
+                    <div class="flex justify-between items-center">
+                        <label for="val-Ne" class="text-xs text-slate-300">Fréquence éclairs <span class="text-amber-300 font-bold">Nₑ</span></label>
+                        <div class="font-mono-sci text-xs font-semibold text-amber-300 bg-amber-950/50 border border-amber-700/40 px-1.5 py-0.5 rounded flex items-center gap-1">
+                            <input type="number" id="val-Ne" class="num-field" min="1" max="50" step="0.1" value="15.0">
+                            <span>Hz</span>
+                        </div>
+                    </div>
+                    <input type="range" id="slider-Ne" min="1" max="50" step="0.1" value="15.0">
+                    <div id="strobe-state-text" class="text-[11px] text-slate-400 italic text-center bg-slate-800/60 py-1 rounded-lg">
+                        Activez pour observer l'immobilité ou le ralenti.
+                    </div>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <button id="btn-strobe-sync" class="text-[10px] py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600/60 rounded text-slate-200 transition">Nₑ = N</button>
+                        <button id="btn-strobe-direct" class="text-[10px] py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600/60 rounded text-slate-200 transition">Direct (N-0.5)</button>
+                        <button id="btn-strobe-retro" class="text-[10px] py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600/60 rounded text-slate-200 transition">Rétro (N+0.5)</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Outils de mesure et vues -->
+            <div class="pt-3 border-t border-slate-700/60 space-y-2">
+                <div class="text-xs font-semibold text-slate-200 uppercase tracking-wider mb-1">Outils & Vues</div>
+                <label class="flex items-center justify-between bg-slate-800/60 hover:bg-slate-800 px-3 py-2 rounded-xl cursor-pointer transition border border-slate-700/50">
+                    <span class="text-xs text-slate-200 flex items-center gap-2">
+                        <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8h16M4 16h16M8 8v3m4-3v4m4-4v3"/>
+                        </svg>
+                        Règle graduée virtuelle (cm)
+                    </span>
+                    <input type="checkbox" id="chk-ruler" class="w-4 h-4 accent-sky-500 rounded">
+                </label>
+
+                <label class="flex items-center justify-between bg-slate-800/60 hover:bg-slate-800 px-3 py-2 rounded-xl cursor-pointer transition border border-slate-700/50">
+                    <span class="text-xs text-slate-200 flex items-center gap-2">
+                        <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12c2.5-5 5-5 7.5 0s5 5 7.5 0"/>
+                        </svg>
+                        Coupe transversale 2D y(x, t)
+                    </span>
+                    <input type="checkbox" id="chk-cross-section" class="w-4 h-4 accent-sky-500 rounded">
+                </label>
+
+                <label class="flex items-center justify-between bg-slate-800/60 hover:bg-slate-800 px-3 py-2 rounded-xl cursor-pointer transition border border-slate-700/50">
+                    <span class="text-xs text-slate-200 flex items-center gap-2">
+                        <svg class="w-4 h-4 text-amber-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v18M5 8l7 4 7-4M5 16l7-4 7 4"/>
+                        </svg>
+                        Faisceaux optiques (trajet 45°)
+                    </span>
+                    <input type="checkbox" id="chk-beams" checked class="w-4 h-4 accent-amber-500 rounded">
+                </label>
+
+                <label class="flex items-center justify-between bg-slate-800/60 hover:bg-slate-800 px-3 py-2 rounded-xl cursor-pointer transition border border-slate-700/50">
+                    <span class="text-xs text-slate-200 flex items-center gap-2">
+                        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <rect x="4" y="4" width="16" height="16" rx="2"/>
+                        </svg>
+                        Écran avant translucide
+                    </span>
+                    <input type="checkbox" id="chk-screen-trans" checked class="w-4 h-4 accent-emerald-500 rounded">
+                </label>
+
+                <label class="flex items-center justify-between bg-slate-800/60 hover:bg-slate-800 px-3 py-2 rounded-xl cursor-pointer transition border border-slate-700/50">
+                    <span class="text-xs text-slate-200 flex items-center gap-2">
+                        <svg class="w-4 h-4 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 18h16M12 6v4m0 4v4"/>
+                        </svg>
+                        Fente de diffraction (largeur a)
+                    </span>
+                    <input type="checkbox" id="chk-slit" class="w-4 h-4 accent-rose-500 rounded">
+                </label>
+
+                <div id="slit-controls" class="hidden bg-slate-800/50 border border-slate-700/60 rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex justify-between items-center">
+                        <label for="val-slit-width" class="text-[11px] text-slate-300">Ouverture <span class="text-rose-400 font-bold">a</span></label>
+                        <div class="font-mono-sci text-[11px] font-semibold text-rose-300 bg-rose-950/60 border border-rose-700/50 px-1.5 py-0.5 rounded flex items-center gap-1">
+                            <input type="number" id="val-slit-width" class="num-field" min="0.5" max="8.0" step="0.1" value="2.0">
+                            <span>cm</span>
+                        </div>
+                    </div>
+                    <input type="range" id="slider-slit-width" min="0.5" max="8.0" step="0.1" value="2.0">
+                    <!-- Indicateur pédagogique de la condition de diffraction -->
+                    <div id="slit-condition" class="text-[10px] text-slate-400 italic text-center">
+                        Diffraction marquée si a ≤ λ (sin θ = λ / a)
+                    </div>
+                </div>
+
+                <!-- Outil : Obstacle plan pour la réflexion -->
+                <label class="flex items-center justify-between bg-slate-800/60 hover:bg-slate-800 px-3 py-2 rounded-xl cursor-pointer transition border border-slate-700/50">
+                    <span class="text-xs text-slate-200 flex items-center gap-2">
+                        <svg class="w-4 h-4 text-purple-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 18L20 6"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 10l4 2-2 4"/>
+                        </svg>
+                        Obstacle plan (réflexion)
+                    </span>
+                    <input type="checkbox" id="chk-obstacle" class="w-4 h-4 accent-purple-500 rounded">
+                </label>
+
+                <div id="obstacle-controls" class="hidden bg-slate-800/50 border border-slate-700/60 rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex justify-between items-center">
+                        <label for="val-obstacle-angle" class="text-[11px] text-slate-300">Inclinaison <span class="text-purple-400 font-bold">θ</span></label>
+                        <div class="font-mono-sci text-[11px] font-semibold text-purple-300 bg-purple-950/60 border border-purple-700/50 px-1.5 py-0.5 rounded flex items-center gap-1">
+                            <input type="number" id="val-obstacle-angle" class="num-field" min="0" max="60" step="1" value="30">
+                            <span>°</span>
+                        </div>
+                    </div>
+                    <input type="range" id="slider-obstacle-angle" min="0" max="60" step="1" value="30">
+                    <div class="text-[10px] text-slate-400 italic text-center">
+                        Loi de réflexion : angle d'incidence = angle réfléchi
+                    </div>
+                </div>
+
+                <!-- Outil : Plaque trapézoïdale pour la réfraction -->
+                <label class="flex items-center justify-between bg-slate-800/60 hover:bg-slate-800 px-3 py-2 rounded-xl cursor-pointer transition border border-slate-700/50">
+                    <span class="text-xs text-slate-200 flex items-center gap-2">
+                        <svg class="w-4 h-4 text-teal-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <polygon points="4,18 20,18 16,6 8,6"/>
+                        </svg>
+                        Plaque trapézoïdale (réfraction)
+                    </span>
+                    <input type="checkbox" id="chk-plate" class="w-4 h-4 accent-teal-500 rounded">
+                </label>
+
+                <div id="plate-controls" class="hidden bg-slate-800/50 border border-slate-700/60 rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex justify-between items-center">
+                        <label class="text-[11px] text-slate-300">Type de plaque (angle i₁)</label>
+                    </div>
+                    <select id="select-plate-type" class="w-full bg-slate-900 border border-slate-600/70 rounded-lg px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-teal-400">
+                        <option value="0">Plaque 1 : interface verticale (i₁ ≈ 0°)</option>
+                        <option value="1" selected>Plaque 2 : trapèze moyen (i₁ ≈ 17°)</option>
+                        <option value="2">Plaque 3 : trapèze incliné (i₁ ≈ 32°)</option>
+                        <option value="3">Plaque 4 : trapèze fort (i₁ ≈ 44°)</option>
+                    </select>
+                    <div class="flex justify-between items-center pt-1">
+                        <label for="val-plate-index" class="text-[11px] text-slate-300">Indice <span class="text-teal-400 font-bold">n = v₁ / v₂</span></label>
+                        <div class="font-mono-sci text-[11px] font-semibold text-teal-300 bg-teal-950/60 border border-teal-700/50 px-1.5 py-0.5 rounded flex items-center gap-1">
+                            <input type="number" id="val-plate-index" class="num-field" min="1.1" max="2.5" step="0.01" value="1.60">
+                        </div>
+                    </div>
+                    <input type="range" id="slider-plate-index" min="1.1" max="2.5" step="0.05" value="1.6">
+                    <div class="text-[10px] text-slate-400 italic text-center">
+                        Réduction locale de la profondeur : λ₂ = λ₁ / n
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-1.5 pt-1">
+                    <button id="btn-reset-cam" class="py-1.5 px-2 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-slate-200 transition">
+                        Vue 3/4
+                    </button>
+                    <button id="btn-front-cam" class="py-1.5 px-2 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-slate-200 transition">
+                        Face écran
+                    </button>
+                    <button id="btn-top-cam" class="py-1.5 px-2 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-slate-200 transition">
+                        Dessus eau
+                    </button>
+                    <button id="btn-side-cam" class="py-1.5 px-2 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-slate-700 border border-slate-600/60 text-slate-200 transition">
+                        Profil miroir 45°
+                    </button>
+                </div>
+            </div>
+
+            <!-- Panneau Résumé théorique (masqué / replié par défaut) -->
+            <div class="pt-3 border-t border-slate-700/60">
+                <button id="btn-toggle-theory" class="w-full flex items-center justify-between bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/60 rounded-xl px-3 py-2 text-xs font-semibold text-sky-300 transition">
+                    <span>Résumé théorique</span>
+                    <svg id="theory-chevron" class="w-4 h-4 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/>
+                    </svg>
+                </button>
+                <div id="theory-content" class="hidden mt-2 bg-slate-950/70 border border-slate-700/60 rounded-xl p-3 space-y-2 text-[11px] text-slate-300">
+                    <div>
+                        <span class="text-slate-400">Relation fondamentale :</span>
+                        <div class="font-mono-sci text-amber-300 font-semibold mt-0.5">λ = v / N</div>
+                    </div>
+                    <div>
+                        <span class="text-slate-400">Équation de la source S :</span>
+                        <div class="font-mono-sci text-sky-300 font-semibold mt-0.5">y<sub>S</sub>(t) = a · sin(2π · N · t)</div>
+                    </div>
+                    <div>
+                        <span class="text-slate-400">Équation d'un point M à la distance r :</span>
+                        <div class="font-mono-sci text-emerald-300 font-semibold mt-0.5">y<sub>M</sub>(t) = a · sin(2π · N · t - 2π · r / λ)</div>
+                    </div>
+                    <p class="text-[10px] text-slate-400 leading-relaxed pt-1 border-t border-slate-800">
+                        Les points vibrant en phase avec S sont situés à une distance <strong class="text-slate-200">r = k · λ</strong> (k ∈ ℕ*).
+                        En éclairage stroboscopique, l'onde paraît immobile si <strong class="text-slate-200">Nₑ = N / k</strong>.
+                    </p>
+                </div>
+            </div>
+
+        </div>
+    </aside>
+
+    <!-- Fenêtre en encart : Coupe transversale 2D y(x, t) -->
+    <div id="cross-section-panel" class="hidden fixed bottom-10 left-3 z-20 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl shadow-2xl p-3 w-[430px] max-w-[94vw]">
+        <div class="flex items-center justify-between mb-2">
+            <div class="text-xs font-semibold text-slate-200 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+                Coupe transversale 2D : profil y(x, t)
+            </div>
+            <div id="cs-coords" class="font-mono-sci text-[11px] text-amber-300 bg-slate-950/70 px-2 py-0.5 rounded border border-slate-700/60">
+                x = 0.00 cm | y = 0.00 mm
+            </div>
+        </div>
+        <canvas id="cross-section-canvas" class="w-full h-40 rounded-lg bg-slate-950 border border-slate-700/60 cursor-crosshair block"></canvas>
+    </div>
+
+    <!-- Pied de page discret avec signature -->
+    <footer class="fixed bottom-2 left-3 right-3 z-10 pointer-events-none flex justify-between items-center text-[10px] text-slate-400/80">
+        <span class="bg-slate-900/60 backdrop-blur px-2.5 py-1 rounded-md border border-slate-700/40 pointer-events-auto">
+            Souris : Clic gauche (tourner) • Molette (zoom) • Clic droit (déplacer)
+        </span>
+        <span class="bg-slate-900/60 backdrop-blur px-2.5 py-1 rounded-md border border-slate-700/40 pointer-events-auto font-medium text-slate-300">
+            © simphysique.tn - chrif.md@gmail.com
+        </span>
+    </footer>
+
+    <script>
+        /**
+         * ======================================================================
+         * SIMULATION 3D INTERACTIVE : CUVE À ONDES (RIPPLE TANK)
+         * Notation scientifique stricte : N (Hz), v (cm/s), λ (cm), sin(...)
+         * ======================================================================
+         */
+
+        // --- ÉTAT PHYSIQUE & PARAMÈTRES ---
+        const state = {
+            isRunning: false,       // Vibreur initialement éteint (OFF)
+            sourceType: 'point',    // 'point' (pointe centrale) ou 'bar' (réglette bord gauche)
+            N: 15.0,                // Fréquence du vibreur en Hz
+            a: 3.0,                 // Amplitude en mm
+            v: 30.0,                // Célérité en cm/s
+            slitEnabled: false,     // Fente de diffraction activée/désactivée
+            slitWidth: 2.0,         // Largeur de l'ouverture a en cm
+            obstacleEnabled: false, // Obstacle plan de réflexion
+            obstacleAngle: 30,      // Angle d'inclinaison de l'obstacle en degrés
+            plateEnabled: false,    // Plaque trapézoïdale de réfraction
+            plateType: 1,           // 0: verticale, 1: moyen, 2: incliné, 3: fort
+            plateIndex: 1.6,        // Indice relatif n = v1 / v2 = λ1 / λ2
+            strobeOn: false,        // Stroboscope virtuel ON/OFF
+            Ne: 15.0,               // Fréquence des éclairs en Hz
+            simTime: 0,             // Temps physique cumulé de la simulation
+            displayTime: 0,         // Temps affiché (figé/ralenti par le stroboscope)
+            showRuler: false,       // Règle graduée virtuelle
+            showCrossSection: false,// Coupe transversale 2D
+            showBeams: true,        // Faisceaux optiques (trajet 45°)
+            screenTranslucent: true // Écran avant translucide
+        };
+
+        // --- DIMENSIONS GÉOMÉTRIQUES (1 unité Three.js = 1 cm) ---
+        const TANK_W = 16;          // Largeur X (cm)
+        const TANK_D = 12;          // Profondeur Z (cm)
+        const BASE_Y = 0;           // Sol / socle
+        const WATER_Y = 10.5;       // Hauteur surélevée du plateau d'eau pour le miroir à 45°
+        const WATER_SEG_X = 96;     // Résolution maillage eau X
+        const WATER_SEG_Z = 72;     // Résolution maillage eau Z
+        const BAR_X = -TANK_W / 2 + 0.8; // Position X de la réglette au bord gauche
+        const SLIT_X = -1.5;        // Position X de la barrière de diffraction
+
+        // --- VARIABLES THREE.JS ---
+        let scene, camera, renderer, controls;
+        let waterGeometry, waterMesh, originalWaterPos;
+        let screenCanvas, screenCtx, screenTexture, frontScreenMesh;
+        let pointSourceGroup, barSourceGroup, vibratorTip, vibratorArm, vibratorClamp, vibratorRod, vibratorBar;
+        let slitGroup, slitWallTop, slitWallBottom;
+        let obstacleMesh, plateMesh;
+        let rulerGroup, beamsGroup;
+        let refOverlayGroup, refrOverlayGroup;
+        let lampGroup; // Groupe de la lampe pour la masquer en vue de dessus
+        const OBSTACLE_LENGTH = 9.6; // Obstacle plus long pour bien étudier la réflexion
+        let clock = new THREE.Clock();
+
+        // --- INITIALISATION SCÈNE 3D ---
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0b1220);
+            scene.fog = new THREE.Fog(0x0b1220, 45, 95);
+
+            camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 200);
+            camera.position.set(14, 15, 22);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.target.set(0, 6.2, 0);
+            controls.maxPolarAngle = Math.PI / 2 + 0.15;
+            controls.minDistance = 8;
+            controls.maxDistance = 60;
+
+            // Éclairage de laboratoire
+            const ambient = new THREE.AmbientLight(0xdbeafe, 0.85);
+            scene.add(ambient);
+
+            const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x0c4a6e, 0.55);
+            scene.add(hemiLight);
+
+            const lampLight = new THREE.DirectionalLight(0xffffff, 0.75);
+            lampLight.position.set(0, 26, 4);
+            scene.add(lampLight);
+
+            // Construction de la cuve et des éléments
+            buildLabEnvironment();
+            buildRippleTank();
+            buildWaterSurface();
+            buildSources();
+            buildSlit();
+            buildObstacleAndPlate();
+            buildMirrorAndScreen();
+            buildOpticalBeams();
+            buildVirtualRuler();
+
+            setupUIEvents();
+            updateLambdaDisplay();
+            updateStrobeText();
+
+            window.addEventListener('resize', onWindowResize);
+            animate();
+        }
+
+        // --- DÉCOR DU LABORATOIRE (PAILLASSE & MURS) ---
+        function buildLabEnvironment() {
+            const labGroup = new THREE.Group();
+
+            // Plateau de la paillasse (résine / grès de laboratoire)
+            const benchTopMat = new THREE.MeshStandardMaterial({
+                color: 0x334155,
+                roughness: 0.72,
+                metalness: 0.1
+            });
+            const benchTop = new THREE.Mesh(new THREE.BoxGeometry(58, 0.8, 34), benchTopMat);
+            benchTop.position.set(0, BASE_Y - 0.4, 2);
+            labGroup.add(benchTop);
+
+            // Chants avant et latéraux clairs pour souligner la paillasse
+            const trimMat = new THREE.MeshStandardMaterial({
+                color: 0x64748b,
+                roughness: 0.5,
+                metalness: 0.25
+            });
+            const benchTrim = new THREE.Mesh(new THREE.BoxGeometry(58.2, 0.22, 0.35), trimMat);
+            benchTrim.position.set(0, BASE_Y - 0.1, 19.05);
+            labGroup.add(benchTrim);
+
+            // Meuble sous-paillasse discret
+            const cabinetMat = new THREE.MeshStandardMaterial({
+                color: 0x1e293b,
+                roughness: 0.85,
+                metalness: 0.05
+            });
+            const cabinet = new THREE.Mesh(new THREE.BoxGeometry(54, 14, 30), cabinetMat);
+            cabinet.position.set(0, BASE_Y - 7.8, 2);
+            labGroup.add(cabinet);
+
+            // Sol du laboratoire
+            const floorMat = new THREE.MeshStandardMaterial({
+                color: 0x0f172a,
+                roughness: 0.9,
+                metalness: 0.05
+            });
+            const floor = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = BASE_Y - 14.8;
+            labGroup.add(floor);
+
+            // Murs du laboratoire (fond et côtés)
+            const wallMat = new THREE.MeshStandardMaterial({
+                color: 0x1e293b,
+                roughness: 0.95,
+                metalness: 0.0,
+                side: THREE.DoubleSide
+            });
+            const backWall = new THREE.Mesh(new THREE.PlaneGeometry(120, 60), wallMat);
+            backWall.position.set(0, BASE_Y + 18, -22);
+            labGroup.add(backWall);
+
+            // Plinthe / bande décorative sur le mur du fond
+            const baseboard = new THREE.Mesh(
+                new THREE.BoxGeometry(120, 1.4, 0.4),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 })
+            );
+            baseboard.position.set(0, BASE_Y + 0.7, -21.8);
+            labGroup.add(baseboard);
+
+            const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(90, 60), wallMat);
+            leftWall.rotation.y = Math.PI / 2;
+            leftWall.position.set(-48, BASE_Y + 18, 12);
+            labGroup.add(leftWall);
+
+            const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(90, 60), wallMat);
+            rightWall.rotation.y = -Math.PI / 2;
+            rightWall.position.set(48, BASE_Y + 18, 12);
+            labGroup.add(rightWall);
+
+            scene.add(labGroup);
+        }
+
+        // --- STRUCTURE SURÉLEVÉE DE LA CUVE À ONDES ---
+        function buildRippleTank() {
+            const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.35 });
+            const glassMat = new THREE.MeshPhysicalMaterial({
+                color: 0xbae6fd,
+                transparent: true,
+                opacity: 0.16,
+                roughness: 0.1,
+                transmission: 0.5,
+                side: THREE.DoubleSide
+            });
+
+            // 4 pieds robustes maintenant le plateau d'eau surélevé
+            const legGeo = new THREE.BoxGeometry(0.6, WATER_Y, 0.6);
+            const dx = TANK_W / 2 + 0.25;
+            const dz = TANK_D / 2 + 0.25;
+            [[-dx, -dz], [dx, -dz], [-dx, dz], [dx, dz]].forEach(([x, z]) => {
+                const leg = new THREE.Mesh(legGeo, frameMat);
+                leg.position.set(x, WATER_Y / 2, z);
+                scene.add(leg);
+            });
+
+            // Socle inférieur
+            const baseMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(TANK_W + 1.4, 0.4, TANK_D + 1.4),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.4, roughness: 0.6 })
+            );
+            baseMesh.position.y = BASE_Y + 0.2;
+            scene.add(baseMesh);
+
+            // Cadre supérieur du plateau d'eau
+            const rimThick = 0.5;
+            const rimHeight = 1.4;
+            const rimFB = new THREE.BoxGeometry(TANK_W + rimThick * 2, rimHeight, rimThick);
+            const rimLR = new THREE.BoxGeometry(rimThick, rimHeight, TANK_D);
+
+            const rimFront = new THREE.Mesh(rimFB, frameMat);
+            rimFront.position.set(0, WATER_Y + 0.3, TANK_D / 2 + rimThick / 2);
+            const rimBack = rimFront.clone();
+            rimBack.position.z = -TANK_D / 2 - rimThick / 2;
+
+            const rimLeft = new THREE.Mesh(rimLR, frameMat);
+            rimLeft.position.set(-TANK_W / 2 - rimThick / 2, WATER_Y + 0.3, 0);
+            const rimRight = rimLeft.clone();
+            rimRight.position.x = TANK_W / 2 + rimThick / 2;
+
+            scene.add(rimFront, rimBack, rimLeft, rimRight);
+
+            // Fond transparent en verre du plateau d'eau
+            const bottomGlass = new THREE.Mesh(new THREE.PlaneGeometry(TANK_W, TANK_D), glassMat);
+            bottomGlass.rotation.x = -Math.PI / 2;
+            bottomGlass.position.y = WATER_Y - 1.15;
+            scene.add(bottomGlass);
+
+            // Potence de la lampe stroboscopique au-dessus de la cuve (masquée automatiquement en vue de dessus)
+            lampGroup = new THREE.Group();
+            const lampArm = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 10, 12), frameMat);
+            lampArm.position.set(-TANK_W / 2 - 0.3, WATER_Y + 5, 0);
+            lampGroup.add(lampArm);
+
+            const lampTop = new THREE.Mesh(new THREE.BoxGeometry(TANK_W / 2 + 0.5, 0.25, 0.35), frameMat);
+            lampTop.position.set(-TANK_W / 4 - 0.15, WATER_Y + 9.9, 0);
+            lampGroup.add(lampTop);
+
+            const lampHead = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.7, 1.3, 1.1, 20),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.3 })
+            );
+            lampHead.position.set(0, WATER_Y + 9.3, 0);
+            lampGroup.add(lampHead);
+
+            const bulb = new THREE.Mesh(
+                new THREE.SphereGeometry(0.45, 16, 16),
+                new THREE.MeshBasicMaterial({ color: 0xfef3c7 })
+            );
+            bulb.position.set(0, WATER_Y + 8.75, 0);
+            lampGroup.add(bulb);
+            scene.add(lampGroup);
+        }
+
+        // --- SURFACE 3D DÉFORMABLE DE L'EAU ---
+        function buildWaterSurface() {
+            waterGeometry = new THREE.PlaneGeometry(TANK_W - 0.2, TANK_D - 0.2, WATER_SEG_X, WATER_SEG_Z);
+            waterGeometry.rotateX(-Math.PI / 2);
+
+            const posAttr = waterGeometry.attributes.position;
+            originalWaterPos = new Float32Array(posAttr.array.length);
+            originalWaterPos.set(posAttr.array);
+
+            const waterMat = new THREE.MeshStandardMaterial({
+                color: 0x0284c7,
+                emissive: 0x0369a1,
+                emissiveIntensity: 0.14,
+                metalness: 0.05,
+                roughness: 0.25,
+                transparent: true,
+                opacity: 0.84,
+                side: THREE.DoubleSide
+            });
+
+            waterMesh = new THREE.Mesh(waterGeometry, waterMat);
+            waterMesh.position.y = WATER_Y;
+            scene.add(waterMesh);
+        }
+
+        // --- SOURCES VIBRANTES : POINTE S ET RÉGLETTE ---
+        function buildSources() {
+            const metalMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.25 });
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.45 });
+            const tipMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.4 });
+
+            // Pointe S (centrale) reliée à un vibreur fixé sur le bord arrière de la cuve
+            pointSourceGroup = new THREE.Group();
+            vibratorRod = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.9, 12), metalMat);
+            vibratorRod.position.set(0, WATER_Y + 1.15, 0);
+            vibratorTip = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.9, 16), tipMat);
+            vibratorTip.rotation.x = Math.PI;
+            vibratorTip.position.set(0, WATER_Y + 0.35, 0);
+
+            // Collier de serrage solidaire de l'extrémité libre de la lame et de la tige
+            vibratorClamp = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.32, 12), bodyMat);
+            vibratorClamp.position.set(0, WATER_Y + 2.05, 0);
+
+            // Boîtier du vibreur électromagnétique posé sur le rebord arrière
+            const boxZ = -TANK_D / 2 - 0.55;
+            const vibratorBox = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.35, 1.5), bodyMat);
+            vibratorBox.position.set(0, WATER_Y + 1.65, boxZ);
+
+            // Petite collerette / membrane supérieure du vibreur
+            const coilCap = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.25, 16), tipMat);
+            coilCap.position.set(0, WATER_Y + 2.4, boxZ);
+
+            // Support vertical reliant le vibreur au cadre arrière de la cuve
+            const standPost = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.1, 0.35), metalMat);
+            standPost.position.set(0, WATER_Y + 0.55, boxZ);
+
+            // Guide / fente de fixation à l'avant du boîtier pour encastrer la lame flexible
+            const armGuide = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.48, 0.32), metalMat);
+            armGuide.position.set(0, WATER_Y + 2.05, boxZ + 0.72);
+
+            // Lame flexible subdivisée (24 segments en Z) : encastrée à boxZ + 0.72, libre à z = 0
+            const bladeStartZ = boxZ + 0.72;
+            const bladeLen = Math.abs(bladeStartZ);
+            const bladeGeo = new THREE.BoxGeometry(0.26, 0.08, bladeLen, 1, 1, 24);
+            // Décaler l'origine de la géométrie sur l'extrémité encastrée
+            bladeGeo.translate(0, 0, bladeLen / 2);
+            vibratorArm = new THREE.Mesh(bladeGeo, metalMat);
+            vibratorArm.position.set(0, WATER_Y + 2.05, bladeStartZ);
+            vibratorArm.userData.baseY = new Float32Array(bladeGeo.attributes.position.array.length / 3);
+            vibratorArm.userData.bladeLen = bladeLen;
+            for (let i = 0; i < vibratorArm.userData.baseY.length; i++) {
+                vibratorArm.userData.baseY[i] = bladeGeo.attributes.position.getY(i);
+            }
+
+            // Petite vis moletée sur le dessus du guide
+            const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.22, 12), tipMat);
+            knob.position.set(0, WATER_Y + 2.38, boxZ + 0.72);
+
+            pointSourceGroup.add(vibratorRod, vibratorTip, vibratorArm, vibratorClamp, vibratorBox, coilCap, standPost, armGuide, knob);
+            pointSourceGroup.visible = state.sourceType === 'point';
+            scene.add(pointSourceGroup);
+
+            // Réglette vibrante (bord gauche)
+            barSourceGroup = new THREE.Group();
+            vibratorBar = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.5, TANK_D - 0.8), tipMat);
+            vibratorBar.position.set(BAR_X, WATER_Y + 0.25, 0);
+            const barSupport = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.4, 0.2), metalMat);
+            barSupport.position.set(BAR_X, WATER_Y + 1.1, -TANK_D / 2 + 1.5);
+            const barSupport2 = barSupport.clone();
+            barSupport2.position.z = TANK_D / 2 - 1.5;
+            barSourceGroup.add(vibratorBar, barSupport, barSupport2);
+            barSourceGroup.visible = state.sourceType === 'bar';
+            scene.add(barSourceGroup);
+        }
+
+        // --- FENTE DE DIFFRACTION (LARGEUR a RÉGLABLE) ---
+        function buildSlit() {
+            slitGroup = new THREE.Group();
+            const wallMat = new THREE.MeshStandardMaterial({
+                color: 0xf43f5e,
+                roughness: 0.4,
+                metalness: 0.2
+            });
+
+            slitWallTop = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.3, 1), wallMat);
+            slitWallBottom = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.3, 1), wallMat);
+            slitWallTop.position.set(SLIT_X, WATER_Y + 0.15, 0);
+            slitWallBottom.position.set(SLIT_X, WATER_Y + 0.15, 0);
+
+            slitGroup.add(slitWallTop, slitWallBottom);
+            slitGroup.visible = state.slitEnabled;
+            scene.add(slitGroup);
+            updateSlitGeometry();
+        }
+
+        function updateSlitGeometry() {
+            if (!slitWallTop || !slitWallBottom) return;
+            const halfGap = state.slitWidth / 2;
+            const wallLen = Math.max(0.2, (TANK_D - state.slitWidth) / 2);
+
+            slitWallTop.scale.z = wallLen;
+            slitWallTop.position.z = -(halfGap + wallLen / 2);
+
+            slitWallBottom.scale.z = wallLen;
+            slitWallBottom.position.z = halfGap + wallLen / 2;
+
+            // Mise à jour de l'indicateur pédagogique
+            const condEl = document.getElementById('slit-condition');
+            if (condEl) {
+                const lambda = state.v / state.N;
+                if (state.slitWidth <= lambda) {
+                    condEl.textContent = `a (${state.slitWidth.toFixed(1)} cm) ≤ λ (${lambda.toFixed(2)} cm) : diffraction marquée !`;
+                    condEl.className = 'text-[10px] text-emerald-400 font-medium text-center';
+                } else {
+                    condEl.textContent = `a (${state.slitWidth.toFixed(1)} cm) > λ (${lambda.toFixed(2)} cm) : diffraction faible (sin θ = λ / a)`;
+                    condEl.className = 'text-[10px] text-slate-400 italic text-center';
+                }
+            }
+        }
+
+        // Configurations des plaques (décalage X entre le bord haut et le bord bas)
+        const PLATE_PRESETS = [
+            { xTop: -1.0, xBottom: -1.0 }, // i1 ≈ 0°
+            { xTop: -2.8, xBottom: 0.8 },  // i1 ≈ 17°
+            { xTop: -4.7, xBottom: 2.7 },  // i1 ≈ 32°
+            { xTop: -6.7, xBottom: 4.7 }   // i1 ≈ 44°
+        ];
+
+        function getPlateBounds() {
+            return PLATE_PRESETS[state.plateType] || PLATE_PRESETS[1];
+        }
+
+        // --- OBSTACLE PLAN (RÉFLEXION) & PLAQUE TRAPÉZOÏDALE (RÉFRACTION) ---
+        function buildObstacleAndPlate() {
+            // Obstacle plan inclinable placé à droite de la cuve (longueur augmentée)
+            const obsMat = new THREE.MeshStandardMaterial({
+                color: 0xa855f7,
+                roughness: 0.35,
+                metalness: 0.3
+            });
+            obstacleMesh = new THREE.Mesh(new THREE.BoxGeometry(0.35, 1.35, OBSTACLE_LENGTH), obsMat);
+            obstacleMesh.position.set(2.2, WATER_Y + 0.15, 0);
+            obstacleMesh.rotation.y = (state.obstacleAngle * Math.PI) / 180;
+            obstacleMesh.visible = state.obstacleEnabled;
+            scene.add(obstacleMesh);
+
+            rebuildPlateMesh();
+
+            // Groupes d'overlays optiques (normales, rayons, étiquettes d'angles)
+            refOverlayGroup = new THREE.Group();
+            refrOverlayGroup = new THREE.Group();
+            scene.add(refOverlayGroup, refrOverlayGroup);
+        }
+
+        function rebuildPlateMesh() {
+            if (plateMesh) {
+                scene.remove(plateMesh);
+                plateMesh.geometry.dispose();
+                plateMesh.material.dispose();
+            }
+            const halfD = TANK_D / 2 - 0.1;
+            const halfW = TANK_W / 2 - 0.1;
+            const { xTop, xBottom } = getPlateBounds();
+
+            const trapShape = new THREE.Shape();
+            trapShape.moveTo(xTop, -halfD);
+            trapShape.lineTo(halfW, -halfD);
+            trapShape.lineTo(halfW, halfD);
+            trapShape.lineTo(xBottom, halfD);
+            trapShape.closePath();
+
+            const trapGeo = new THREE.ExtrudeGeometry(trapShape, {
+                depth: 0.32,
+                bevelEnabled: false
+            });
+            trapGeo.rotateX(Math.PI / 2);
+
+            const plateMat = new THREE.MeshPhysicalMaterial({
+                color: 0x14b8a6,
+                transparent: true,
+                opacity: 0.42,
+                roughness: 0.15,
+                metalness: 0.1,
+                side: THREE.DoubleSide
+            });
+            plateMesh = new THREE.Mesh(trapGeo, plateMat);
+            // Placée nettement sous le niveau maximal des creux pour éviter toute collision visuelle
+            plateMesh.position.set(0, WATER_Y - 1.05, 0);
+            plateMesh.visible = state.plateEnabled;
+            scene.add(plateMesh);
+        }
+
+        // Vérifie si un point (x, z) se trouve au-dessus de la plaque trapézoïdale pleine hauteur
+        function isInsidePlate(x, z) {
+            if (!state.plateEnabled) return false;
+            const halfD = TANK_D / 2 - 0.1;
+            const halfW = TANK_W / 2 - 0.1;
+            if (z < -halfD || z > halfD || x > halfW) return false;
+            const { xTop, xBottom } = getPlateBounds();
+            const xLeft = xTop + ((z + halfD) / (2 * halfD)) * (xBottom - xTop);
+            return x >= xLeft;
+        }
+
+        // Crée un sprite texte net au-dessus de la surface de l'eau
+        function createLabelSprite(text, color = '#ffffff') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 256;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+            ctx.beginPath();
+            ctx.roundRect(8, 8, 240, 48, 12);
+            ctx.fill();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.fillStyle = color;
+            ctx.font = 'bold 28px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 128, 33);
+
+            const tex = new THREE.CanvasTexture(canvas);
+            const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+            const sprite = new THREE.Sprite(mat);
+            sprite.scale.set(2.8, 0.7, 1);
+            return sprite;
+        }
+
+        function clearGroup(group) {
+            while (group.children.length > 0) {
+                const obj = group.children[0];
+                group.remove(obj);
+                if (obj.geometry) obj.geometry.dispose();
+                if (obj.material) {
+                    if (obj.material.map) obj.material.map.dispose();
+                    obj.material.dispose();
+                }
+            }
+        }
+
+        // Met à jour les normales et les angles d'incidence/réflexion/réfraction en 3D
+        function updateOpticsOverlays() {
+            if (!refOverlayGroup || !refrOverlayGroup) return;
+            clearGroup(refOverlayGroup);
+            clearGroup(refrOverlayGroup);
+
+            const y = WATER_Y + 0.55;
+
+            // --- 1. Overlay Réflexion (obstacle plan) ---
+            if (state.obstacleEnabled) {
+                const obsX = 2.2;
+                const theta = (state.obstacleAngle * Math.PI) / 180;
+                const nx = Math.cos(theta);
+                const nz = -Math.sin(theta);
+
+                // Normale en pointillés
+                const normGeo = new THREE.BufferGeometry().setFromPoints([
+                    new THREE.Vector3(obsX - nx * 4.2, y, -nz * 4.2),
+                    new THREE.Vector3(obsX + nx * 1.2, y, nz * 1.2)
+                ]);
+                const normLine = new THREE.Line(normGeo, new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.3, gapSize: 0.2 }));
+                normLine.computeLineDistances();
+                refOverlayGroup.add(normLine);
+
+                // Rayon incident (horizontal depuis la gauche)
+                const incGeo = new THREE.BufferGeometry().setFromPoints([
+                    new THREE.Vector3(obsX - 4.5, y, 0),
+                    new THREE.Vector3(obsX, y, 0)
+                ]);
+                refOverlayGroup.add(new THREE.Line(incGeo, new THREE.LineBasicMaterial({ color: 0xfde047 })));
+
+                // Rayon réfléchi (angle 2*theta par rapport à -X)
+                const rx = -Math.cos(2 * theta);
+                const rz = Math.sin(2 * theta);
+                const refGeo = new THREE.BufferGeometry().setFromPoints([
+                    new THREE.Vector3(obsX, y, 0),
+                    new THREE.Vector3(obsX + rx * 4.5, y, rz * 4.5)
+                ]);
+                refOverlayGroup.add(new THREE.Line(refGeo, new THREE.LineBasicMaterial({ color: 0xfb7185 })));
+
+                // Étiquettes i et r
+                const lblI = createLabelSprite(`i = ${state.obstacleAngle}°`, '#fde047');
+                lblI.position.set(obsX - 2.6, y + 0.5, 0.9);
+                const lblR = createLabelSprite(`r = ${state.obstacleAngle}°`, '#fb7185');
+                lblR.position.set(obsX + rx * 2.8, y + 0.5, rz * 2.8 - 0.5);
+                const lblN = createLabelSprite('Normale', '#e2e8f0');
+                lblN.scale.set(2.2, 0.55, 1);
+                lblN.position.set(obsX - nx * 4.3, y + 0.4, -nz * 4.3);
+                refOverlayGroup.add(lblI, lblR, lblN);
+            }
+
+            // --- 2. Overlay Réfraction (plaque trapézoïdale pleine hauteur) ---
+            if (state.plateEnabled) {
+                const halfD = TANK_D / 2 - 0.1;
+                const { xTop, xBottom } = getPlateBounds();
+                // Point d'incidence I au milieu du bord oblique
+                const ix = (xTop + xBottom) / 2;
+                const iz = 0;
+                // Vecteur directeur du bord oblique
+                const tx = xBottom - xTop;
+                const tz = 2 * halfD;
+                const tLen = Math.hypot(tx, tz);
+                // Normale unitaire sortante vers la gauche (-nx < 0)
+                const nx = -tz / tLen;
+                const nz = tx / tLen;
+
+                // Angle d'incidence i1 entre le rayon incident (+1, 0) et la normale entrante (-nx, -nz)
+                const cosI1 = -nx;
+                const i1Rad = Math.acos(Math.max(-1, Math.min(1, cosI1)));
+                const i1Deg = (i1Rad * 180) / Math.PI;
+                const sinI2 = Math.sin(i1Rad) / state.plateIndex;
+                const i2Rad = Math.asin(Math.max(-1, Math.min(1, sinI2)));
+                const i2Deg = (i2Rad * 180) / Math.PI;
+
+                // Normale en pointillés traversant la frontière
+                const normGeo = new THREE.BufferGeometry().setFromPoints([
+                    new THREE.Vector3(ix + nx * 3.8, y, iz + nz * 3.8),
+                    new THREE.Vector3(ix - nx * 4.5, y, iz - nz * 4.5)
+                ]);
+                const normLine = new THREE.Line(normGeo, new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.3, gapSize: 0.2 }));
+                normLine.computeLineDistances();
+                refrOverlayGroup.add(normLine);
+
+                // Rayon incident
+                const incGeo = new THREE.BufferGeometry().setFromPoints([
+                    new THREE.Vector3(ix - 4.2, y, iz),
+                    new THREE.Vector3(ix, y, iz)
+                ]);
+                refrOverlayGroup.add(new THREE.Line(incGeo, new THREE.LineBasicMaterial({ color: 0xfde047 })));
+
+                // Direction du rayon réfracté (dévié vers la normale entrante)
+                const dev = i1Rad - i2Rad;
+                const dx2 = Math.cos(dev);
+                const dz2 = Math.sin(dev);
+                const refrGeo = new THREE.BufferGeometry().setFromPoints([
+                    new THREE.Vector3(ix, y, iz),
+                    new THREE.Vector3(ix + dx2 * 4.6, y, iz + dz2 * 4.6)
+                ]);
+                refrOverlayGroup.add(new THREE.Line(refrGeo, new THREE.LineBasicMaterial({ color: 0x2dd4bf })));
+
+                // Étiquettes i1, i2 et Normale
+                const lblI1 = createLabelSprite(`i₁ = ${i1Deg.toFixed(1)}°`, '#fde047');
+                lblI1.position.set(ix - 2.6, y + 0.5, iz - 0.8);
+                const lblI2 = createLabelSprite(`i₂ = ${i2Deg.toFixed(1)}°`, '#2dd4bf');
+                lblI2.position.set(ix + dx2 * 2.8, y + 0.5, iz + dz2 * 2.8 + 0.8);
+                const lblN = createLabelSprite('Normale', '#e2e8f0');
+                lblN.scale.set(2.2, 0.55, 1);
+                lblN.position.set(ix + nx * 4.1, y + 0.4, iz + nz * 4.1);
+                refrOverlayGroup.add(lblI1, lblI2, lblN);
+            }
+        }
+
+        // --- MIROIR PLAN À 45° ET ÉCRAN VERTICAL AVANT TRANSLUCIDE ---
+        function buildMirrorAndScreen() {
+            const mirrorMat = new THREE.MeshStandardMaterial({
+                color: 0xe2e8f0,
+                metalness: 0.92,
+                roughness: 0.08,
+                side: THREE.DoubleSide
+            });
+            const mirrorBackMat = new THREE.MeshStandardMaterial({
+                color: 0x1e293b,
+                metalness: 0.4,
+                roughness: 0.7
+            });
+
+            const mirrorGroup = new THREE.Group();
+            const mirrorPlate = new THREE.Mesh(new THREE.PlaneGeometry(TANK_W - 0.6, TANK_D - 0.2), mirrorMat);
+            const mirrorBacking = new THREE.Mesh(new THREE.BoxGeometry(TANK_W - 0.5, TANK_D - 0.1, 0.2), mirrorBackMat);
+            mirrorBacking.position.z = -0.12;
+            mirrorGroup.add(mirrorPlate, mirrorBacking);
+
+            // Incliné exactement à 45° sous le plateau d'eau
+            mirrorGroup.position.set(0, WATER_Y / 2 - 0.2, -0.4);
+            mirrorGroup.rotation.x = -Math.PI / 4;
+            scene.add(mirrorGroup);
+
+            // Canevas 2D dynamique pour la projection des rides sur l'écran avant
+            screenCanvas = document.createElement('canvas');
+            screenCanvas.width = 256;
+            screenCanvas.height = 192;
+            screenCtx = screenCanvas.getContext('2d');
+            screenTexture = new THREE.CanvasTexture(screenCanvas);
+
+            const screenMat = new THREE.MeshBasicMaterial({
+                map: screenTexture,
+                transparent: true,
+                opacity: state.screenTranslucent ? 0.72 : 0.98,
+                side: THREE.DoubleSide
+            });
+
+            frontScreenMesh = new THREE.Mesh(new THREE.PlaneGeometry(TANK_W - 0.4, WATER_Y - 1.2), screenMat);
+            frontScreenMesh.position.set(0, WATER_Y / 2 - 0.2, TANK_D / 2 + 0.35);
+            scene.add(frontScreenMesh);
+        }
+
+        // --- FAISCEAUX OPTIQUES (TRAJET 45° VERS L'ÉCRAN AVANT) ---
+        function buildOpticalBeams() {
+            beamsGroup = new THREE.Group();
+            const beamMat = new THREE.LineDashedMaterial({
+                color: 0xfde68a,
+                dashSize: 0.35,
+                gapSize: 0.25,
+                transparent: true,
+                opacity: 0.55
+            });
+
+            const samplePoints = [
+                [-5, 0], [0, 0], [5, 0], [0, -3], [0, 3]
+            ];
+
+            samplePoints.forEach(([x, z]) => {
+                // Trajet : lampe -> surface eau -> miroir 45° -> écran avant
+                const mirrorY = WATER_Y / 2 - 0.2 + z;
+                const clampedY = Math.max(0.6, Math.min(WATER_Y - 0.8, mirrorY));
+                const pts = [
+                    new THREE.Vector3(0, WATER_Y + 8.75, 0),
+                    new THREE.Vector3(x, WATER_Y, z),
+                    new THREE.Vector3(x, clampedY, z),
+                    new THREE.Vector3(x, clampedY, TANK_D / 2 + 0.35)
+                ];
+                const geo = new THREE.BufferGeometry().setFromPoints(pts);
+                const line = new THREE.Line(geo, beamMat);
+                line.computeLineDistances();
+                beamsGroup.add(line);
+            });
+
+            beamsGroup.visible = state.showBeams;
+            scene.add(beamsGroup);
+        }
+
+        // --- RÈGLE GRADUÉE VIRTUELLE (cm) ---
+        function buildVirtualRuler() {
+            rulerGroup = new THREE.Group();
+
+            const rulerCanvas = document.createElement('canvas');
+            rulerCanvas.width = 512;
+            rulerCanvas.height = 64;
+            const rctx = rulerCanvas.getContext('2d');
+            rctx.fillStyle = 'rgba(254, 243, 199, 0.92)';
+            rctx.fillRect(0, 0, 512, 64);
+            rctx.strokeStyle = '#0f172a';
+            rctx.fillStyle = '#0f172a';
+            rctx.font = 'bold 20px JetBrains Mono, monospace';
+            rctx.textAlign = 'center';
+
+            const pxPerCm = 512 / TANK_W;
+            for (let cm = 0; cm <= TANK_W; cm++) {
+                const x = cm * pxPerCm;
+                rctx.lineWidth = 2;
+                rctx.beginPath();
+                rctx.moveTo(x, 0);
+                rctx.lineTo(x, 22);
+                rctx.stroke();
+                if (cm % 2 === 0) {
+                    rctx.fillText(`${cm}`, x, 48);
+                }
+                if (cm < TANK_W) {
+                    rctx.lineWidth = 1;
+                    rctx.beginPath();
+                    rctx.moveTo(x + pxPerCm / 2, 0);
+                    rctx.lineTo(x + pxPerCm / 2, 12);
+                    rctx.stroke();
+                }
+            }
+
+            const rulerTex = new THREE.CanvasTexture(rulerCanvas);
+            const rulerMat = new THREE.MeshBasicMaterial({ map: rulerTex, transparent: true, side: THREE.DoubleSide });
+
+            // Règle posée au-dessus de l'eau
+            const rulerWater = new THREE.Mesh(new THREE.PlaneGeometry(TANK_W, 1.3), rulerMat);
+            rulerWater.rotation.x = -Math.PI / 2;
+            rulerWater.position.set(0, WATER_Y + 0.45, 2.5);
+            rulerGroup.add(rulerWater);
+
+            // Règle sur l'écran avant
+            const rulerScreen = new THREE.Mesh(new THREE.PlaneGeometry(TANK_W - 0.4, 1.0), rulerMat);
+            rulerScreen.position.set(0, 1.1, TANK_D / 2 + 0.42);
+            rulerGroup.add(rulerScreen);
+
+            rulerGroup.visible = state.showRuler;
+            scene.add(rulerGroup);
+        }
+
+        // --- MODÈLE PHYSIQUE DE L'ONDE y(x, z, t) ---
+        function computeWaveHeight(x, z, t) {
+            if (!state.isRunning) return 0;
+
+            const amp = state.a * 0.14; // Échelle visuelle (mm -> unités 3D)
+            const lambda = state.v / state.N;
+            const k = (2 * Math.PI) / lambda;
+            const omega = 2 * Math.PI * state.N;
+            const maxFront = state.v * t;
+
+            // Source ponctuelle S (ondes circulaires)
+            if (state.sourceType === 'point') {
+                const r = Math.hypot(x, z);
+                if (r > maxFront) return 0;
+                const atten = 1 / (1 + 0.12 * r);
+                let y = amp * atten * Math.sin(omega * t - k * r);
+
+                // Réflexion approximative sur l'obstacle plan
+                if (state.obstacleEnabled) {
+                    const obsX = 2.2;
+                    const theta = (state.obstacleAngle * Math.PI) / 180;
+                    const nx = Math.cos(theta);
+                    const nz = -Math.sin(theta);
+                    const d = (x - obsX) * nx + z * nz;
+                    if (d < 0) {
+                        const imgX = x - 2 * d * nx;
+                        const imgZ = z - 2 * d * nz;
+                        const rRef = Math.hypot(imgX, imgZ);
+                        if (rRef <= maxFront) {
+                            y += 0.55 * amp * (1 / (1 + 0.12 * rRef)) * Math.sin(omega * t - k * rRef);
+                        }
+                    }
+                }
+                return y;
+            }
+
+            // Source rectiligne (réglette au bord gauche)
+            const distFromBar = x - BAR_X;
+            if (distFromBar < 0 || distFromBar > maxFront) return 0;
+
+            // Diffraction par fente (principe de Huygens-Fresnel)
+            if (state.slitEnabled && x > SLIT_X) {
+                const distToSlit = SLIT_X - BAR_X;
+                if (maxFront < distToSlit) return 0;
+                const nSources = 9;
+                const halfGap = state.slitWidth / 2;
+                let sum = 0;
+                for (let i = 0; i < nSources; i++) {
+                    const sz = nSources === 1 ? 0 : -halfGap + (i / (nSources - 1)) * state.slitWidth;
+                    const r = Math.hypot(x - SLIT_X, z - sz);
+                    if (distToSlit + r <= maxFront) {
+                        sum += (1 / (1 + 0.18 * r)) * Math.sin(omega * t - k * (distToSlit + r));
+                    }
+                }
+                return amp * (sum / nSources) * 1.9;
+            }
+
+            // Réfraction sur la plaque trapézoïdale (v2 = v1 / n, lambda2 = lambda1 / n)
+            if (isInsidePlate(x, z)) {
+                const halfD = TANK_D / 2 - 0.1;
+                const { xTop, xBottom } = getPlateBounds();
+                const xLeft = xTop + ((z + halfD) / (2 * halfD)) * (xBottom - xTop);
+                const dInPlate = Math.max(0, x - xLeft);
+                const dBefore = Math.max(0, xLeft - BAR_X);
+                const k2 = k * state.plateIndex;
+                return amp * Math.sin(omega * t - k * dBefore - k2 * dInPlate);
+            }
+
+            let y = amp * Math.sin(omega * t - k * distFromBar);
+
+            // Réflexion et diffraction aux bords de l'obstacle plan
+            if (state.obstacleEnabled) {
+                const obsX = 2.2;
+                const theta = (state.obstacleAngle * Math.PI) / 180;
+                const nx = Math.cos(theta);
+                const nz = -Math.sin(theta);
+                const tx = -nz; // Direction le long de l'obstacle
+                const tz = nx;
+                const halfLen = OBSTACLE_LENGTH / 2;
+
+                const d = (x - obsX) * nx + z * nz; // Distance signée par rapport au plan de l'obstacle (< 0 devant)
+                const s = (x - obsX) * tx + z * tz; // Position le long de l'obstacle
+
+                if (d < 0 && Math.abs(s) <= halfLen) {
+                    // Onde réfléchie devant l'obstacle
+                    const rx = -Math.cos(2 * theta);
+                    const rz = Math.sin(2 * theta);
+                    const proj = (x - obsX) * rx + z * rz;
+                    y += 0.6 * amp * Math.sin(omega * t - k * ((obsX - BAR_X) + proj));
+                } else if (d > 0) {
+                    // Au-delà de l'obstacle : zone d'ombre + diffraction aux deux bords
+                    const edge1X = obsX - tx * halfLen;
+                    const edge1Z = -tz * halfLen;
+                    const edge2X = obsX + tx * halfLen;
+                    const edge2Z = tz * halfLen;
+
+                    const r1 = Math.hypot(x - edge1X, z - edge1Z);
+                    const r2 = Math.hypot(x - edge2X, z - edge2Z);
+                    const dInc1 = edge1X - BAR_X;
+                    const dInc2 = edge2X - BAR_X;
+
+                    // Contribution diffractée depuis les deux extrémités de l'obstacle
+                    const diff1 = (dInc1 + r1 <= maxFront)
+                        ? 0.45 * amp * (1 / (1 + 0.22 * r1)) * Math.sin(omega * t - k * (dInc1 + r1))
+                        : 0;
+                    const diff2 = (dInc2 + r2 <= maxFront)
+                        ? 0.45 * amp * (1 / (1 + 0.22 * r2)) * Math.sin(omega * t - k * (dInc2 + r2))
+                        : 0;
+                    y += diff1 + diff2;
+                }
+            }
+
+            return y;
+        }
+
+        // --- MISE À JOUR DU MAILLAGE 3D DE L'EAU ET DES EXCITATEURS ---
+        function updateWavePhysics(t) {
+            if (!waterGeometry || !originalWaterPos) return;
+            const posAttr = waterGeometry.attributes.position;
+            const arr = posAttr.array;
+
+            for (let i = 0; i < posAttr.count; i++) {
+                const ix = i * 3;
+                const x = originalWaterPos[ix];
+                const z = originalWaterPos[ix + 2];
+                arr[ix + 1] = computeWaveHeight(x, z, t);
+            }
+            posAttr.needsUpdate = true;
+            waterGeometry.computeVertexNormals();
+
+            // Animation des excitateurs (lame flexible encastrée au vibreur + tige/collier/pointe solidaires)
+            const tipOffset = state.isRunning ? state.a * 0.14 * Math.sin(2 * Math.PI * state.N * t) : 0;
+            if (vibratorTip) vibratorTip.position.y = WATER_Y + 0.35 + tipOffset;
+            if (vibratorRod) vibratorRod.position.y = WATER_Y + 1.15 + tipOffset;
+            if (vibratorClamp) vibratorClamp.position.y = WATER_Y + 2.05 + tipOffset;
+            if (vibratorArm && vibratorArm.userData.baseY) {
+                const pos = vibratorArm.geometry.attributes.position;
+                const baseY = vibratorArm.userData.baseY;
+                const len = vibratorArm.userData.bladeLen;
+                for (let i = 0; i < pos.count; i++) {
+                    const zLocal = pos.getZ(i);
+                    const s = Math.max(0, Math.min(1, zLocal / len));
+                    // Flexion parabolique d'une lame encastrée en s = 0 et libre en s = 1
+                    const bend = tipOffset * (s * s);
+                    pos.setY(i, baseY[i] + bend);
+                }
+                pos.needsUpdate = true;
+                vibratorArm.geometry.computeVertexNormals();
+            }
+            if (vibratorBar) vibratorBar.position.y = WATER_Y + 0.25 + tipOffset;
+        }
+
+        // --- PROJECTION DES RIDES SUR L'ÉCRAN AVANT TRANSLUCIDE ---
+        function updateFrontScreen(t) {
+            if (!screenCtx || !screenTexture) return;
+            const w = screenCanvas.width;
+            const h = screenCanvas.height;
+            const imgData = screenCtx.createImageData(w, h);
+            const data = imgData.data;
+            const ampScale = Math.max(0.1, state.a * 0.14);
+
+            for (let py = 0; py < h; py++) {
+                const z = (py / (h - 1) - 0.5) * TANK_D;
+                for (let px = 0; px < w; px++) {
+                    const x = (px / (w - 1) - 0.5) * TANK_W;
+                    const y = computeWaveHeight(x, z, t);
+                    const norm = Math.max(-1, Math.min(1, y / ampScale));
+                    const bright = 0.5 + 0.45 * norm;
+
+                    const idx = (py * w + px) * 4;
+                    data[idx] = Math.round(14 + bright * 180);
+                    data[idx + 1] = Math.round(60 + bright * 175);
+                    data[idx + 2] = Math.round(105 + bright * 145);
+                    data[idx + 3] = 255;
+                }
+            }
+            screenCtx.putImageData(imgData, 0, 0);
+            screenTexture.needsUpdate = true;
+        }
+
+        // --- COUPE TRANSVERSALE 2D y(x, t) ---
+        function drawCrossSection(t) {
+            if (!state.showCrossSection) return;
+            const csCanvas = document.getElementById('cross-section-canvas');
+            if (!csCanvas) return;
+            const rect = csCanvas.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            const cw = Math.max(100, Math.floor(rect.width * dpr));
+            const ch = Math.max(60, Math.floor(rect.height * dpr));
+            if (csCanvas.width !== cw || csCanvas.height !== ch) {
+                csCanvas.width = cw;
+                csCanvas.height = ch;
+            }
+            const ctx = csCanvas.getContext('2d');
+            ctx.clearRect(0, 0, cw, ch);
+
+            // Axe médian y = 0
+            const midY = ch / 2;
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
+            ctx.lineWidth = 1 * dpr;
+            ctx.beginPath();
+            ctx.moveTo(0, midY);
+            ctx.lineTo(cw, midY);
+            ctx.stroke();
+
+            // Courbe y(x, t)
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2.2 * dpr;
+            ctx.beginPath();
+            const samples = 160;
+            for (let i = 0; i <= samples; i++) {
+                const ratio = i / samples;
+                const x = (ratio - 0.5) * TANK_W;
+                const y = computeWaveHeight(x, 0, t);
+                const px = ratio * cw;
+                const py = midY - y * (ch * 0.38);
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+        }
+
+        function updateLambdaDisplay() {
+            const lambda = state.v / state.N;
+            document.getElementById('val-lambda').textContent = `${lambda.toFixed(2)} cm`;
+            updateSlitGeometry();
+        }
+
+        function updateStrobeText() {
+            const el = document.getElementById('strobe-state-text');
+            if (!el) return;
+            if (!state.strobeOn) {
+                el.textContent = "Activez pour observer l'immobilité ou le ralenti.";
+                return;
+            }
+            // Recherche de l'entier k le plus proche tel que Ne ≈ N / k
+            const k = Math.max(1, Math.round(state.N / Math.max(0.1, state.Ne)));
+            const N_ref = state.N / k;
+            const diff = N_ref - state.Ne;
+            const kLabel = k === 1 ? 'N' : `N/${k}`;
+
+            if (Math.abs(diff) < 0.08) {
+                el.textContent = `Immobilité apparente (Nₑ ≈ ${kLabel}, k = ${k})`;
+            } else if (diff > 0) {
+                el.textContent = `Ralenti direct (Nₑ < ${kLabel}, k = ${k}) • Nₐ = ${(k * diff).toFixed(1)} Hz`;
+            } else {
+                el.textContent = `Ralenti rétrograde (Nₑ > ${kLabel}, k = ${k}) • Nₐ = ${(k * Math.abs(diff)).toFixed(1)} Hz`;
+            }
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = Math.min(clock.getDelta(), 0.05);
+
+            if (state.isRunning) {
+                // Ralenti pédagogique pour rendre la propagation lisible à l'œil nu
+                state.simTime += dt * 0.08;
+                if (state.strobeOn) {
+                    // Condition stroboscopique générale : immobilité si N = k * Ne (k entier >= 1)
+                    const k = Math.max(1, Math.round(state.N / Math.max(0.1, state.Ne)));
+                    const apparentFreq = state.N - k * state.Ne;
+                    state.displayTime += dt * 0.08 * (apparentFreq / Math.max(1, state.N));
+                } else {
+                    state.displayTime = state.simTime;
+                }
+            }
+
+            updateWavePhysics(state.displayTime);
+            updateFrontScreen(state.displayTime);
+            drawCrossSection(state.displayTime);
+
+            // Masquer automatiquement la lampe en vue de dessus pour éviter les taches circulaires noires
+            if (lampGroup) {
+                const distXZ = Math.hypot(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
+                const isTopView = camera.position.y > WATER_Y + 5 && distXZ < 12;
+                lampGroup.visible = !isTopView;
+                if (beamsGroup) beamsGroup.visible = state.showBeams && !isTopView;
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // --- GESTION DES ÉVÉNEMENTS DE L'INTERFACE ---
+        function setupUIEvents() {
+            // Ouvrir / masquer le panneau latéral
+            const panel = document.getElementById('control-panel');
+            const toggleText = document.getElementById('toggle-panel-text');
+            document.getElementById('toggle-panel-btn').addEventListener('click', () => {
+                const isHidden = panel.classList.toggle('translate-x-[110%]');
+                toggleText.textContent = isHidden ? 'Afficher contrôles' : 'Masquer contrôles';
+            });
+
+            // Bouton ON/OFF du vibreur
+            const btnPower = document.getElementById('btn-power');
+            const btnPowerLabel = document.getElementById('btn-power-label');
+            const vibStatus = document.getElementById('vibrator-status');
+            btnPower.addEventListener('click', () => {
+                state.isRunning = !state.isRunning;
+                if (state.isRunning) {
+                    btnPowerLabel.textContent = 'Arrêter';
+                    btnPower.classList.replace('bg-emerald-600', 'bg-rose-600');
+                    btnPower.classList.replace('hover:bg-emerald-500', 'hover:bg-rose-500');
+                    vibStatus.textContent = 'En marche (ON)';
+                    vibStatus.classList.replace('text-amber-400', 'text-emerald-400');
+                } else {
+                    btnPowerLabel.textContent = 'Démarrer';
+                    btnPower.classList.replace('bg-rose-600', 'bg-emerald-600');
+                    btnPower.classList.replace('hover:bg-rose-500', 'hover:bg-emerald-500');
+                    vibStatus.textContent = 'En attente (OFF)';
+                    vibStatus.classList.replace('text-emerald-400', 'text-amber-400');
+                }
+            });
+
+            // Sélecteur de source (Pointe / Réglette)
+            const btnPoint = document.getElementById('btn-src-point');
+            const btnBar = document.getElementById('btn-src-bar');
+            const setSourceType = (type) => {
+                state.sourceType = type;
+                state.simTime = 0;
+                state.displayTime = 0;
+                pointSourceGroup.visible = type === 'point';
+                barSourceGroup.visible = type === 'bar';
+
+                if (type === 'point') {
+                    btnPoint.className = 'py-1.5 px-2 rounded-xl text-xs font-semibold bg-sky-600 text-white border border-sky-400/60 shadow transition';
+                    btnBar.className = 'py-1.5 px-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600/60 transition';
+                } else {
+                    btnBar.className = 'py-1.5 px-2 rounded-xl text-xs font-semibold bg-sky-600 text-white border border-sky-400/60 shadow transition';
+                    btnPoint.className = 'py-1.5 px-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600/60 transition';
+                }
+            };
+            btnPoint.addEventListener('click', () => setSourceType('point'));
+            btnBar.addEventListener('click', () => setSourceType('bar'));
+
+            // Synchronisation bidirectionnelle curseur <-> champ numérique
+            function bindControl(sliderId, inputId, min, max, decimals, onUpdate) {
+                const slider = document.getElementById(sliderId);
+                const numInput = document.getElementById(inputId);
+
+                slider.addEventListener('input', (e) => {
+                    const val = parseFloat(e.target.value);
+                    numInput.value = val.toFixed(decimals);
+                    onUpdate(val);
+                });
+
+                numInput.addEventListener('input', (e) => {
+                    const raw = parseFloat(e.target.value);
+                    if (isNaN(raw)) return;
+                    const val = Math.max(min, Math.min(max, raw));
+                    slider.value = val;
+                    onUpdate(val);
+                });
+
+                numInput.addEventListener('change', (e) => {
+                    const raw = parseFloat(e.target.value);
+                    const val = isNaN(raw) ? parseFloat(slider.value) : Math.max(min, Math.min(max, raw));
+                    numInput.value = val.toFixed(decimals);
+                    slider.value = val;
+                    onUpdate(val);
+                });
+            }
+
+            // Curseurs et champs numériques N, a, v
+            bindControl('slider-N', 'val-N', 1, 50, 1, (val) => {
+                state.N = val;
+                updateLambdaDisplay();
+                updateStrobeText();
+            });
+            bindControl('slider-a', 'val-a', 0.5, 6.0, 1, (val) => {
+                state.a = val;
+            });
+            bindControl('slider-v', 'val-v', 10, 60, 1, (val) => {
+                state.v = val;
+                updateLambdaDisplay();
+            });
+
+            // Stroboscope
+            const btnStrobe = document.getElementById('btn-strobe');
+            const strobeControls = document.getElementById('strobe-controls');
+            const strobeBadge = document.getElementById('strobe-badge');
+            btnStrobe.addEventListener('click', () => {
+                state.strobeOn = !state.strobeOn;
+                btnStrobe.textContent = state.strobeOn ? 'ON' : 'OFF';
+                strobeControls.classList.toggle('opacity-60', !state.strobeOn);
+                strobeControls.classList.toggle('pointer-events-none', !state.strobeOn);
+                strobeBadge.classList.toggle('hidden', !state.strobeOn);
+                updateStrobeText();
+            });
+            bindControl('slider-Ne', 'val-Ne', 1, 50, 1, (val) => {
+                state.Ne = val;
+                updateStrobeText();
+            });
+            document.getElementById('btn-strobe-sync').addEventListener('click', () => {
+                state.Ne = state.N;
+                document.getElementById('slider-Ne').value = state.Ne;
+                document.getElementById('val-Ne').value = state.Ne.toFixed(1);
+                updateStrobeText();
+            });
+            document.getElementById('btn-strobe-direct').addEventListener('click', () => {
+                state.Ne = Math.max(1, state.N - 0.5);
+                document.getElementById('slider-Ne').value = state.Ne;
+                document.getElementById('val-Ne').value = state.Ne.toFixed(1);
+                updateStrobeText();
+            });
+            document.getElementById('btn-strobe-retro').addEventListener('click', () => {
+                state.Ne = Math.min(50, state.N + 0.5);
+                document.getElementById('slider-Ne').value = state.Ne;
+                document.getElementById('val-Ne').value = state.Ne.toFixed(1);
+                updateStrobeText();
+            });
+
+            // Outils
+            document.getElementById('chk-ruler').addEventListener('change', (e) => {
+                state.showRuler = e.target.checked;
+                rulerGroup.visible = state.showRuler;
+            });
+            document.getElementById('chk-cross-section').addEventListener('change', (e) => {
+                state.showCrossSection = e.target.checked;
+                document.getElementById('cross-section-panel').classList.toggle('hidden', !state.showCrossSection);
+            });
+            document.getElementById('chk-beams').addEventListener('change', (e) => {
+                state.showBeams = e.target.checked;
+                beamsGroup.visible = state.showBeams;
+            });
+            document.getElementById('chk-screen-trans').addEventListener('change', (e) => {
+                state.screenTranslucent = e.target.checked;
+                frontScreenMesh.material.opacity = state.screenTranslucent ? 0.72 : 0.98;
+            });
+
+            // Fente de diffraction
+            document.getElementById('chk-slit').addEventListener('change', (e) => {
+                state.slitEnabled = e.target.checked;
+                slitGroup.visible = state.slitEnabled;
+                document.getElementById('slit-controls').classList.toggle('hidden', !state.slitEnabled);
+                updateSlitGeometry();
+            });
+            bindControl('slider-slit-width', 'val-slit-width', 0.5, 8.0, 1, (val) => {
+                state.slitWidth = val;
+                updateSlitGeometry();
+            });
+
+            // Obstacle plan (réflexion)
+            document.getElementById('chk-obstacle').addEventListener('change', (e) => {
+                state.obstacleEnabled = e.target.checked;
+                obstacleMesh.visible = state.obstacleEnabled;
+                document.getElementById('obstacle-controls').classList.toggle('hidden', !state.obstacleEnabled);
+                updateOpticsOverlays();
+            });
+            bindControl('slider-obstacle-angle', 'val-obstacle-angle', 0, 60, 0, (val) => {
+                state.obstacleAngle = val;
+                obstacleMesh.rotation.y = (state.obstacleAngle * Math.PI) / 180;
+                updateOpticsOverlays();
+            });
+
+            // Plaque trapézoïdale (réfraction)
+            document.getElementById('chk-plate').addEventListener('change', (e) => {
+                state.plateEnabled = e.target.checked;
+                plateMesh.visible = state.plateEnabled;
+                document.getElementById('plate-controls').classList.toggle('hidden', !state.plateEnabled);
+                updateOpticsOverlays();
+            });
+            document.getElementById('select-plate-type').addEventListener('change', (e) => {
+                state.plateType = parseInt(e.target.value, 10);
+                rebuildPlateMesh();
+                updateOpticsOverlays();
+            });
+            bindControl('slider-plate-index', 'val-plate-index', 1.1, 2.5, 2, (val) => {
+                state.plateIndex = val;
+                updateOpticsOverlays();
+            });
+
+            // Raccourcis caméra
+            document.getElementById('btn-reset-cam').addEventListener('click', () => {
+                camera.position.set(14, 15, 22);
+                controls.target.set(0, 6.2, 0);
+            });
+            document.getElementById('btn-front-cam').addEventListener('click', () => {
+                camera.position.set(0, 5.5, 23);
+                controls.target.set(0, 5.0, 0);
+            });
+            document.getElementById('btn-top-cam').addEventListener('click', () => {
+                camera.position.set(0, 32, 0.1);
+                controls.target.set(0, WATER_Y, 0);
+            });
+            document.getElementById('btn-side-cam').addEventListener('click', () => {
+                camera.position.set(24, 6.5, 1.5);
+                controls.target.set(0, 5.2, 0);
+            });
+
+            // Résumé théorique
+            document.getElementById('btn-toggle-theory').addEventListener('click', () => {
+                document.getElementById('theory-content').classList.toggle('hidden');
+                document.getElementById('theory-chevron').classList.toggle('rotate-180');
+            });
+
+            // Coordonnées sur la coupe transversale 2D
+            document.getElementById('cross-section-canvas').addEventListener('mousemove', (e) => {
+                const rect = e.target.getBoundingClientRect();
+                const ratio = (e.clientX - rect.left) / rect.width;
+                const x = (ratio - 0.5) * TANK_W;
+                const y = computeWaveHeight(x, 0, state.displayTime) / 0.14;
+                document.getElementById('cs-coords').textContent = `x = ${x.toFixed(2)} cm | y = ${y.toFixed(2)} mm`;
+            });
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
