@@ -1,0 +1,2014 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Simulation 3D — Périodicité temporelle (Miroir hexagonal)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <!-- Three.js & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #050811;
+            touch-action: none;
+            user-select: none;
+        }
+        .font-mono-tech {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        /* Sliders modernes */
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 999px;
+            background: #334155;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #38bdf8;
+            margin-top: -5px;
+            box-shadow: 0 0 8px rgba(56, 189, 248, 0.7);
+            transition: transform 0.1s;
+        }
+        input[type=range]::-webkit-slider-thumb:active {
+            transform: scale(1.2);
+        }
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 999px;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden text-slate-100">
+
+    <!-- Conteneur 3D Three.js -->
+    <div id="canvas-container" class="w-full h-full"></div>
+
+    <!-- Titre principal de la simulation -->
+    <div class="fixed top-14 sm:top-14 left-3 z-10 pointer-events-none">
+        <h1 class="text-xs sm:text-sm font-bold tracking-wide text-slate-100/95 bg-slate-900/65 backdrop-blur-md px-3 py-1 rounded-lg border border-slate-700/70 shadow-md">
+            La double périodicité d'une onde progressive sinusoïdale
+        </h1>
+    </div>
+
+    <!-- Barre supérieure gauche : Raccourcis Caméra & Visibilité optique -->
+    <div class="fixed top-3 left-3 right-14 sm:right-32 z-20 flex flex-wrap items-center gap-2">
+        <div class="flex items-center gap-1 bg-slate-900/80 p-1 rounded-xl border border-slate-700/80 backdrop-blur-md shadow-lg">
+            <button id="cam-overview" class="px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium bg-sky-600/90 text-white hover:bg-sky-500 transition">
+                Vue d'ensemble
+            </button>
+            <button id="cam-screen" class="px-2.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-medium text-slate-300 hover:bg-slate-700 hover:text-white transition">
+                Vue Écran
+            </button>
+        </div>
+
+        <button id="quick-optics-btn"
+                class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-sky-300 text-[11px] sm:text-xs font-medium shadow-lg border border-slate-700/80 backdrop-blur-md transition">
+            <span>Afficher optique</span>
+        </button>
+
+        <button id="quick-freeze-btn"
+                class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600/90 hover:bg-amber-500 text-white text-[11px] sm:text-xs font-semibold shadow-lg border border-amber-400/50 backdrop-blur-md transition">
+            <span>Figer</span>
+        </button>
+
+        <button id="quick-photo-btn"
+                class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-[11px] sm:text-xs font-semibold shadow-lg border border-emerald-400/50 backdrop-blur-md transition">
+            <span>Photo de la sinusoïde</span>
+        </button>
+    </div>
+
+    <!-- Bouton d'ouverture/fermeture du panneau de contrôle -->
+    <button id="toggle-panel-btn"
+            class="fixed top-3 right-3 z-30 flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900/85 hover:bg-slate-800 text-slate-100 text-[11px] sm:text-xs font-semibold shadow-lg border border-slate-700/80 backdrop-blur-md transition"
+            aria-label="Ouvrir les paramètres">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-sky-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+        </svg>
+        <span class="hidden sm:inline">Paramètres</span>
+    </button>
+
+    <!-- Panneau de contrôle compact et repliable (MASQUÉ par défaut) -->
+    <aside id="control-panel"
+           class="fixed top-16 right-3 bottom-10 z-30 w-[calc(100vw-24px)] max-w-sm bg-slate-900/92 backdrop-blur-xl rounded-2xl shadow-2xl border border-slate-700/80 flex flex-col overflow-hidden transition-all duration-300 translate-x-[120%] opacity-0 pointer-events-none">
+        <!-- En-tête -->
+        <div class="px-4 py-3 bg-slate-950/70 border-b border-slate-800 flex items-center justify-between">
+            <div>
+                <h2 class="text-sm font-bold text-slate-100">Paramètres de la simulation</h2>
+                <p class="text-[11px] text-slate-400">Étude de y<sub>M</sub>(t) et période T = 1/N</p>
+            </div>
+            <button id="close-panel-btn" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition" aria-label="Fermer">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+
+        <!-- Contenu défilable -->
+        <div class="p-4 space-y-4 overflow-y-auto custom-scroll flex-1">
+            <!-- Actions rapides : Figer / Photo -->
+            <div class="grid grid-cols-2 gap-2">
+                <button id="panel-freeze-btn" class="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold border border-amber-400/40 transition">
+                    Figer la scène
+                </button>
+                <button id="panel-photo-btn" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold border border-emerald-400/40 transition">
+                    Photo &amp; mesure T
+                </button>
+            </div>
+
+            <!-- Préréglages rapides -->
+            <div class="space-y-1.5">
+                <div class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Préréglages rapides</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button id="preset-y" class="px-2 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-semibold border border-slate-700 transition text-center">
+                        Miroir immobile<br><span class="text-amber-400 font-normal">(Axe y)</span>
+                    </button>
+                    <button id="preset-t" class="px-2 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-semibold border border-slate-700 transition text-center">
+                        Vibreur arrêté<br><span class="text-sky-400 font-normal">(Axe t)</span>
+                    </button>
+                    <button id="preset-both" class="px-2 py-2 rounded-xl bg-emerald-900/60 hover:bg-emerald-800/70 text-emerald-100 text-[10px] font-semibold border border-emerald-700/70 transition text-center">
+                        Les deux actifs<br><span class="text-emerald-300 font-normal">(Sinusoïde)</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Bloc 1 : Vibreur / GBF -->
+            <div class="p-3 rounded-xl bg-slate-800/60 border border-slate-700/70 space-y-3">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="text-xs font-bold text-slate-100">Vibreur (GBF)</div>
+                        <div id="vib-state-label" class="text-[10px] text-emerald-400">En marche</div>
+                    </div>
+                    <button id="vib-toggle-btn" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition">
+                        ARRÊT
+                    </button>
+                </div>
+
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label for="freq-slider" class="text-[11px] font-medium text-slate-300">Fréquence N</label>
+                        <div class="flex items-center gap-1">
+                            <input id="freq-input" type="number" min="10" max="100" step="0.5" value="50" class="w-16 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-right font-mono-tech text-xs font-bold text-sky-300 focus:outline-none focus:border-sky-400">
+                            <span class="font-mono-tech text-[11px] text-sky-300">Hz</span>
+                        </div>
+                    </div>
+                    <input id="freq-slider" type="range" min="10" max="100" step="0.5" value="50" class="w-full">
+                </div>
+
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label for="amp-slider" class="text-[11px] font-medium text-slate-300">Amplitude a</label>
+                        <div class="flex items-center gap-1">
+                            <input id="amp-input" type="number" min="0.5" max="3.5" step="0.1" value="2.0" class="w-16 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-right font-mono-tech text-xs font-bold text-amber-300 focus:outline-none focus:border-amber-400">
+                            <span class="font-mono-tech text-[11px] text-amber-300">cm</span>
+                        </div>
+                    </div>
+                    <input id="amp-slider" type="range" min="0.5" max="3.5" step="0.1" value="2.0" class="w-full">
+                </div>
+            </div>
+
+            <!-- Bloc 2 : Miroir hexagonal tournant -->
+            <div class="p-3 rounded-xl bg-slate-800/60 border border-slate-700/70 space-y-3">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="text-xs font-bold text-slate-100">Ensemble projecteur - miroir</div>
+                        <div class="text-[10px] text-slate-400">Source, faisceaux, miroir & écran</div>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input id="optics-toggle" type="checkbox" class="sr-only peer">
+                        <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-sky-500"></div>
+                    </label>
+                </div>
+
+                <div class="border-t border-slate-700/60 pt-2.5 flex items-center justify-between">
+                    <div>
+                        <div class="text-xs font-bold text-slate-100">Projecteur lumineux</div>
+                        <div id="laser-state-label" class="text-[10px] text-slate-400">Éteint</div>
+                    </div>
+                    <button id="laser-toggle-btn" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+                        ALLUMER
+                    </button>
+                </div>
+
+                <div class="border-t border-slate-700/60 pt-2.5 flex items-center justify-between">
+                    <div>
+                        <div class="text-xs font-bold text-slate-100">Miroir hexagonal</div>
+                        <div id="mirror-state-label" class="text-[10px] text-emerald-400">Rotation active</div>
+                    </div>
+                    <button id="mirror-toggle-btn" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition">
+                        ARRÊT
+                    </button>
+                </div>
+
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label for="mirror-speed-slider" class="text-[11px] font-medium text-slate-300">Vitesse de rotation</label>
+                        <div class="flex items-center gap-1">
+                            <input id="mirror-speed-input" type="number" min="0" max="180" step="1" value="60" class="w-16 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-right font-mono-tech text-xs font-bold text-emerald-300 focus:outline-none focus:border-emerald-400">
+                            <span class="font-mono-tech text-[11px] text-emerald-300">tr/min</span>
+                        </div>
+                    </div>
+                    <input id="mirror-speed-slider" type="range" min="0" max="180" step="1" value="60" class="w-full">
+                </div>
+            </div>
+
+            <!-- Bloc 3 : Point M & Valeurs calculées -->
+            <div class="p-3 rounded-xl bg-slate-800/60 border border-slate-700/70 space-y-3">
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label for="xm-slider" class="text-[11px] font-medium text-slate-300">Position du point M (x<sub>M</sub>)</label>
+                        <div class="flex items-center gap-1">
+                            <input id="xm-input" type="number" min="5" max="85" step="0.5" value="40" class="w-16 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-right font-mono-tech text-xs font-bold text-rose-400 focus:outline-none focus:border-rose-400">
+                            <span class="font-mono-tech text-[11px] text-rose-400">cm</span>
+                        </div>
+                    </div>
+                    <input id="xm-slider" type="range" min="5" max="85" step="0.5" value="40" class="w-full">
+                </div>
+
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label for="mass-slider" class="text-[11px] font-medium text-slate-300">Masse marquée (m)</label>
+                        <div class="flex items-center gap-1">
+                            <input id="mass-input" type="number" min="50" max="500" step="10" value="200" class="w-16 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-right font-mono-tech text-xs font-bold text-amber-300 focus:outline-none focus:border-amber-400">
+                            <span class="font-mono-tech text-[11px] text-amber-300">g</span>
+                        </div>
+                    </div>
+                    <input id="mass-slider" type="range" min="50" max="500" step="10" value="200" class="w-full">
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 text-center">
+                    <div class="p-2 rounded-lg bg-slate-900/80 border border-slate-700">
+                        <div class="text-[10px] text-slate-400">Période T = 1/N</div>
+                        <div class="font-mono-tech text-xs font-bold text-emerald-300"><span id="calc-T">20,0</span> ms</div>
+                    </div>
+                    <div class="p-2 rounded-lg bg-slate-900/80 border border-slate-700">
+                        <div class="text-[10px] text-slate-400">Longueur d'onde λ</div>
+                        <div class="font-mono-tech text-xs font-bold text-sky-300"><span id="calc-lambda">28,0</span> cm</div>
+                    </div>
+                    <div class="p-2 rounded-lg bg-slate-900/80 border border-slate-700">
+                        <div class="text-[10px] text-slate-400">Masse marquée m</div>
+                        <div class="font-mono-tech text-xs font-bold text-amber-300"><span id="calc-m">200</span> g</div>
+                    </div>
+                    <div class="p-2 rounded-lg bg-slate-900/80 border border-slate-700">
+                        <div class="text-[10px] text-slate-400">Célérité v = √(F/μ)</div>
+                        <div class="font-mono-tech text-xs font-bold text-violet-300"><span id="calc-v">14,0</span> m/s</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bloc 4 : Stroboscope virtuel (optionnel) -->
+            <div class="p-3 rounded-xl bg-indigo-950/50 border border-indigo-800/60 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="text-xs font-bold text-indigo-200">Stroboscope virtuel</div>
+                        <div class="text-[10px] text-indigo-300/80">Fréquence d'éclairs N<sub>e</sub></div>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input id="strobe-toggle" type="checkbox" class="sr-only peer">
+                        <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-500"></div>
+                    </label>
+                </div>
+                <div id="strobe-controls" class="opacity-40 pointer-events-none transition-opacity space-y-1.5">
+                    <div class="flex justify-between items-center">
+                        <label for="strobe-slider" class="text-[11px] text-indigo-200">N<sub>e</sub></label>
+                        <div class="flex items-center gap-1">
+                            <input id="strobe-input" type="number" min="10" max="100" step="0.5" value="37" class="w-16 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-right font-mono-tech text-xs font-bold text-indigo-300 focus:outline-none focus:border-indigo-400">
+                            <span class="font-mono-tech text-[11px] text-indigo-300">Hz</span>
+                        </div>
+                    </div>
+                    <input id="strobe-slider" type="range" min="10" max="100" step="0.5" value="37" class="w-full">
+                </div>
+            </div>
+
+            <!-- Bloc 5 : Curseurs virtuels de mesure de λ -->
+            <div class="p-3 rounded-xl bg-amber-950/40 border border-amber-800/60 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <div class="text-xs font-bold text-amber-200">Curseurs virtuels (λ)</div>
+                        <div class="text-[10px] text-amber-300/80">Mesure de Δx sur la règle</div>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input id="lambda-cursors-toggle" type="checkbox" class="sr-only peer">
+                        <div class="w-9 h-5 bg-slate-700 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
+                    </label>
+                </div>
+                <div id="lambda-cursors-controls" class="opacity-40 pointer-events-none transition-opacity space-y-2">
+                    <div>
+                        <div class="flex justify-between items-center mb-1">
+                            <label for="lc1-slider" class="text-[11px] text-rose-300">Curseur x<sub>1</sub></label>
+                            <div class="flex items-center gap-1">
+                                <input id="lc1-input" type="number" min="0" max="90" step="0.5" value="10" class="w-16 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-right font-mono-tech text-xs font-bold text-rose-300 focus:outline-none focus:border-rose-400">
+                                <span class="font-mono-tech text-[11px] text-rose-300">cm</span>
+                            </div>
+                        </div>
+                        <input id="lc1-slider" type="range" min="0" max="90" step="0.5" value="10" class="w-full">
+                    </div>
+                    <div>
+                        <div class="flex justify-between items-center mb-1">
+                            <label for="lc2-slider" class="text-[11px] text-emerald-300">Curseur x<sub>2</sub></label>
+                            <div class="flex items-center gap-1">
+                                <input id="lc2-input" type="number" min="0" max="90" step="0.5" value="38" class="w-16 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-600 text-right font-mono-tech text-xs font-bold text-emerald-300 focus:outline-none focus:border-emerald-400">
+                                <span class="font-mono-tech text-[11px] text-emerald-300">cm</span>
+                            </div>
+                        </div>
+                        <input id="lc2-slider" type="range" min="0" max="90" step="0.5" value="38" class="w-full">
+                    </div>
+                    <div class="p-1.5 rounded-lg bg-slate-900/80 border border-amber-700/50 text-center">
+                        <span class="text-[10px] text-slate-400">Distance Δx = </span>
+                        <span class="font-mono-tech text-xs font-bold text-amber-300"><span id="lc-dx-val">28,0</span> cm</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Pied de page discret fixe en bas -->
+    <footer class="fixed bottom-0 left-0 right-0 z-10 h-7 bg-slate-950/75 backdrop-blur-md border-t border-slate-800/80 flex items-center justify-center px-3">
+        <p class="text-[11px] text-slate-400 font-medium">© simphysique.tn - chrif.md@gmail.com</p>
+    </footer>
+
+    <!-- Fenêtre modale : Photo & exploitation pédagogique de la sinusoïde y_M(t) -->
+    <div id="photo-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 backdrop-blur-md p-3 sm:p-6">
+        <div class="w-full max-w-4xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[95vh]">
+            <!-- En-tête -->
+            <div class="px-4 py-3 bg-slate-950/80 border-b border-slate-800 flex items-center justify-between gap-2">
+                <div>
+                    <h3 class="text-sm sm:text-base font-bold text-slate-100">Exploitation de la sinusoïde y<sub>M</sub>(t)</h3>
+                    <p class="text-[11px] text-slate-400">Déplacez les curseurs rouge et vert pour encadrer 1 ou 2 périodes et vérifier T = 1 ÷ N</p>
+                </div>
+                <button id="close-photo-modal" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition">
+                    Fermer
+                </button>
+            </div>
+
+            <!-- Corps scrollable -->
+            <div class="p-4 overflow-y-auto custom-scroll space-y-4">
+                <!-- Canvas haute netteté avec quadrillage millimétré -->
+                <div class="relative w-full rounded-xl overflow-hidden border border-slate-700 bg-[#07141f]">
+                    <canvas id="photo-canvas" width="960" height="420" class="w-full h-auto block cursor-ew-resize touch-none"></canvas>
+                </div>
+
+                <!-- Sliders de précision + choix 1T / 2T -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-center bg-slate-800/50 border border-slate-700/70 rounded-xl p-3">
+                    <div>
+                        <div class="flex justify-between text-[11px] mb-1">
+                            <span class="font-semibold text-rose-400">Curseur 1 (t<sub>1</sub>)</span>
+                            <span id="c1-val" class="font-mono-tech text-rose-300">0,0 ms</span>
+                        </div>
+                        <input id="c1-slider" type="range" min="0" max="1000" step="1" value="200" class="w-full">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-[11px] mb-1">
+                            <span class="font-semibold text-emerald-400">Curseur 2 (t<sub>2</sub>)</span>
+                            <span id="c2-val" class="font-mono-tech text-emerald-300">0,0 ms</span>
+                        </div>
+                        <input id="c2-slider" type="range" min="0" max="1000" step="1" value="533" class="w-full">
+                    </div>
+
+                    <div class="flex items-center justify-between md:justify-end gap-2">
+                        <span class="text-[11px] text-slate-300 font-medium">Nombre de périodes :</span>
+                        <div class="inline-flex rounded-lg border border-slate-700 overflow-hidden">
+                            <button id="period-1-btn" class="px-3 py-1.5 text-xs font-bold bg-sky-600 text-white transition">1T</button>
+                            <button id="period-2-btn" class="px-3 py-1.5 text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition">2T</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bandeau de mesure en direct -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                    <div class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
+                        <div class="text-[10px] text-slate-400 uppercase tracking-wide">Δt = |t<sub>2</sub> − t<sub>1</sub>|</div>
+                        <div id="meas-dt" class="font-mono-tech text-sm font-bold text-amber-300 mt-0.5">0,0 ms</div>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
+                        <div class="text-[10px] text-slate-400 uppercase tracking-wide">Période mesurée (<span id="meas-T-formula">Δt ÷ 1</span>)</div>
+                        <div id="meas-T" class="font-mono-tech text-sm font-bold text-emerald-300 mt-0.5">0,0 ms</div>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
+                        <div class="text-[10px] text-slate-400 uppercase tracking-wide">Théorique T = 1 ÷ N</div>
+                        <div id="meas-T-theo" class="font-mono-tech text-sm font-bold text-sky-300 mt-0.5">20,0 ms</div>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
+                        <div class="text-[10px] text-slate-400 uppercase tracking-wide">Fréquence N</div>
+                        <div id="meas-N" class="font-mono-tech text-sm font-bold text-slate-100 mt-0.5">50 Hz</div>
+                    </div>
+                </div>
+
+                <!-- Boutons d'action -->
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <span id="meas-check" class="text-xs font-medium text-slate-300">Ajustez les curseurs entre deux crêtes ou deux passages par zéro montants.</span>
+                    <button id="download-png-btn" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-semibold shadow-lg transition">
+                        Télécharger en PNG
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            "use strict";
+
+            // =========================================================================
+            // 1. ÉTAT PHYSIQUE ET PARAMÈTRES DE LA SIMULATION
+            // =========================================================================
+            const state = {
+                vibratorOn: false,      // Vibreur désactivé par défaut
+                mirrorOn: false,        // Miroir hexagonal désactivé par défaut
+                opticsVisible: false,   // Ensemble projecteur-miroir-écran masqué par défaut
+                laserOn: false,         // Projecteur lumineux éteint par défaut
+                frozen: false,          // État figé pour observer la sinusoïde à l'arrêt
+                N: 50,                  // Fréquence de la lame vibrante (Hz)
+                amp_cm: 2.0,            // Amplitude a (cm)
+                m_g: 200,               // Masse marquée (g)
+                mu: 0.01,               // Masse linéique (kg/m)
+                g: 9.81,                // Pesanteur (m/s²)
+                xM_cm: 40,              // Position du point M (cm)
+                mirrorSpeedRpm: 0,      // Vitesse de rotation du miroir hexagonal (tr/min)
+                strobeOn: false,        // Stroboscope virtuel
+                Ne: 37,                 // Fréquence des éclairs (Hz) — valeur quelconque par défaut pour chercher l'immobilité apparente
+                lambdaCursorsVisible: false, // Curseurs virtuels 3D pour mesurer λ
+                lc1_cm: 10,             // Position curseur x1 (cm)
+                lc2_cm: 38,             // Position curseur x2 (cm)
+                phaseVisual: 0,         // Phase visuelle de l'onde
+                sweepPhase: 0,          // Position horizontale du balayage optique sur l'écran [0, 1]
+                mirrorAngle: 0,         // Angle de rotation du prisme hexagonal
+                waveActive: false,      // Indique si une onde est encore présente sur la corde
+                frontStartCm: 1000,     // Position du front de démarrage (cm)
+                frontStopCm: 1000       // Position du front d'arrêt (cm)
+            };
+
+            function getPhysics() {
+                const m = state.m_g / 1000;
+                const F = m * state.g;
+                const v = Math.sqrt(F / state.mu);
+                const T = 1 / state.N;
+                const lambda_m = v / state.N;
+                const lambda_cm = lambda_m * 100;
+                const amp3d = state.amp_cm * 0.085; // Conversion cm -> unités 3D
+                return { F, v, T, lambda_m, lambda_cm, amp3d };
+            }
+
+            // Dimensions du montage 3D (1 unité ≈ 10 cm)
+            const STRING_START_X = -5.0;
+            const STRING_END_X = 5.0;
+            const STRING_LENGTH = STRING_END_X - STRING_START_X; // 10 unités = 100 cm
+            const STRING_Y = 1.45;
+            const STRING_Z = 0.0;
+            const SEGMENTS = 200;
+
+            // =========================================================================
+            // 2. SCÈNE THREE.JS — AMBIANCE SOMBRE DE LABO D'OPTIQUE
+            // =========================================================================
+            const container = document.getElementById('canvas-container');
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color('#060a14'); // Fond noir / bleu nuit très foncé
+            scene.fog = new THREE.Fog('#060a14', 18, 44);
+
+            const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+            const camOverviewPos = new THREE.Vector3(-0.5, 5.2, 13.8);
+            const camOverviewTarget = new THREE.Vector3(-0.2, 1.4, -0.8);
+            camera.position.copy(camOverviewPos);
+
+            const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            container.appendChild(renderer.domElement);
+
+            const controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.target.copy(camOverviewTarget);
+            controls.minDistance = 3.5;
+            controls.maxDistance = 26;
+            controls.maxPolarAngle = Math.PI / 2 - 0.02;
+
+            // Animation douce de la caméra pour les raccourcis
+            let camAnimTargetPos = null;
+            let camAnimTargetLook = null;
+
+            function moveCameraTo(pos, target) {
+                camAnimTargetPos = pos.clone();
+                camAnimTargetLook = target.clone();
+            }
+
+            // Éclairage doux mettant en valeur la paillasse claire et les faisceaux
+            const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.55);
+            scene.add(hemiLight);
+
+            const keyLight = new THREE.DirectionalLight(0xf8fafc, 0.72);
+            keyLight.position.set(5, 11, 9);
+            keyLight.castShadow = true;
+            keyLight.shadow.mapSize.width = 2048;
+            keyLight.shadow.mapSize.height = 2048;
+            keyLight.shadow.camera.near = 2;
+            keyLight.shadow.camera.far = 30;
+            const d = 10;
+            keyLight.shadow.camera.left = -d;
+            keyLight.shadow.camera.right = d;
+            keyLight.shadow.camera.top = d;
+            keyLight.shadow.camera.bottom = -d;
+            keyLight.shadow.bias = -0.0005;
+            scene.add(keyLight);
+
+            // Lumière d'accentuation pour le mode stroboscope (dirigée vers la corde et le vibreur)
+            const strobeSpotLight = new THREE.SpotLight(0xe0f2fe, 0, 18, Math.PI / 4.2, 0.45, 1.1);
+            strobeSpotLight.position.set(-1.5, 5.8, 3.2);
+            strobeSpotLight.target.position.set(-0.5, STRING_Y, 0);
+            scene.add(strobeSpotLight);
+            scene.add(strobeSpotLight.target);
+
+            // =========================================================================
+            // 3. PAILLASSE CLAIRE (FORT CONTRASTE AVEC L'ENVIRONNEMENT SOMBRE)
+            // =========================================================================
+            const benchMat = new THREE.MeshStandardMaterial({
+                color: 0xe5e7eb, // Gris très clair / blanc cassé satiné
+                roughness: 0.42,
+                metalness: 0.05
+            });
+            const bench = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.42, 8.6), benchMat);
+            bench.position.set(-1.1, -0.21, -0.8); // Bord droit vers x = 6.5 pour laisser pendre la masse
+            bench.receiveShadow = true;
+            scene.add(bench);
+
+            // Bordure fine sombre de la paillasse
+            const edgeMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 });
+            const frontEdge = new THREE.Mesh(new THREE.BoxGeometry(15.24, 0.43, 0.08), edgeMat);
+            frontEdge.position.set(-1.1, -0.21, 3.5);
+            scene.add(frontEdge);
+
+            // Pieds de la paillasse
+            const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+            [[-7.8, 2.2], [-7.8, -3.8], [5.6, 2.2], [5.6, -3.8]].forEach(([lx, lz]) => {
+                const leg = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.2, 0.45), legMat);
+                leg.position.set(lx, -3.0, lz);
+                scene.add(leg);
+            });
+
+            // =========================================================================
+            // 3b. DÉCOR DU LABORATOIRE : SOL CARRELÉ, MURS & GOULOTTE ÉLECTRIQUE
+            // =========================================================================
+            const FLOOR_Y = -5.6; // Niveau exact du bas des pieds de la paillasse
+
+            // Texture procédurale du carrelage de laboratoire
+            const tileCanvas = document.createElement('canvas');
+            tileCanvas.width = 512;
+            tileCanvas.height = 512;
+            const tCtx = tileCanvas.getContext('2d');
+            tCtx.fillStyle = '#0f172a';
+            tCtx.fillRect(0, 0, 512, 512);
+            const tileCount = 4;
+            const tileSize = 512 / tileCount;
+            for (let row = 0; row < tileCount; row++) {
+                for (let col = 0; col < tileCount; col++) {
+                    const shade = ((row + col) % 2 === 0) ? '#172033' : '#131b2c';
+                    tCtx.fillStyle = shade;
+                    tCtx.fillRect(col * tileSize + 3, row * tileSize + 3, tileSize - 6, tileSize - 6);
+                }
+            }
+            const floorTex = new THREE.CanvasTexture(tileCanvas);
+            floorTex.wrapS = THREE.RepeatWrapping;
+            floorTex.wrapT = THREE.RepeatWrapping;
+            floorTex.repeat.set(8, 8);
+
+            const floorMat = new THREE.MeshStandardMaterial({
+                map: floorTex,
+                roughness: 0.55,
+                metalness: 0.08
+            });
+            const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(46, 38), floorMat);
+            floorMesh.rotation.x = -Math.PI / 2;
+            floorMesh.position.set(-1.0, FLOOR_Y, 0);
+            floorMesh.receiveShadow = true;
+            scene.add(floorMesh);
+
+            // Matériaux des murs de labo
+            const wallMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.92, metalness: 0.02 });
+            const plinthMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+
+            // Mur du fond
+            const backWall = new THREE.Mesh(new THREE.BoxGeometry(46, 18, 0.4), wallMat);
+            backWall.position.set(-1.0, FLOOR_Y + 9, -8.5);
+            backWall.receiveShadow = true;
+            scene.add(backWall);
+
+            // Murs latéraux
+            const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 18, 38), wallMat);
+            leftWall.position.set(-22, FLOOR_Y + 9, 0);
+            leftWall.receiveShadow = true;
+            scene.add(leftWall);
+
+            const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 18, 38), wallMat);
+            rightWall.position.set(20, FLOOR_Y + 9, 0);
+            rightWall.receiveShadow = true;
+            scene.add(rightWall);
+
+            // Plinthes murales
+            const backPlinth = new THREE.Mesh(new THREE.BoxGeometry(46, 0.55, 0.48), plinthMat);
+            backPlinth.position.set(-1.0, FLOOR_Y + 0.275, -8.35);
+            scene.add(backPlinth);
+
+            // Goulotte électrique horizontale avec prises sur le mur du fond
+            const duct = new THREE.Mesh(
+                new THREE.BoxGeometry(22, 0.42, 0.22),
+                new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.2 })
+            );
+            duct.position.set(-1.0, 1.35, -8.25);
+            scene.add(duct);
+
+            const socketPlateMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4 });
+            const socketHoleMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+            [-6.5, -2.0, 2.5].forEach(sx => {
+                const plate = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 0.06), socketPlateMat);
+                plate.position.set(sx, 1.35, -8.12);
+                scene.add(plate);
+                const hole1 = new THREE.Mesh(new THREE.CircleGeometry(0.035, 12), socketHoleMat);
+                hole1.position.set(sx - 0.07, 1.35, -8.08);
+                scene.add(hole1);
+                const hole2 = new THREE.Mesh(new THREE.CircleGeometry(0.035, 12), socketHoleMat);
+                hole2.position.set(sx + 0.07, 1.35, -8.08);
+                scene.add(hole2);
+            });
+
+            // =========================================================================
+            // 4. GBF (GÉNÉRATEUR DE BASSES FRÉQUENCES)
+            // =========================================================================
+            const gbfGroup = new THREE.Group();
+            gbfGroup.position.set(-6.95, 0, -1.5);
+
+            const gbfBody = new THREE.Mesh(
+                new THREE.BoxGeometry(2.3, 1.25, 1.45),
+                new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.4, metalness: 0.25 })
+            );
+            gbfBody.position.y = 0.625;
+            gbfBody.castShadow = true;
+            gbfBody.receiveShadow = true;
+            gbfGroup.add(gbfBody);
+
+            const gbfFace = new THREE.Mesh(
+                new THREE.BoxGeometry(2.18, 1.12, 0.06),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 })
+            );
+            gbfFace.position.set(0, 0.625, 0.71);
+            gbfGroup.add(gbfFace);
+
+            const gbfCanvas = document.createElement('canvas');
+            gbfCanvas.width = 256;
+            gbfCanvas.height = 96;
+            const gbfCtx = gbfCanvas.getContext('2d');
+            const gbfScreenTex = new THREE.CanvasTexture(gbfCanvas);
+            const gbfScreen = new THREE.Mesh(
+                new THREE.PlaneGeometry(1.28, 0.48),
+                new THREE.MeshBasicMaterial({ map: gbfScreenTex })
+            );
+            gbfScreen.position.set(-0.3, 0.78, 0.745);
+            gbfGroup.add(gbfScreen);
+
+            function updateGBFScreen() {
+                gbfCtx.fillStyle = state.vibratorOn ? '#052e16' : '#0f172a';
+                gbfCtx.fillRect(0, 0, 256, 96);
+                gbfCtx.strokeStyle = state.vibratorOn ? '#22c55e' : '#475569';
+                gbfCtx.lineWidth = 4;
+                gbfCtx.strokeRect(2, 2, 252, 92);
+
+                gbfCtx.font = 'bold 18px JetBrains Mono, monospace';
+                gbfCtx.fillStyle = state.vibratorOn ? '#4ade80' : '#64748b';
+                gbfCtx.textAlign = 'left';
+                gbfCtx.fillText(state.vibratorOn ? 'ON  GBF' : 'ARRÊT', 16, 28);
+
+                gbfCtx.font = 'bold 34px JetBrains Mono, monospace';
+                gbfCtx.fillStyle = state.vibratorOn ? '#86efac' : '#475569';
+                gbfCtx.textAlign = 'right';
+                gbfCtx.fillText(`N = ${state.N} Hz`, 238, 72);
+                gbfScreenTex.needsUpdate = true;
+            }
+            updateGBFScreen();
+
+            const knob = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.18, 0.2, 0.14, 24),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 })
+            );
+            knob.rotation.x = Math.PI / 2;
+            knob.position.set(0.66, 0.74, 0.78);
+            gbfGroup.add(knob);
+
+            const powerLedMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+            const powerLed = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 16), powerLedMat);
+            powerLed.position.set(0.66, 0.32, 0.75);
+            gbfGroup.add(powerLed);
+            scene.add(gbfGroup);
+
+            // Cordon d'alimentation du GBF branché dans la prise murale gauche (x = -6.5, y = 1.35, z = -8.12)
+            const gbfPowerCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(-6.95, 0.45, -2.22), // Sortie arrière du GBF
+                new THREE.Vector3(-6.95, 0.08, -3.1),  // Descente sur la paillasse
+                new THREE.Vector3(-6.85, 0.04, -5.0),  // Le long de la paillasse vers le mur
+                new THREE.Vector3(-6.68, 0.42, -7.2),  // Remontée souple vers la goulotte
+                new THREE.Vector3(-6.5, 1.35, -7.95)   // Arrivée dans la fiche secteur
+            ]);
+            const gbfPowerCable = new THREE.Mesh(
+                new THREE.TubeGeometry(gbfPowerCurve, 40, 0.032, 10, false),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.75 })
+            );
+            gbfPowerCable.castShadow = true;
+            scene.add(gbfPowerCable);
+
+            // Fiche électrique insérée dans la prise murale de gauche
+            const gbfPlug = new THREE.Mesh(
+                new THREE.BoxGeometry(0.24, 0.22, 0.22),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 })
+            );
+            gbfPlug.position.set(-6.5, 1.35, -8.0);
+            scene.add(gbfPlug);
+
+            // =========================================================================
+            // 5. LAME VIBRANTE, RÈGLE, POULIE, COTON ET MASSE MARQUÉE
+            // =========================================================================
+            const metalDarkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.65 });
+            const steelMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.22, metalness: 0.9 });
+
+            const vibratorGroup = new THREE.Group();
+            vibratorGroup.position.set(-5.95, 0, 0);
+
+            const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.22, 1.3), metalDarkMat);
+            baseMesh.position.y = 0.11;
+            baseMesh.castShadow = true;
+            baseMesh.receiveShadow = true;
+            vibratorGroup.add(baseMesh);
+
+            const rodMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.3, 20), steelMat);
+            rodMesh.position.set(-0.35, 1.15, -0.3);
+            rodMesh.castShadow = true;
+            vibratorGroup.add(rodMesh);
+
+            // Électroaimant (bobine) réduit en hauteur et rapproché sous la lame vibrante
+            const coilMesh = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.32, 0.32, 0.38, 28),
+                new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.4, metalness: 0.5 })
+            );
+            coilMesh.position.set(0.18, 1.12, 0);
+            coilMesh.castShadow = true;
+            vibratorGroup.add(coilMesh);
+
+            const clampBlock = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.3, 0.38), metalDarkMat);
+            clampBlock.position.set(-0.35, STRING_Y, 0);
+            vibratorGroup.add(clampBlock);
+
+            const bladePivot = new THREE.Group();
+            bladePivot.position.set(-0.22, STRING_Y, 0);
+            const bladeLength = 1.17;
+            const bladeMesh = new THREE.Mesh(new THREE.BoxGeometry(bladeLength, 0.035, 0.24), steelMat);
+            bladeMesh.position.set(bladeLength / 2, 0, 0);
+            bladeMesh.castShadow = true;
+            bladePivot.add(bladeMesh);
+            vibratorGroup.add(bladePivot);
+            scene.add(vibratorGroup);
+
+            // Règle graduée en cm
+            const rulerCanvas = document.createElement('canvas');
+            rulerCanvas.width = 1024;
+            rulerCanvas.height = 128;
+            const rCtx = rulerCanvas.getContext('2d');
+            rCtx.fillStyle = '#f8fafc';
+            rCtx.fillRect(0, 0, 1024, 128);
+            rCtx.strokeStyle = '#64748b';
+            rCtx.lineWidth = 4;
+            rCtx.strokeRect(2, 2, 1020, 124);
+            rCtx.fillStyle = '#0f172a';
+            rCtx.strokeStyle = '#0f172a';
+            rCtx.font = 'bold 26px Inter, sans-serif';
+            rCtx.textAlign = 'center';
+
+            const margin = 32;
+            const usableW = 1024 - 2 * margin;
+            for (let cm = 0; cm <= 100; cm++) {
+                const x = margin + (cm / 100) * usableW;
+                let h = 18;
+                if (cm % 10 === 0) {
+                    h = 46;
+                    rCtx.lineWidth = 3;
+                    rCtx.fillText(cm.toString(), x, 92);
+                } else if (cm % 5 === 0) {
+                    h = 32;
+                    rCtx.lineWidth = 2;
+                } else {
+                    rCtx.lineWidth = 1.2;
+                }
+                rCtx.beginPath();
+                rCtx.moveTo(x, 4);
+                rCtx.lineTo(x, 4 + h);
+                rCtx.stroke();
+            }
+            const rulerTex = new THREE.CanvasTexture(rulerCanvas);
+            const rulerMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(STRING_LENGTH + 0.65, 0.05, 0.65),
+                [
+                    new THREE.MeshStandardMaterial({ color: 0xcbd5e1 }),
+                    new THREE.MeshStandardMaterial({ color: 0xcbd5e1 }),
+                    new THREE.MeshStandardMaterial({ map: rulerTex, roughness: 0.4 }),
+                    new THREE.MeshStandardMaterial({ color: 0xcbd5e1 }),
+                    new THREE.MeshStandardMaterial({ color: 0xcbd5e1 }),
+                    new THREE.MeshStandardMaterial({ color: 0xcbd5e1 })
+                ]
+            );
+            rulerMesh.position.set(0, 0.025, 0.72);
+            rulerMesh.receiveShadow = true;
+            scene.add(rulerMesh);
+
+            // Poulie à gorge + coton + masse marquée
+            const pulleyCenterX = STRING_END_X;
+            const pulleyRadius = 0.45;
+            const pulleyCenterY = STRING_Y - pulleyRadius;
+
+            const clampGroup = new THREE.Group();
+            const clampTop = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.14, 0.45), metalDarkMat);
+            clampTop.position.set(5.95, 0.07, 0);
+            clampGroup.add(clampTop);
+            const clampSide = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.45), metalDarkMat);
+            clampSide.position.set(6.52, -0.35, 0);
+            clampGroup.add(clampSide);
+            const pulleyArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.05, 0.22), metalDarkMat);
+            pulleyArm.position.set(pulleyCenterX + 0.35, 0.52, 0);
+            pulleyArm.rotation.z = 0.32;
+            clampGroup.add(pulleyArm);
+            scene.add(clampGroup);
+
+            const pulleyWheel = new THREE.Group();
+            pulleyWheel.position.set(pulleyCenterX, pulleyCenterY, 0);
+            pulleyWheel.add(new THREE.Mesh(new THREE.TorusGeometry(pulleyRadius, 0.08, 16, 40), steelMat));
+            const wheelDisc = new THREE.Mesh(new THREE.CylinderGeometry(pulleyRadius - 0.04, pulleyRadius - 0.04, 0.09, 32), metalDarkMat);
+            wheelDisc.rotation.x = Math.PI / 2;
+            pulleyWheel.add(wheelDisc);
+            scene.add(pulleyWheel);
+
+            // Coton amortisseur (anti-réflexion)
+            const cottonGroup = new THREE.Group();
+            const cottonMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.98 });
+            [[0,0,0,0.24],[0.16,0.08,0.06,0.18],[-0.15,0.06,-0.05,0.19],[0.05,-0.09,0.08,0.17],[-0.08,-0.07,-0.09,0.16]].forEach(([x,y,z,r]) => {
+                const puff = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 12), cottonMat);
+                puff.position.set(x, y, z);
+                cottonGroup.add(puff);
+            });
+            cottonGroup.position.set(STRING_END_X - 0.65, STRING_Y, 0);
+            scene.add(cottonGroup);
+
+            // Corde verticale + masse marquée
+            const vertRopeX = pulleyCenterX + pulleyRadius;
+            const vertRopeLength = 2.6;
+            const vertRope = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.024, 0.024, vertRopeLength, 12),
+                new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.85 })
+            );
+            vertRope.position.set(vertRopeX, pulleyCenterY - vertRopeLength / 2, 0);
+            scene.add(vertRope);
+
+            const brassMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.28, metalness: 0.82 });
+            const massMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.58, 28), brassMat);
+            massMesh.position.set(vertRopeX, pulleyCenterY - vertRopeLength - 0.28, 0);
+            massMesh.castShadow = true;
+            scene.add(massMesh);
+
+            // =========================================================================
+            // 6. CORDE HORIZONTALE + POINT REPÈRE M
+            // =========================================================================
+            const tubeSegments = 120;
+            const cordMeshGroup = new THREE.Group();
+            const cordMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.6, metalness: 0.05 });
+            const beads = [];
+            const beadGeo = new THREE.SphereGeometry(0.036, 10, 10);
+            for (let i = 0; i <= tubeSegments; i++) {
+                const b = new THREE.Mesh(beadGeo, cordMat);
+                beads.push(b);
+                cordMeshGroup.add(b);
+            }
+            scene.add(cordMeshGroup);
+
+            // Point repère M (rouge fluorescent très visible)
+            const markerM = new THREE.Mesh(
+                new THREE.SphereGeometry(0.115, 24, 24),
+                new THREE.MeshStandardMaterial({
+                    color: 0xff2a55,
+                    emissive: 0xff0044,
+                    emissiveIntensity: 0.9,
+                    roughness: 0.2
+                })
+            );
+            markerM.castShadow = true;
+            scene.add(markerM);
+
+            // =========================================================================
+            // 6b. CURSEURS VIRTUELS 3D DE MESURE DE λ (AFFICHABLES EN IMMOBILITÉ APPARENTE)
+            // =========================================================================
+            const lambdaCursorsGroup = new THREE.Group();
+            lambdaCursorsGroup.visible = false;
+
+            const cursorMat1 = new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.85 });
+            const cursorMat2 = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.85 });
+            const cursorBarGeo = new THREE.CylinderGeometry(0.022, 0.022, 2.1, 12);
+
+            const cursorLine1 = new THREE.Mesh(cursorBarGeo, cursorMat1);
+            const cursorLine2 = new THREE.Mesh(cursorBarGeo, cursorMat2);
+            lambdaCursorsGroup.add(cursorLine1);
+            lambdaCursorsGroup.add(cursorLine2);
+
+            const spanBar = new THREE.Mesh(
+                new THREE.BoxGeometry(1, 0.04, 0.04),
+                new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+            );
+            lambdaCursorsGroup.add(spanBar);
+
+            const dxCanvas = document.createElement('canvas');
+            dxCanvas.width = 256;
+            dxCanvas.height = 64;
+            const dxCtx = dxCanvas.getContext('2d');
+            const dxTex = new THREE.CanvasTexture(dxCanvas);
+            const dxSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: dxTex, depthTest: false }));
+            dxSprite.scale.set(1.8, 0.45, 1);
+            lambdaCursorsGroup.add(dxSprite);
+            scene.add(lambdaCursorsGroup);
+
+            function updateLambdaCursors3D() {
+                const x1 = STRING_START_X + (state.lc1_cm / 100) * STRING_LENGTH;
+                const x2 = STRING_START_X + (state.lc2_cm / 100) * STRING_LENGTH;
+                const dx_cm = Math.abs(state.lc2_cm - state.lc1_cm);
+
+                cursorLine1.position.set(x1, 1.05, 0.36);
+                cursorLine2.position.set(x2, 1.05, 0.36);
+
+                const midX = (x1 + x2) / 2;
+                const spanLen = Math.max(0.01, Math.abs(x2 - x1));
+                spanBar.scale.set(spanLen, 1, 1);
+                spanBar.position.set(midX, 2.02, 0.36);
+
+                dxSprite.position.set(midX, 2.38, 0.36);
+                dxCtx.clearRect(0, 0, 256, 64);
+                dxCtx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+                dxCtx.fillRect(4, 4, 248, 56);
+                dxCtx.strokeStyle = '#fbbf24';
+                dxCtx.lineWidth = 3;
+                dxCtx.strokeRect(4, 4, 248, 56);
+                dxCtx.font = 'bold 26px JetBrains Mono, monospace';
+                dxCtx.fillStyle = '#fde68a';
+                dxCtx.textAlign = 'center';
+                dxCtx.textBaseline = 'middle';
+                dxCtx.fillText(`Δx = ${dx_cm.toFixed(1).replace('.', ',')} cm`, 128, 33);
+                dxTex.needsUpdate = true;
+            }
+            updateLambdaCursors3D();
+
+            // =========================================================================
+            // 7. DISPOSITIF OPTIQUE : SOURCE, MIROIR HEXAGONAL, FAISCEAUX & ÉCRAN
+            // =========================================================================
+            // Coordonnées de base du dispositif optique (suivent x_M en X)
+            const LASER_Z = 2.6;
+            const MIRROR_Z = -2.1;
+            const SCREEN_POS = new THREE.Vector3(3.15, 1.55, -3.7);
+
+            // Projecteur / source lumineuse devant la corde
+            const laserGroup = new THREE.Group();
+            const laserBase = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.55), metalDarkMat);
+            laserBase.position.y = 0.07;
+            laserGroup.add(laserBase);
+            const laserPost = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.35, 16), steelMat);
+            laserPost.position.y = 0.72;
+            laserGroup.add(laserPost);
+            const laserHead = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.11, 0.14, 0.52, 20),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.6 })
+            );
+            laserHead.rotation.x = Math.PI / 2;
+            laserHead.position.set(0, STRING_Y, 0);
+            laserGroup.add(laserHead);
+            const laserLens = new THREE.Mesh(
+                new THREE.SphereGeometry(0.09, 16, 16),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+            );
+            laserLens.position.set(0, STRING_Y, -0.24);
+            laserGroup.add(laserLens);
+            laserGroup.position.set(-1.0, 0, LASER_Z);
+            scene.add(laserGroup);
+
+            // Miroir hexagonal tournant (prisme à 6 faces réfléchissantes)
+            const mirrorGroup = new THREE.Group();
+            const mirrorBase = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.65, 0.25, 24), metalDarkMat);
+            mirrorBase.position.y = 0.125;
+            mirrorBase.castShadow = true;
+            mirrorBase.receiveShadow = true;
+            mirrorGroup.add(mirrorBase);
+
+            // Support moteur et axe de rotation reliant le socle au prisme hexagonal
+            const mirrorMotor = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.28, 0.34, 0.22, 24),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.55 })
+            );
+            mirrorMotor.position.y = 0.36;
+            mirrorMotor.castShadow = true;
+            mirrorGroup.add(mirrorMotor);
+
+            const shaftHeight = STRING_Y - 0.46;
+            const mirrorShaft = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.06, 0.06, shaftHeight, 16),
+                steelMat
+            );
+            mirrorShaft.position.y = 0.46 + shaftHeight / 2;
+            mirrorShaft.castShadow = true;
+            mirrorGroup.add(mirrorShaft);
+
+            // Le prisme hexagonal à 6 faces miroir gris argenté métallisé très visible avec arêtes foncées
+            const hexMirrorGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.92, 6);
+            const hexMirrorMat = new THREE.MeshStandardMaterial({
+                color: 0xd8e2ec, // Gris argenté métallisé clair pour une excellente visibilité
+                roughness: 0.18,
+                metalness: 0.9,
+                emissive: 0x334155,
+                emissiveIntensity: 0.45
+            });
+            const hexMirror = new THREE.Mesh(hexMirrorGeo, hexMirrorMat);
+            hexMirror.position.y = STRING_Y;
+            hexMirror.castShadow = true;
+
+            // Arêtes foncées bien marquées
+            const hexEdgesGeo = new THREE.EdgesGeometry(hexMirrorGeo);
+            const hexEdgesMat = new THREE.LineBasicMaterial({ color: 0x0f172a });
+            const hexEdges = new THREE.LineSegments(hexEdgesGeo, hexEdgesMat);
+            hexMirror.add(hexEdges);
+
+            mirrorGroup.add(hexMirror);
+
+            // Chapeau supérieur du miroir
+            const hexCap = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.06, 6), metalDarkMat);
+            hexCap.position.y = STRING_Y + 0.49;
+            mirrorGroup.add(hexCap);
+            mirrorGroup.position.set(-1.0, 0, MIRROR_Z);
+            scene.add(mirrorGroup);
+
+            // Faisceaux lumineux dynamiques (Source -> M -> Miroir -> Écran)
+            const beamMat1 = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.42,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            const beamMat2 = new THREE.MeshBasicMaterial({
+                color: 0x22d3ee,
+                transparent: true,
+                opacity: 0.55,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            const beamGeo = new THREE.CylinderGeometry(0.032, 0.032, 1, 12, 1, true);
+            const beamSourceToMirror = new THREE.Mesh(beamGeo, beamMat1);
+            const beamMirrorToScreen = new THREE.Mesh(beamGeo, beamMat2);
+            scene.add(beamSourceToMirror);
+            scene.add(beamMirrorToScreen);
+
+            // Helper pour orienter un cylindre faisceau entre deux points 3D
+            const upVec = new THREE.Vector3(0, 1, 0);
+            function alignBeam(mesh, p1, p2) {
+                const dir = new THREE.Vector3().subVectors(p2, p1);
+                const len = dir.length();
+                mesh.scale.set(1, len, 1);
+                mesh.position.copy(p1).add(p2).multiplyScalar(0.5);
+                mesh.quaternion.setFromUnitVectors(upVec, dir.normalize());
+            }
+
+            // Écran d'observation blanc/dépoli avec texture dynamique à persistance
+            const screenCanvas = document.createElement('canvas');
+            screenCanvas.width = 640;
+            screenCanvas.height = 360;
+            const sCtx = screenCanvas.getContext('2d');
+            sCtx.fillStyle = '#07141f';
+            sCtx.fillRect(0, 0, screenCanvas.width, screenCanvas.height);
+
+            const screenTex = new THREE.CanvasTexture(screenCanvas);
+            const screenGroup = new THREE.Group();
+            screenGroup.position.copy(SCREEN_POS);
+            screenGroup.rotation.y = -0.32;
+
+            // Cadre de l'écran
+            const screenFrame = new THREE.Mesh(
+                new THREE.BoxGeometry(3.85, 2.25, 0.14),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.4 })
+            );
+            screenFrame.castShadow = true;
+            screenGroup.add(screenFrame);
+
+            // Surface dépolie d'observation
+            const screenSurface = new THREE.Mesh(
+                new THREE.PlaneGeometry(3.6, 2.02),
+                new THREE.MeshBasicMaterial({ map: screenTex })
+            );
+            screenSurface.position.z = 0.075;
+            screenGroup.add(screenSurface);
+
+            // Pieds de l'écran posés sur la paillasse
+            [-1.3, 1.3].forEach(px => {
+                const stand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.85, 0.14), metalDarkMat);
+                stand.position.set(px, -1.15, 0);
+                screenGroup.add(stand);
+            });
+            scene.add(screenGroup);
+
+            // Calcul de l'élongation y(x_cm, phase) avec retard de propagation (front de démarrage et d'arrêt)
+            function computeY(x_cm, phase) {
+                if (!state.waveActive && !state.vibratorOn) return 0;
+                // Le point x n'est atteint ni par l'onde pas encore arrivée, ni maintenu après le passage du front d'arrêt
+                if (x_cm > state.frontStartCm || x_cm < state.frontStopCm) return 0;
+
+                const { lambda_cm, amp3d } = getPhysics();
+                let damping = 1.0;
+                if (x_cm > 86) {
+                    const t = Math.min(1, (x_cm - 86) / 10);
+                    damping = Math.max(0, 1 - t * t);
+                }
+                return amp3d * damping * Math.cos(phase - (2 * Math.PI * x_cm) / lambda_cm);
+            }
+
+            // Mise à jour de la corde, du miroir, des faisceaux et de la position du spot
+            const tmpStart = new THREE.Vector3();
+            const tmpMirrorHit = new THREE.Vector3();
+            const tmpScreenHit = new THREE.Vector3();
+
+            // Mémorisation de la dernière position du spot réfléchi pour tracer la courbe exacte
+            let prevSpotX = null;
+            let prevSpotY = null;
+
+            function clearOpticalScreen() {
+                sCtx.fillStyle = '#07141f';
+                sCtx.fillRect(0, 0, screenCanvas.width, screenCanvas.height);
+                prevSpotX = null;
+                prevSpotY = null;
+            }
+
+            function updateOpticalScreen(yNorm) {
+                const w = screenCanvas.width;
+                const h = screenCanvas.height;
+
+                // Effet de persistance lumineuse
+                sCtx.fillStyle = 'rgba(7, 20, 31, 0.035)';
+                sCtx.fillRect(0, 0, w, h);
+
+                // Axes gradués discrets
+                sCtx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+                sCtx.lineWidth = 1;
+                sCtx.beginPath();
+                sCtx.moveTo(0, h / 2);
+                sCtx.lineTo(w, h / 2);
+                sCtx.moveTo(w / 2, 0);
+                sCtx.lineTo(w / 2, h);
+                sCtx.stroke();
+
+                // Petites graduations
+                for (let gx = 40; gx < w; gx += 40) {
+                    sCtx.beginPath();
+                    sCtx.moveTo(gx, h / 2 - 4);
+                    sCtx.lineTo(gx, h / 2 + 4);
+                    sCtx.stroke();
+                }
+
+                // Étiquettes d'axes
+                sCtx.fillStyle = 'rgba(203, 213, 225, 0.65)';
+                sCtx.font = 'bold 14px JetBrains Mono, monospace';
+                sCtx.fillText('yM(t)', w / 2 + 8, 20);
+                sCtx.fillText('t', w - 22, h / 2 - 10);
+
+                // Coordonnées exactes du point d'impact du faisceau réfléchi
+                const mirrorActive = state.mirrorOn && state.mirrorSpeedRpm > 0;
+                const xSpot = mirrorActive ? (40 + state.sweepPhase * (w - 80)) : (w / 2);
+                const ySpot = h / 2 - yNorm * (h * 0.36);
+
+                // Trace persistante pilotée UNIQUEMENT par le mouvement réel du spot réfléchi
+                // (évite toute désynchronisation entre courbe et faisceau réfléchi)
+                if (prevSpotX !== null && prevSpotY !== null) {
+                    const wrappedAround = mirrorActive && xSpot < prevSpotX;
+                    if (!wrappedAround) {
+                        sCtx.strokeStyle = (!mirrorActive && state.vibratorOn)
+                            ? 'rgba(251, 191, 36, 0.92)'
+                            : 'rgba(56, 189, 248, 0.95)';
+                        sCtx.lineWidth = 3.2;
+                        sCtx.lineCap = 'round';
+                        sCtx.beginPath();
+                        sCtx.moveTo(prevSpotX, prevSpotY);
+                        sCtx.lineTo(xSpot, ySpot);
+                        sCtx.stroke();
+                    }
+                }
+                prevSpotX = xSpot;
+                prevSpotY = ySpot;
+
+                // Spot lumineux instantané
+                const grad = sCtx.createRadialGradient(xSpot, ySpot, 1, xSpot, ySpot, 14);
+                grad.addColorStop(0, '#ffffff');
+                grad.addColorStop(0.35, '#22d3ee');
+                grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+                sCtx.fillStyle = grad;
+                sCtx.beginPath();
+                sCtx.arc(xSpot, ySpot, 14, 0, Math.PI * 2);
+                sCtx.fill();
+
+                screenTex.needsUpdate = true;
+
+                // Retourne la position locale exacte du spot en unités 3D pour le faisceau réfléchi
+                const localX = ((xSpot / w) - 0.5) * 3.6;
+                const localY = (0.5 - (ySpot / h)) * 2.02;
+                return new THREE.Vector3(localX, localY, 0.08);
+            }
+
+            // =========================================================================
+            // 8. INTERACTIONS UI & CONTRÔLES
+            // =========================================================================
+            const controlPanel = document.getElementById('control-panel');
+            const togglePanelBtn = document.getElementById('toggle-panel-btn');
+            const closePanelBtn = document.getElementById('close-panel-btn');
+
+            let panelOpen = false;
+            function setPanel(open) {
+                panelOpen = open;
+                if (open) {
+                    controlPanel.classList.remove('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+                } else {
+                    controlPanel.classList.add('translate-x-[120%]', 'opacity-0', 'pointer-events-none');
+                }
+            }
+            togglePanelBtn.addEventListener('click', () => setPanel(!panelOpen));
+            closePanelBtn.addEventListener('click', () => setPanel(false));
+
+            // Raccourcis caméra
+            document.getElementById('cam-overview').addEventListener('click', () => {
+                moveCameraTo(camOverviewPos, camOverviewTarget);
+            });
+            document.getElementById('cam-screen').addEventListener('click', () => {
+                moveCameraTo(new THREE.Vector3(1.9, 1.9, 0.8), SCREEN_POS.clone());
+            });
+
+            // Visibilité de l'ensemble projecteur-miroir-écran
+            const opticsToggle = document.getElementById('optics-toggle');
+            const quickOpticsBtn = document.getElementById('quick-optics-btn');
+
+            function setOpticsVisible(visible) {
+                state.opticsVisible = visible;
+                laserGroup.visible = visible;
+                mirrorGroup.visible = visible;
+                beamSourceToMirror.visible = visible && state.laserOn;
+                beamMirrorToScreen.visible = visible && state.laserOn;
+                screenGroup.visible = visible;
+                opticsToggle.checked = visible;
+                quickOpticsBtn.querySelector('span').textContent = visible ? 'Masquer optique' : 'Afficher optique';
+                if (!visible) {
+                    prevSpotX = null;
+                    prevSpotY = null;
+                }
+            }
+
+            opticsToggle.addEventListener('change', (e) => setOpticsVisible(e.target.checked));
+            quickOpticsBtn.addEventListener('click', () => setOpticsVisible(!state.opticsVisible));
+
+            // Boutons Figer / Reprendre
+            const quickFreezeBtn = document.getElementById('quick-freeze-btn');
+            const panelFreezeBtn = document.getElementById('panel-freeze-btn');
+
+            function setFrozen(isFrozen) {
+                state.frozen = isFrozen;
+                if (isFrozen) {
+                    quickFreezeBtn.querySelector('span').textContent = 'Reprendre';
+                    quickFreezeBtn.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600/90 hover:bg-sky-500 text-white text-[11px] sm:text-xs font-semibold shadow-lg border border-sky-400/50 backdrop-blur-md transition';
+                    panelFreezeBtn.textContent = 'Reprendre la scène';
+                    panelFreezeBtn.className = 'px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold border border-sky-400/40 transition';
+                } else {
+                    quickFreezeBtn.querySelector('span').textContent = 'Figer';
+                    quickFreezeBtn.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600/90 hover:bg-amber-500 text-white text-[11px] sm:text-xs font-semibold shadow-lg border border-amber-400/50 backdrop-blur-md transition';
+                    panelFreezeBtn.textContent = 'Figer la scène';
+                    panelFreezeBtn.className = 'px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold border border-amber-400/40 transition';
+                }
+            }
+
+            quickFreezeBtn.addEventListener('click', () => setFrozen(!state.frozen));
+            panelFreezeBtn.addEventListener('click', () => setFrozen(!state.frozen));
+
+            // =========================================================================
+            // 8b. PHOTO & EXPLOITATION PÉDAGOGIQUE DE LA SINUSOÏDE y_M(t)
+            // =========================================================================
+            const photoModal = document.getElementById('photo-modal');
+            const photoCanvas = document.getElementById('photo-canvas');
+            const pCtx = photoCanvas.getContext('2d');
+            const c1Slider = document.getElementById('c1-slider');
+            const c2Slider = document.getElementById('c2-slider');
+            const period1Btn = document.getElementById('period-1-btn');
+            const period2Btn = document.getElementById('period-2-btn');
+
+            const photoState = {
+                c1Norm: 0.22,
+                c2Norm: 0.553,
+                numPeriods: 1,
+                totalPeriodsShown: 3, // Fenêtre temporelle = 3 périodes théoriques
+                dragging: null,
+                capturedN: 50,
+                capturedAmpCm: 2.0,
+                capturedVibOn: true,
+                capturedMirrorOn: true,
+                capturedPhase: 0,
+                capturedXmCm: 40,
+                capturedLambdaCm: 28
+            };
+
+            function drawPhotoCanvas() {
+                const w = photoCanvas.width;
+                const h = photoCanvas.height;
+                const padL = 62, padR = 26, padT = 36, padB = 46;
+                const plotW = w - padL - padR;
+                const plotH = h - padT - padB;
+                const midY = padT + plotH / 2;
+
+                const T_ms = 1000 / photoState.capturedN;
+                const totalTimeMs = photoState.totalPeriodsShown * T_ms;
+                const yMaxCm = 4.0;
+
+                // Fond sombre optique
+                pCtx.fillStyle = '#07141f';
+                pCtx.fillRect(0, 0, w, h);
+
+                // Quadrillage millimétré fin (10 subdivisions par grand carreau)
+                pCtx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+                pCtx.lineWidth = 1;
+                const subX = 60, subY = 20;
+                for (let i = 0; i <= subX; i++) {
+                    const x = padL + (i / subX) * plotW;
+                    pCtx.beginPath();
+                    pCtx.moveTo(x, padT);
+                    pCtx.lineTo(x, padT + plotH);
+                    pCtx.stroke();
+                }
+                for (let j = 0; j <= subY; j++) {
+                    const y = padT + (j / subY) * plotH;
+                    pCtx.beginPath();
+                    pCtx.moveTo(padL, y);
+                    pCtx.lineTo(padL + plotW, y);
+                    pCtx.stroke();
+                }
+
+                // Quadrillage principal
+                pCtx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+                pCtx.lineWidth = 1.2;
+                const majX = 6;
+                for (let i = 0; i <= majX; i++) {
+                    const x = padL + (i / majX) * plotW;
+                    pCtx.beginPath();
+                    pCtx.moveTo(x, padT);
+                    pCtx.lineTo(x, padT + plotH);
+                    pCtx.stroke();
+
+                    const tLabel = ((i / majX) * totalTimeMs).toFixed(1).replace('.', ',');
+                    pCtx.fillStyle = '#94a3b8';
+                    pCtx.font = '12px JetBrains Mono, monospace';
+                    pCtx.textAlign = 'center';
+                    pCtx.fillText(`${tLabel}`, x, padT + plotH + 18);
+                }
+
+                for (let cm = -yMaxCm; cm <= yMaxCm; cm += 1) {
+                    const y = midY - (cm / yMaxCm) * (plotH * 0.45);
+                    pCtx.beginPath();
+                    pCtx.moveTo(padL, y);
+                    pCtx.lineTo(padL + plotW, y);
+                    pCtx.stroke();
+
+                    pCtx.fillStyle = '#94a3b8';
+                    pCtx.font = '12px JetBrains Mono, monospace';
+                    pCtx.textAlign = 'right';
+                    pCtx.fillText(`${cm > 0 ? '+' : ''}${cm}`, padL - 8, y + 4);
+                }
+
+                // Axes principaux
+                pCtx.strokeStyle = 'rgba(226, 232, 240, 0.65)';
+                pCtx.lineWidth = 2;
+                pCtx.beginPath();
+                pCtx.moveTo(padL, midY);
+                pCtx.lineTo(padL + plotW, midY);
+                pCtx.moveTo(padL, padT);
+                pCtx.lineTo(padL, padT + plotH);
+                pCtx.stroke();
+
+                // Titres des axes
+                pCtx.fillStyle = '#e2e8f0';
+                pCtx.font = 'bold 13px Inter, sans-serif';
+                pCtx.textAlign = 'left';
+                pCtx.fillText('yM(t) en cm', padL + 8, padT - 12);
+                pCtx.textAlign = 'right';
+                pCtx.fillText('t en ms', padL + plotW, padT + plotH + 36);
+
+                // Tracé haute netteté de la sinusoïde capturée
+                pCtx.strokeStyle = '#38bdf8';
+                pCtx.lineWidth = 3.2;
+                pCtx.lineJoin = 'round';
+                pCtx.beginPath();
+
+                const phiM = (2 * Math.PI * photoState.capturedXmCm) / photoState.capturedLambdaCm;
+                if (photoState.capturedMirrorOn) {
+                    for (let s = 0; s <= plotW; s++) {
+                        const tMs = (s / plotW) * totalTimeMs;
+                        const tSec = tMs / 1000;
+                        const yCm = photoState.capturedVibOn
+                            ? photoState.capturedAmpCm * Math.cos(2 * Math.PI * photoState.capturedN * tSec - phiM + photoState.capturedPhase)
+                            : 0;
+                        const x = padL + s;
+                        const y = midY - (yCm / yMaxCm) * (plotH * 0.45);
+                        if (s === 0) pCtx.moveTo(x, y);
+                        else pCtx.lineTo(x, y);
+                    }
+                    pCtx.stroke();
+                } else if (photoState.capturedVibOn) {
+                    // Miroir immobile : segment vertical sur l'axe des ordonnées
+                    const xCenter = padL + plotW / 2;
+                    const yTop = midY - (photoState.capturedAmpCm / yMaxCm) * (plotH * 0.45);
+                    const yBot = midY + (photoState.capturedAmpCm / yMaxCm) * (plotH * 0.45);
+                    pCtx.strokeStyle = '#fbbf24';
+                    pCtx.lineWidth = 5;
+                    pCtx.beginPath();
+                    pCtx.moveTo(xCenter, yTop);
+                    pCtx.lineTo(xCenter, yBot);
+                    pCtx.stroke();
+                }
+
+                // Zone ombrée entre les deux curseurs
+                const x1 = padL + photoState.c1Norm * plotW;
+                const x2 = padL + photoState.c2Norm * plotW;
+                const xMin = Math.min(x1, x2);
+                const xMax = Math.max(x1, x2);
+
+                pCtx.fillStyle = 'rgba(251, 191, 36, 0.12)';
+                pCtx.fillRect(xMin, padT, xMax - xMin, plotH);
+
+                // Flèche double de mesure Δt
+                if (xMax - xMin > 16) {
+                    const arrowY = padT + 22;
+                    pCtx.strokeStyle = '#fbbf24';
+                    pCtx.lineWidth = 2;
+                    pCtx.beginPath();
+                    pCtx.moveTo(xMin, arrowY);
+                    pCtx.lineTo(xMax, arrowY);
+                    pCtx.stroke();
+
+                    pCtx.fillStyle = '#fde68a';
+                    pCtx.font = 'bold 12px JetBrains Mono, monospace';
+                    pCtx.textAlign = 'center';
+                    const dtMs = Math.abs(photoState.c2Norm - photoState.c1Norm) * totalTimeMs;
+                    pCtx.fillText(`Δt = ${dtMs.toFixed(1).replace('.', ',')} ms`, (xMin + xMax) / 2, arrowY - 6);
+                }
+
+                // Curseur 1 (rouge)
+                pCtx.strokeStyle = '#fb7185';
+                pCtx.lineWidth = 2.5;
+                pCtx.setLineDash([6, 4]);
+                pCtx.beginPath();
+                pCtx.moveTo(x1, padT);
+                pCtx.lineTo(x1, padT + plotH);
+                pCtx.stroke();
+                pCtx.setLineDash([]);
+                pCtx.fillStyle = '#fb7185';
+                pCtx.beginPath();
+                pCtx.arc(x1, padT + 8, 6, 0, Math.PI * 2);
+                pCtx.fill();
+
+                // Curseur 2 (vert)
+                pCtx.strokeStyle = '#34d399';
+                pCtx.lineWidth = 2.5;
+                pCtx.setLineDash([6, 4]);
+                pCtx.beginPath();
+                pCtx.moveTo(x2, padT);
+                pCtx.lineTo(x2, padT + plotH);
+                pCtx.stroke();
+                pCtx.setLineDash([]);
+                pCtx.fillStyle = '#34d399';
+                pCtx.beginPath();
+                pCtx.arc(x2, padT + 8, 6, 0, Math.PI * 2);
+                pCtx.fill();
+
+                // Mise à jour du bandeau de mesure
+                const t1Ms = photoState.c1Norm * totalTimeMs;
+                const t2Ms = photoState.c2Norm * totalTimeMs;
+                const dtMs = Math.abs(t2Ms - t1Ms);
+                const tMeasMs = dtMs / photoState.numPeriods;
+
+                document.getElementById('c1-val').textContent = `${t1Ms.toFixed(1).replace('.', ',')} ms`;
+                document.getElementById('c2-val').textContent = `${t2Ms.toFixed(1).replace('.', ',')} ms`;
+                document.getElementById('meas-dt').textContent = `${dtMs.toFixed(1).replace('.', ',')} ms`;
+                document.getElementById('meas-T-formula').textContent = photoState.numPeriods === 1 ? 'Δt ÷ 1' : 'Δt ÷ 2';
+                document.getElementById('meas-T').textContent = `${tMeasMs.toFixed(1).replace('.', ',')} ms`;
+                document.getElementById('meas-T-theo').textContent = `${T_ms.toFixed(1).replace('.', ',')} ms`;
+                document.getElementById('meas-N').textContent = `${photoState.capturedN} Hz`;
+
+                const relErr = T_ms > 0 ? Math.abs(tMeasMs - T_ms) / T_ms : 1;
+                const checkEl = document.getElementById('meas-check');
+                if (relErr < 0.03) {
+                    checkEl.textContent = 'Mesure validée : la période mesurée coïncide avec T = 1 ÷ N.';
+                    checkEl.className = 'text-xs font-semibold text-emerald-400';
+                } else {
+                    checkEl.textContent = 'Ajustez les curseurs entre deux crêtes ou deux passages par zéro montants.';
+                    checkEl.className = 'text-xs font-medium text-slate-300';
+                }
+            }
+
+            function openPhotoModal() {
+                const { lambda_cm } = getPhysics();
+                photoState.capturedN = state.N;
+                photoState.capturedAmpCm = state.amp_cm;
+                photoState.capturedVibOn = state.vibratorOn;
+                photoState.capturedMirrorOn = state.mirrorOn && state.mirrorSpeedRpm > 0;
+                photoState.capturedPhase = state.phaseVisual;
+                photoState.capturedXmCm = state.xM_cm;
+                photoState.capturedLambdaCm = lambda_cm;
+
+                // Position initiale des curseurs (encadrement propre de 1 période)
+                photoState.c1Norm = 0.2;
+                photoState.c2Norm = Math.min(0.95, 0.2 + (photoState.numPeriods / photoState.totalPeriodsShown));
+                c1Slider.value = Math.round(photoState.c1Norm * 1000);
+                c2Slider.value = Math.round(photoState.c2Norm * 1000);
+
+                photoModal.classList.remove('hidden');
+                photoModal.classList.add('flex');
+                drawPhotoCanvas();
+            }
+
+            function closePhotoModal() {
+                photoModal.classList.add('hidden');
+                photoModal.classList.remove('flex');
+            }
+
+            document.getElementById('quick-photo-btn').addEventListener('click', openPhotoModal);
+            document.getElementById('panel-photo-btn').addEventListener('click', openPhotoModal);
+            document.getElementById('close-photo-modal').addEventListener('click', closePhotoModal);
+
+            c1Slider.addEventListener('input', (e) => {
+                photoState.c1Norm = parseFloat(e.target.value) / 1000;
+                drawPhotoCanvas();
+            });
+            c2Slider.addEventListener('input', (e) => {
+                photoState.c2Norm = parseFloat(e.target.value) / 1000;
+                drawPhotoCanvas();
+            });
+
+            period1Btn.addEventListener('click', () => {
+                photoState.numPeriods = 1;
+                period1Btn.className = 'px-3 py-1.5 text-xs font-bold bg-sky-600 text-white transition';
+                period2Btn.className = 'px-3 py-1.5 text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition';
+                photoState.c2Norm = Math.min(0.98, photoState.c1Norm + (1 / photoState.totalPeriodsShown));
+                c2Slider.value = Math.round(photoState.c2Norm * 1000);
+                drawPhotoCanvas();
+            });
+            period2Btn.addEventListener('click', () => {
+                photoState.numPeriods = 2;
+                period2Btn.className = 'px-3 py-1.5 text-xs font-bold bg-sky-600 text-white transition';
+                period1Btn.className = 'px-3 py-1.5 text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition';
+                if (photoState.c1Norm + (2 / photoState.totalPeriodsShown) > 0.98) {
+                    photoState.c1Norm = 0.15;
+                    c1Slider.value = Math.round(photoState.c1Norm * 1000);
+                }
+                photoState.c2Norm = Math.min(0.98, photoState.c1Norm + (2 / photoState.totalPeriodsShown));
+                c2Slider.value = Math.round(photoState.c2Norm * 1000);
+                drawPhotoCanvas();
+            });
+            period2Btn.addEventListener('click', () => {
+                photoState.numPeriods = 2;
+                period2Btn.className = 'px-3 py-1.5 text-xs font-bold bg-sky-600 text-white transition';
+                period1Btn.className = 'px-3 py-1.5 text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 transition';
+                drawPhotoCanvas();
+            });
+
+            // Déplacement des curseurs directement à la souris ou au tactile sur le canvas
+            function getCanvasNormX(clientX) {
+                const rect = photoCanvas.getBoundingClientRect();
+                const scaleX = photoCanvas.width / rect.width;
+                const cx = (clientX - rect.left) * scaleX;
+                const padL = 62, padR = 26;
+                const plotW = photoCanvas.width - padL - padR;
+                return Math.max(0, Math.min(1, (cx - padL) / plotW));
+            }
+
+            function startDrag(clientX) {
+                const normX = getCanvasNormX(clientX);
+                photoState.dragging = Math.abs(normX - photoState.c1Norm) <= Math.abs(normX - photoState.c2Norm) ? 'c1' : 'c2';
+                updateDrag(clientX);
+            }
+
+            function updateDrag(clientX) {
+                if (!photoState.dragging) return;
+                const normX = getCanvasNormX(clientX);
+                if (photoState.dragging === 'c1') {
+                    photoState.c1Norm = normX;
+                    c1Slider.value = Math.round(normX * 1000);
+                } else {
+                    photoState.c2Norm = normX;
+                    c2Slider.value = Math.round(normX * 1000);
+                }
+                drawPhotoCanvas();
+            }
+
+            photoCanvas.addEventListener('mousedown', (e) => startDrag(e.clientX));
+            window.addEventListener('mousemove', (e) => updateDrag(e.clientX));
+            window.addEventListener('mouseup', () => { photoState.dragging = null; });
+
+            photoCanvas.addEventListener('touchstart', (e) => {
+                if (e.touches.length > 0) startDrag(e.touches[0].clientX);
+            }, { passive: true });
+            photoCanvas.addEventListener('touchmove', (e) => {
+                if (photoState.dragging && e.touches.length > 0) {
+                    e.preventDefault();
+                    updateDrag(e.touches[0].clientX);
+                }
+            }, { passive: false });
+            photoCanvas.addEventListener('touchend', () => { photoState.dragging = null; });
+
+            // Téléchargement en PNG
+            document.getElementById('download-png-btn').addEventListener('click', () => {
+                const link = document.createElement('a');
+                link.download = `sinusoide_yM_N${photoState.capturedN}Hz.png`;
+                link.href = photoCanvas.toDataURL('image/png');
+                link.click();
+            });
+
+            // Boutons Marche/Arrêt
+            const vibToggleBtn = document.getElementById('vib-toggle-btn');
+            const vibStateLabel = document.getElementById('vib-state-label');
+            const laserToggleBtn = document.getElementById('laser-toggle-btn');
+            const laserStateLabel = document.getElementById('laser-state-label');
+            const mirrorToggleBtn = document.getElementById('mirror-toggle-btn');
+            const mirrorStateLabel = document.getElementById('mirror-state-label');
+
+            function syncUI() {
+                const { v, T, lambda_cm } = getPhysics();
+                const setVal = (id, val) => {
+                    const el = document.getElementById(id);
+                    if (document.activeElement !== el) el.value = val;
+                };
+                setVal('freq-input', state.N);
+                document.getElementById('freq-slider').value = state.N;
+                setVal('amp-input', state.amp_cm.toFixed(1));
+                document.getElementById('amp-slider').value = state.amp_cm;
+                setVal('mirror-speed-input', state.mirrorSpeedRpm);
+                document.getElementById('mirror-speed-slider').value = state.mirrorSpeedRpm;
+                setVal('xm-input', state.xM_cm);
+                document.getElementById('xm-slider').value = state.xM_cm;
+                setVal('mass-input', state.m_g);
+                document.getElementById('mass-slider').value = state.m_g;
+                document.getElementById('calc-T').textContent = (T * 1000).toFixed(1).replace('.', ',');
+                document.getElementById('calc-lambda').textContent = lambda_cm.toFixed(1).replace('.', ',');
+                document.getElementById('calc-m').textContent = state.m_g;
+                document.getElementById('calc-v').textContent = v.toFixed(1).replace('.', ',');
+
+                // Sync Stroboscope (Ne) et Curseurs virtuels (x1, x2)
+                setVal('strobe-input', state.Ne);
+                document.getElementById('strobe-slider').value = state.Ne;
+                setVal('lc1-input', state.lc1_cm);
+                document.getElementById('lc1-slider').value = state.lc1_cm;
+                setVal('lc2-input', state.lc2_cm);
+                document.getElementById('lc2-slider').value = state.lc2_cm;
+
+                // Mise à jour visuelle de la hauteur de la masse marquée 3D
+                const massScaleY = 0.65 + (state.m_g / 500) * 0.9;
+                massMesh.scale.set(1, massScaleY, 1);
+                massMesh.position.y = pulleyCenterY - vertRopeLength - (0.58 * massScaleY) / 2;
+                document.getElementById('lc-dx-val').textContent = Math.abs(state.lc2_cm - state.lc1_cm).toFixed(1).replace('.', ',');
+                updateLambdaCursors3D();
+
+                // Sync Vibreur
+                if (state.vibratorOn) {
+                    vibToggleBtn.textContent = 'ARRÊT';
+                    vibToggleBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition';
+                    vibStateLabel.textContent = 'En marche';
+                    vibStateLabel.className = 'text-[10px] text-emerald-400';
+                    powerLedMat.color.setHex(0x22c55e);
+                } else {
+                    vibToggleBtn.textContent = 'MARCHE';
+                    vibToggleBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition';
+                    vibStateLabel.textContent = 'Arrêté';
+                    vibStateLabel.className = 'text-[10px] text-slate-400';
+                    powerLedMat.color.setHex(0xf59e0b);
+                }
+
+                // Sync Projecteur lumineux
+                if (state.laserOn) {
+                    laserToggleBtn.textContent = 'ÉTEINDRE';
+                    laserToggleBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition';
+                    laserStateLabel.textContent = 'Allumé';
+                    laserStateLabel.className = 'text-[10px] text-sky-400';
+                    laserLens.material.color.setHex(0x38bdf8);
+                } else {
+                    laserToggleBtn.textContent = 'ALLUMER';
+                    laserToggleBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition';
+                    laserStateLabel.textContent = 'Éteint';
+                    laserStateLabel.className = 'text-[10px] text-slate-400';
+                    laserLens.material.color.setHex(0x1e293b);
+                    prevSpotX = null;
+                    prevSpotY = null;
+                }
+                beamSourceToMirror.visible = state.opticsVisible && state.laserOn;
+                beamMirrorToScreen.visible = state.opticsVisible && state.laserOn;
+
+                // Sync Miroir
+                const mirrorMoving = state.mirrorOn && state.mirrorSpeedRpm > 0;
+                if (mirrorMoving) {
+                    mirrorToggleBtn.textContent = 'ARRÊT';
+                    mirrorToggleBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition';
+                    mirrorStateLabel.textContent = 'Rotation active';
+                    mirrorStateLabel.className = 'text-[10px] text-emerald-400';
+                } else {
+                    mirrorToggleBtn.textContent = 'MARCHE';
+                    mirrorToggleBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition';
+                    mirrorStateLabel.textContent = 'Immobile';
+                    mirrorStateLabel.className = 'text-[10px] text-amber-400';
+                }
+
+                updateGBFScreen();
+            }
+
+            vibToggleBtn.addEventListener('click', () => {
+                state.vibratorOn = !state.vibratorOn;
+                if (state.vibratorOn) {
+                    state.waveActive = true;
+                    state.frontStartCm = 0;
+                    state.frontStopCm = -1;
+                } else {
+                    state.frontStopCm = 0;
+                }
+                syncUI();
+            });
+
+            laserToggleBtn.addEventListener('click', () => {
+                state.laserOn = !state.laserOn;
+                syncUI();
+            });
+
+            mirrorToggleBtn.addEventListener('click', () => {
+                state.mirrorOn = !state.mirrorOn;
+                if (state.mirrorOn && state.mirrorSpeedRpm === 0) {
+                    state.mirrorSpeedRpm = 60;
+                }
+                syncUI();
+            });
+
+            // Préréglages rapides
+            document.getElementById('preset-y').addEventListener('click', () => {
+                state.vibratorOn = true;
+                state.waveActive = true;
+                state.frontStartCm = 0;
+                state.frontStopCm = -1;
+                state.mirrorOn = false;
+                state.mirrorSpeedRpm = 0;
+                document.getElementById('mirror-speed-slider').value = 0;
+                clearOpticalScreen();
+                syncUI();
+            });
+            document.getElementById('preset-t').addEventListener('click', () => {
+                state.vibratorOn = false;
+                state.frontStopCm = 0;
+                state.mirrorOn = true;
+                state.mirrorSpeedRpm = 60;
+                document.getElementById('mirror-speed-slider').value = 60;
+                clearOpticalScreen();
+                syncUI();
+            });
+            document.getElementById('preset-both').addEventListener('click', () => {
+                state.vibratorOn = true;
+                state.waveActive = true;
+                state.frontStartCm = 0;
+                state.frontStopCm = -1;
+                state.mirrorOn = true;
+                state.mirrorSpeedRpm = 60;
+                document.getElementById('mirror-speed-slider').value = 60;
+                clearOpticalScreen();
+                syncUI();
+            });
+            document.getElementById('preset-both').addEventListener('click', () => {
+                state.vibratorOn = true;
+                state.mirrorOn = true;
+                state.mirrorSpeedRpm = 60;
+                document.getElementById('mirror-speed-slider').value = 60;
+                clearOpticalScreen();
+                syncUI();
+            });
+
+            // Sliders et champs de saisie numériques (avec flèches haut/bas pour faibles variations)
+            function bindParam(sliderId, inputId, min, max, setter) {
+                const slider = document.getElementById(sliderId);
+                const input = document.getElementById(inputId);
+                slider.addEventListener('input', (e) => {
+                    const val = Math.min(max, Math.max(min, parseFloat(e.target.value) || min));
+                    setter(val);
+                    syncUI();
+                });
+                input.addEventListener('input', (e) => {
+                    const parsed = parseFloat(e.target.value);
+                    if (isNaN(parsed)) return;
+                    if (parsed >= min && parsed <= max) {
+                        setter(parsed);
+                        syncUI();
+                    }
+                });
+                input.addEventListener('change', (e) => {
+                    const parsed = parseFloat(e.target.value);
+                    const val = isNaN(parsed) ? min : Math.min(max, Math.max(min, parsed));
+                    setter(val);
+                    input.value = val;
+                    syncUI();
+                });
+            }
+
+            bindParam('freq-slider', 'freq-input', 10, 100, (v) => { state.N = v; });
+            bindParam('amp-slider', 'amp-input', 0.5, 3.5, (v) => { state.amp_cm = v; });
+            bindParam('mirror-speed-slider', 'mirror-speed-input', 0, 180, (v) => {
+                state.mirrorSpeedRpm = v;
+                state.mirrorOn = v > 0;
+            });
+            bindParam('xm-slider', 'xm-input', 5, 85, (v) => { state.xM_cm = v; });
+            bindParam('mass-slider', 'mass-input', 50, 500, (v) => { state.m_g = v; });
+            bindParam('lc1-slider', 'lc1-input', 0, 90, (v) => { state.lc1_cm = v; });
+            bindParam('lc2-slider', 'lc2-input', 0, 90, (v) => { state.lc2_cm = v; });
+            bindParam('strobe-slider', 'strobe-input', 10, 100, (v) => { state.Ne = v; });
+
+            // Curseurs virtuels de mesure de λ
+            const lambdaCursorsToggle = document.getElementById('lambda-cursors-toggle');
+            const lambdaCursorsControls = document.getElementById('lambda-cursors-controls');
+            lambdaCursorsToggle.addEventListener('change', (e) => {
+                state.lambdaCursorsVisible = e.target.checked;
+                lambdaCursorsGroup.visible = state.lambdaCursorsVisible;
+                lambdaCursorsControls.classList.toggle('opacity-40', !state.lambdaCursorsVisible);
+                lambdaCursorsControls.classList.toggle('pointer-events-none', !state.lambdaCursorsVisible);
+                updateLambdaCursors3D();
+            });
+
+            // Stroboscope
+            const strobeToggle = document.getElementById('strobe-toggle');
+            const strobeControls = document.getElementById('strobe-controls');
+
+            function updateStrobeLighting() {
+                if (state.strobeOn) {
+                    scene.background.set('#02040a');
+                    scene.fog.color.set('#02040a');
+                    hemiLight.intensity = 0.14;
+                    keyLight.intensity = 0.18;
+                    benchMat.color.setHex(0x3b4252);
+                    wallMat.color.setHex(0x060911);
+                    floorMat.color.setHex(0x525d73);
+                    strobeSpotLight.intensity = 2.4;
+                } else {
+                    scene.background.set('#060a14');
+                    scene.fog.color.set('#060a14');
+                    hemiLight.intensity = 0.55;
+                    keyLight.intensity = 0.72;
+                    benchMat.color.setHex(0xe5e7eb);
+                    wallMat.color.setHex(0x111827);
+                    floorMat.color.setHex(0xffffff);
+                    strobeSpotLight.intensity = 0;
+                }
+            }
+
+            strobeToggle.addEventListener('change', (e) => {
+                state.strobeOn = e.target.checked;
+                strobeControls.classList.toggle('opacity-40', !state.strobeOn);
+                strobeControls.classList.toggle('pointer-events-none', !state.strobeOn);
+                updateStrobeLighting();
+                syncUI();
+            });
+
+            setOpticsVisible(false);
+            syncUI();
+
+            // =========================================================================
+            // 9. BOUCLE D'ANIMATION PRINCIPALE
+            // =========================================================================
+            let lastTime = performance.now();
+
+            function animate(now) {
+                requestAnimationFrame(animate);
+                const dt = Math.min(0.05, (now - lastTime) / 1000);
+                lastTime = now;
+
+                // Transition douce de caméra si raccourci cliqué
+                if (camAnimTargetPos && camAnimTargetLook) {
+                    camera.position.lerp(camAnimTargetPos, 0.08);
+                    controls.target.lerp(camAnimTargetLook, 0.08);
+                    if (camera.position.distanceTo(camAnimTargetPos) < 0.05) {
+                        camAnimTargetPos = null;
+                        camAnimTargetLook = null;
+                    }
+                }
+
+                // Évolution temporelle de l'onde (figée si state.frozen est actif)
+                if (!state.frozen && (state.vibratorOn || state.waveActive)) {
+                    const { lambda_cm } = getPhysics();
+                    let dPhase = 0;
+                    if (state.strobeOn) {
+                        const k = Math.max(1, Math.round(state.N / state.Ne));
+                        const N_app = state.N - k * state.Ne;
+                        dPhase = 2 * Math.PI * N_app * dt * 0.55;
+                    } else {
+                        dPhase = 2 * Math.PI * (state.N / 42) * dt * 2.2;
+                    }
+                    state.phaseVisual += dPhase;
+
+                    // Vitesse visuelle de propagation du front d'onde (cohérente avec dPhase et λ)
+                    const vVisualCmPerSec = (Math.abs(dPhase) / dt) * (lambda_cm / (2 * Math.PI));
+                    if (state.vibratorOn) {
+                        state.frontStartCm = Math.min(120, state.frontStartCm + vVisualCmPerSec * dt);
+                    } else {
+                        state.frontStopCm += vVisualCmPerSec * dt;
+                        if (state.frontStopCm >= 105) {
+                            state.waveActive = false;
+                            state.frontStopCm = 1000;
+                        }
+                    }
+                }
+
+                // Rotation du miroir hexagonal et balayage sur l'écran
+                if (!state.frozen && state.mirrorOn && state.mirrorSpeedRpm > 0) {
+                    const radPerSec = (state.mirrorSpeedRpm / 60) * 2 * Math.PI;
+                    state.mirrorAngle += radPerSec * dt;
+                    hexMirror.rotation.y = state.mirrorAngle;
+                    state.sweepPhase = (state.sweepPhase + dt * (state.mirrorSpeedRpm / 90)) % 1.0;
+                }
+
+                // Mise à jour de la corde et de la lame
+                for (let i = 0; i <= tubeSegments; i++) {
+                    const u = i / tubeSegments;
+                    const x_cm = u * 100;
+                    const x3d = STRING_START_X + u * STRING_LENGTH;
+                    const y3d = STRING_Y + computeY(x_cm, state.phaseVisual);
+                    beads[i].position.set(x3d, y3d, STRING_Z);
+                }
+                const y0 = computeY(0, state.phaseVisual);
+                bladePivot.rotation.z = Math.atan2(y0, bladeLength);
+
+                // Point M et alignement du dispositif optique
+                const xm3d = STRING_START_X + (state.xM_cm / 100) * STRING_LENGTH;
+                const ymOffset = computeY(state.xM_cm, state.phaseVisual);
+                const ym3d = STRING_Y + ymOffset;
+                markerM.position.set(xm3d, ym3d, STRING_Z);
+
+                laserGroup.position.x = xm3d;
+                mirrorGroup.position.x = xm3d;
+
+                // Mise à jour de l'écran dépoli et des faisceaux uniquement si l'optique est visible et le projecteur allumé
+                if (state.opticsVisible && state.laserOn) {
+                    if (!state.frozen) {
+                        const { lambda_cm, amp3d } = getPhysics();
+                        const ymVal = computeY(state.xM_cm, state.phaseVisual);
+                        const yNorm = amp3d > 0 ? (ymVal / (3.5 * 0.085)) : 0;
+                        const spotLocal = updateOpticalScreen(yNorm);
+
+                        // Faisceau Source -> Point M -> Miroir hexagonal
+                        tmpStart.set(xm3d, STRING_Y, LASER_Z - 0.24);
+                        tmpMirrorHit.set(xm3d, ym3d, MIRROR_Z + 0.42);
+                        alignBeam(beamSourceToMirror, tmpStart, tmpMirrorHit);
+
+                        // Faisceau Miroir hexagonal -> Écran dépoli
+                        tmpScreenHit.copy(spotLocal);
+                        screenGroup.localToWorld(tmpScreenHit);
+                        alignBeam(beamMirrorToScreen, tmpMirrorHit, tmpScreenHit);
+                    }
+                }
+
+                controls.update();
+                renderer.render(scene, camera);
+            }
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            window.onload = function () {
+                requestAnimationFrame(animate);
+            };
+        })();
+    </script>
+</body>
+</html>
